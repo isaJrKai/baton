@@ -7,7 +7,7 @@
 // baton task block <T-id> --reason "<text>" — blocks task (P0-2: stores prior_status)
 // baton task unblock <T-id> --reason "<text>" — restores to prior_status
 // baton task unlock <T-id> --reason "<text>" — returns to draft (for re-ready)
-import { readFile, writeFile, readdir } from 'node:fs/promises';
+import { readFile, writeFile, readdir, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import { TaskSchema, type Task, type Check } from '../core/schemas.js';
@@ -20,6 +20,7 @@ import { taskTemplate } from '../templates/index.js';
 import { strengthOf } from '../core/verdicts.js';
 import { replay } from '../core/ledger-replay.js';
 import { assertOnBaseBranch } from '../io/branch-guard.js';
+import { riskFromFrontMatter, routingAdvice, loadModels } from '../harness/verify-record.js';
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -85,6 +86,8 @@ export interface TaskNewOpts {
   touches: string[];
   depends?: string[];
   allowProtected?: boolean;
+  /** Phase H5 (§7): risk level for model routing + the high-risk accept gate. */
+  risk?: 'high' | 'medium' | 'low';
 }
 
 export async function taskNew(repoRoot: string, opts: TaskNewOpts): Promise<string> {
@@ -115,10 +118,16 @@ export async function taskNew(repoRoot: string, opts: TaskNewOpts): Promise<stri
     if (opts.allowProtected) {
       fm.allow_protected = true;
     }
+    if (opts.risk) {
+      fm.risk = opts.risk;
+    }
     // Validate
     TaskSchema.parse(fm);
 
     const filePath = path.join(repoRoot, 'project-memory/tasks', `${id}.md`);
+    // git does not track empty directories — a fresh clone may not have
+    // project-memory/tasks yet. Create it instead of failing with ENOENT.
+    await mkdir(path.dirname(filePath), { recursive: true });
     const body = '\n## Objective\n\n## Definition of done\n';
     const finalText = stringifyFrontMatter(fm, body);
     await writeFile(filePath, finalText, 'utf8');
@@ -350,13 +359,33 @@ export async function taskList(repoRoot: string, statusFilter?: string): Promise
 
 export async function taskShow(repoRoot: string, taskId: string): Promise<string> {
   const filePath = path.join(repoRoot, 'project-memory/tasks', `${taskId}.md`);
+  let text: string;
   try {
-    return await readFile(filePath, 'utf8');
+    text = await readFile(filePath, 'utf8');
   } catch {
     const err = new Error(`task not found: ${taskId}`);
     (err as Error & { exitCode?: number }).exitCode = 3;
     throw err;
   }
+  // Phase H5 (§7): advisory routing note when the task declares a risk level
+  // and harness_adapter is on. Advisory only — never blocks here.
+  try {
+    const { harnessEnabled } = await import('../harness/flag.js');
+    if (await harnessEnabled(repoRoot)) {
+      const { frontMatter } = parseFrontMatter(text);
+      const risk = riskFromFrontMatter(frontMatter);
+      if (risk) {
+        const models = await loadModels(repoRoot);
+        const advice = routingAdvice(risk, models);
+        if (advice.lines.length > 0) {
+          text += '\n\n<!-- baton routing advisory (advisory in v1) -->\n' + advice.lines.map(l => `<!-- ${l} -->`).join('\n') + '\n';
+        }
+      }
+    }
+  } catch {
+    // Advisory is best-effort — never fail task show on it.
+  }
+  return text;
 }
 
 export interface TaskLintResult {

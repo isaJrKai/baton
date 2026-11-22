@@ -147,9 +147,14 @@ task
   .option('--touches <globs>', 'comma-separated globs for allowed files')
   .option('--depends <t-ids>', 'comma-separated task IDs this depends on')
   .option('--allow-protected', 'worker may edit protected_paths (test files) — verify will judge with the worker versions')
-  .action(async (title: string, opts: { touches?: string; depends?: string; allowProtected?: boolean }) => {
+  .option('--risk <level>', 'risk level for model routing (H5): high | medium | low. high = accept requires a verification record (cross-model review)')
+  .action(async (title: string, opts: { touches?: string; depends?: string; allowProtected?: boolean; risk?: string }) => {
     if (!opts.touches) {
       console.error('ERROR task new: --touches is required');
+      process.exit(2);
+    }
+    if (opts.risk !== undefined && opts.risk !== 'high' && opts.risk !== 'medium' && opts.risk !== 'low') {
+      console.error(`ERROR task new: --risk must be high | medium | low (got "${opts.risk}")`);
       process.exit(2);
     }
     try {
@@ -158,8 +163,12 @@ task
         touches: opts.touches.split(',').map(s => s.trim()).filter(Boolean),
         depends: opts.depends ? opts.depends.split(',').map(s => s.trim()).filter(Boolean) : undefined,
         allowProtected: opts.allowProtected === true,
+        risk: opts.risk as 'high' | 'medium' | 'low' | undefined,
       });
       console.log(`Created task ${id} (draft). Edit the file, commit on main, then run: baton task ready ${id}`);
+      if (opts.risk === 'high') {
+        console.log(`risk: high — baton accept will require a verification record in project-memory/verifications/${id}.json (tests pass + cross-model review).`);
+      }
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR task new: ${e.message}`);

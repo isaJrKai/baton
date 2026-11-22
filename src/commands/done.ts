@@ -173,6 +173,46 @@ export async function done(repoRoot: string): Promise<DoneResult> {
       : `${escalatedTasks.sort().join(', ')} — human decision required`,
   });
 
+  // ---- G8 (Phase H5 §7): high-risk tasks carry verification records ----
+  // Defense in depth: `baton accept` enforces this at accept time when
+  // harness_adapter is ON; G8 re-checks every high-risk task at closeout.
+  // Flag OFF → the gate passes with an honest detail line (phase disabled).
+  {
+    const { harnessEnabled } = await import('../harness/flag.js');
+    const { riskFromFrontMatter, checkVerificationRecord } = await import('../harness/verify-record.js');
+    if (await harnessEnabled(repoRoot)) {
+      const highRiskMissing: string[] = [];
+      let highRiskCount = 0;
+      for (const f of taskFiles) {
+        try {
+          const text = await readFile(path.join(repoRoot, 'project-memory/tasks', f), 'utf8');
+          const fm = parseFrontMatter(text);
+          if (riskFromFrontMatter(fm) !== 'high') continue;
+          highRiskCount++;
+          const check = await checkVerificationRecord(repoRoot, f.replace(/\.md$/, ''));
+          if (!check.ok) highRiskMissing.push(`${f.replace(/\.md$/, '')} (${check.reason?.slice(0, 120)})`);
+        } catch { /* malformed task files are doctor's job */ }
+      }
+      gates.push({
+        id: 'G8',
+        label: 'High-risk tasks have verification records',
+        pass: highRiskMissing.length === 0,
+        detail: highRiskCount === 0
+          ? 'no high-risk tasks'
+          : highRiskMissing.length === 0
+            ? `${highRiskCount} high-risk task(s), all verified`
+            : highRiskMissing.join('; '),
+      });
+    } else {
+      gates.push({
+        id: 'G8',
+        label: 'High-risk tasks have verification records',
+        pass: true,
+        detail: 'harness_adapter OFF — gate skipped (enable: baton harness enable)',
+      });
+    }
+  }
+
   return { done: gates.every(g => g.pass), gates };
 }
 

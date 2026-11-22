@@ -9,6 +9,7 @@ import { getCommitSha, git } from '../io/git.js';
 import { replay, type TaskStatus } from '../core/ledger-replay.js';
 import { taskTemplate } from '../templates/index.js';
 import { assertOnBaseBranch } from '../io/branch-guard.js';
+import { riskFromFrontMatter, checkVerificationRecord } from '../harness/verify-record.js';
 
 function loadDefaultBranch(text: string): string {
   const raw = yaml.parse(text);
@@ -173,6 +174,37 @@ export async function accept(
     } catch (err) {
       if ((err as Error & { exitCode?: number }).exitCode === 4) throw err;
       // git unavailable or odd state — keep legacy behavior
+    }
+
+    // ---- Phase H5 (§7): high-risk verification gate ----
+    // A high-risk task (auth, payments, migrations, security, money) cannot be
+    // marked done on instruction alone. When harness_adapter is ON, accept
+    // requires a valid verification record: schema-valid, task matches, at
+    // least one passing test, no failing tests, and reviewer_model different
+    // from model_used (S7: a different model reviews the diff).
+    // Flag OFF → gate skipped entirely (the whole phase defaults OFF).
+    try {
+      const { harnessEnabled } = await import('../harness/flag.js');
+      if (await harnessEnabled(repoRoot)) {
+        const taskPath = path.join(repoRoot, 'project-memory/tasks', `${taskId}.md`);
+        const taskText = await readFile(taskPath, 'utf8');
+        const { frontMatter } = parseFrontMatter(taskText);
+        const risk = riskFromFrontMatter(frontMatter);
+        if (risk === 'high') {
+          const check = await checkVerificationRecord(repoRoot, taskId);
+          if (!check.ok) {
+            const err = new Error(
+              `high-risk gate: task ${taskId} is tagged risk: high and cannot be accepted without a verification record. ` +
+              `${check.reason}. Record evidence with a different model reviewing the diff, then re-run: baton accept ${taskId}`
+            );
+            (err as Error & { exitCode?: number }).exitCode = 4;
+            throw err;
+          }
+        }
+      }
+    } catch (err) {
+      if ((err as Error & { exitCode?: number }).exitCode === 4) throw err;
+      // Harness module unavailable — flag is off or paths missing; gate skipped.
     }
 
     const eventId = await nextEventId(repoRoot);

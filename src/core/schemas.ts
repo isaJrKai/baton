@@ -73,6 +73,9 @@ export const TaskSchema = z.object({
   // protected paths (e.g. the task legitimately updates tests). Written by
   // `baton task new --allow-protected`; verified as part of the locked hash.
   allow_protected: z.boolean().optional(),
+  // Phase H5 (§7): risk level drives model routing (advisory) and, for high,
+  // the accept-time verification-record gate. Untagged tasks route as medium.
+  risk: z.enum(['high', 'medium', 'low']).optional(),
   checks: z.array(CheckSchema).min(1),
 }).strict().superRefine((t, ctx) => {
   // G9 + spec §3.5: touches must be POSIX repo-relative, no .., no leading / or ./

@@ -406,8 +406,8 @@ import picomatch from "picomatch";
 function toPosix(p) {
   return p.replace(/\\/g, "/");
 }
-function isMatch(path33, glob) {
-  const posixPath2 = toPosix(path33);
+function isMatch(path34, glob) {
+  const posixPath2 = toPosix(path34);
   const posixGlob = toPosix(glob);
   return picomatch(posixGlob, { dot: true })(posixPath2);
 }
@@ -557,738 +557,6 @@ var init_ledger_replay = __esm({
   }
 });
 
-// src/commands/stale.ts
-import * as yaml7 from "yaml";
-import { readFile as readFile11 } from "node:fs/promises";
-import path14 from "node:path";
-function nowIso7() {
-  return (/* @__PURE__ */ new Date()).toISOString();
-}
-async function getBlobIds(repoRoot, ref) {
-  const gitRoot = await getGitRoot(repoRoot);
-  const r = await git(["ls-tree", "-r", ref], { cwd: gitRoot });
-  const result = /* @__PURE__ */ new Map();
-  for (const line of r.stdout.split("\n")) {
-    if (!line) continue;
-    const parts = line.split("	");
-    if (parts.length !== 2) continue;
-    const meta = parts[0].split(" ");
-    const blobId = meta[2];
-    const filePath = parts[1];
-    if (blobId && filePath) {
-      result.set(filePath, blobId);
-    }
-  }
-  return result;
-}
-async function stale(repoRoot, opts = {}) {
-  const { events } = await readLedger(repoRoot);
-  const state = replay(events);
-  let baseBranch = opts.baseBranch ?? "main";
-  try {
-    const policyText = await readFile11(path14.join(repoRoot, ".baton/policy.yml"), "utf8");
-    const policyRaw = yaml7.parse(policyText);
-    if (policyRaw?.default_branch) baseBranch = policyRaw.default_branch;
-  } catch {
-  }
-  const baseTip = await getCommitSha(repoRoot, baseBranch);
-  const baseBlobs = await getBlobIds(repoRoot, baseBranch);
-  const staleClaims = [];
-  let totalChecked = 0;
-  for (const [claimId, claim] of state.claims) {
-    if (claim.status !== "verified") continue;
-    if (!claim.anchor) continue;
-    totalChecked++;
-    const anchorCommit = claim.anchor.commit;
-    const watchGlobs = claim.anchor.watch.length > 0 ? claim.anchor.watch : [];
-    const anchorBlobs = await getBlobIds(repoRoot, anchorCommit);
-    const taskState = state.tasks.get(claim.taskId);
-    const isDone = taskState?.status === "done";
-    if (isDone) {
-      for (const [filePath, anchorBlob] of anchorBlobs) {
-        const isWatched = watchGlobs.length === 0 || watchGlobs.some((g) => isMatch(filePath, g));
-        if (!isWatched) continue;
-        const baseBlob = baseBlobs.get(filePath);
-        if (!baseBlob) {
-          staleClaims.push({ taskId: claim.taskId, claimId, reason: "watch_missing" });
-          break;
-        }
-        if (baseBlob !== anchorBlob) {
-          const mbResult = await git(["merge-base", "--is-ancestor", anchorCommit, baseTip], { cwd: repoRoot });
-          if (mbResult.exitCode !== 0) {
-            staleClaims.push({ taskId: claim.taskId, claimId, reason: "differs_from_base" });
-          } else {
-            staleClaims.push({ taskId: claim.taskId, claimId, reason: "changed_since_verified" });
-          }
-          break;
-        }
-      }
-    } else {
-      if (anchorCommit !== baseTip) {
-        staleClaims.push({ taskId: claim.taskId, claimId, reason: "branch_moved" });
-      }
-    }
-  }
-  if (!opts.dryRun && staleClaims.length > 0) {
-    await withLock(repoRoot, async () => {
-      const { events: currentEvents } = await readLedger(repoRoot);
-      const seenKeys = new Set(
-        currentEvents.filter((e) => e.type === "claim_status").map((e) => {
-          const cs = e;
-          return claimStatusDedupeKey({ claim_id: cs.claim_id, status: cs.status, anchor: cs.anchor, run_id: cs.run_id });
-        })
-      );
-      for (const sc of staleClaims) {
-        const dedupeKey = claimStatusDedupeKey({
-          claim_id: sc.claimId,
-          status: "stale",
-          anchor: void 0,
-          run_id: void 0
-        });
-        if (seenKeys.has(dedupeKey)) continue;
-        seenKeys.add(dedupeKey);
-        const eventId = await nextEventId(repoRoot);
-        await appendLedger(repoRoot, {
-          v: 1,
-          id: eventId,
-          ts: nowIso7(),
-          type: "claim_status",
-          claim_id: sc.claimId,
-          status: "stale",
-          reason: sc.reason
-        });
-      }
-    });
-  }
-  return { staleClaims, totalChecked };
-}
-function formatStaleTable(result) {
-  const lines = [];
-  lines.push(`Staleness check: ${result.totalChecked} verified claims checked, ${result.staleClaims.length} stale.`);
-  if (result.staleClaims.length > 0) {
-    lines.push("");
-    lines.push("CLAIM       TASK     REASON");
-    for (const sc of result.staleClaims) {
-      lines.push(`${sc.claimId.padEnd(12)} ${sc.taskId.padEnd(8)} ${sc.reason}`);
-    }
-  } else {
-    lines.push("No stale claims.");
-  }
-  return lines.join("\n");
-}
-var init_stale = __esm({
-  "src/commands/stale.ts"() {
-    "use strict";
-    init_ledger_file();
-    init_lock();
-    init_git();
-    init_ledger_replay();
-    init_globs();
-  }
-});
-
-// src/commands/conflicts.ts
-import { readFile as readFile12, readdir as readdir4 } from "node:fs/promises";
-import path15 from "node:path";
-import * as yaml8 from "yaml";
-function nowIso8() {
-  return (/* @__PURE__ */ new Date()).toISOString();
-}
-function parseFrontMatter7(text) {
-  const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-  if (!m) throw new Error("front matter not found");
-  return { frontMatter: yaml8.parse(m[1] ?? ""), body: m[2] ?? "" };
-}
-async function conflicts(repoRoot, opts = {}) {
-  const { events } = await readLedger(repoRoot);
-  if (opts.ack !== void 0 || opts.unack !== void 0) {
-    const key = opts.ack ?? opts.unack;
-    const note = opts.ackNote ?? opts.unackNote ?? "";
-    if (key) {
-      const isAck = opts.ack !== void 0;
-      await withLock(repoRoot, async () => {
-        const eventId = await nextEventId(repoRoot);
-        await appendLedger(repoRoot, {
-          v: 1,
-          id: eventId,
-          ts: nowIso8(),
-          type: "conflict_ack",
-          key,
-          note
-        });
-      });
-      console.log(`Conflict ${key} ${isAck ? "acknowledged" : "unacknowledged"}: ${note}`);
-    }
-  }
-  const state = replay(events);
-  const ackedKeys = /* @__PURE__ */ new Map();
-  for (const e of events) {
-    if (e.type === "conflict_ack") {
-      const ca = e;
-      ackedKeys.set(ca.key, { acknowledged: true, note: ca.note });
-    }
-  }
-  const decisionsByKey = /* @__PURE__ */ new Map();
-  const decisionsDir = path15.join(repoRoot, "project-memory/decisions");
-  let decisionFiles;
-  try {
-    decisionFiles = await readdir4(decisionsDir);
-  } catch {
-    decisionFiles = [];
-  }
-  for (const f of decisionFiles) {
-    if (!f.endsWith(".md")) continue;
-    try {
-      const text = await readFile12(path15.join(decisionsDir, f), "utf8");
-      const { frontMatter } = parseFrontMatter7(text);
-      const id = frontMatter.id;
-      const title = frontMatter.title;
-      const key = frontMatter.key;
-      const status2 = frontMatter.status;
-      if (status2 !== "accepted") continue;
-      const list = decisionsByKey.get(key) ?? [];
-      list.push({ id, title });
-      decisionsByKey.set(key, list);
-    } catch {
-    }
-  }
-  const decisionConflicts = [];
-  for (const [key, list] of decisionsByKey) {
-    if (list.length > 1) {
-      decisionConflicts.push({
-        key,
-        decisions: list,
-        acknowledged: ackedKeys.has(key)
-      });
-    }
-  }
-  const claimsByKey = /* @__PURE__ */ new Map();
-  for (const [id, claim] of state.claims) {
-    if (!claim.key) continue;
-    if (claim.status === "stale") continue;
-    const list = claimsByKey.get(claim.key) ?? [];
-    list.push({ id, statement: claim.statement });
-    claimsByKey.set(claim.key, list);
-  }
-  const claimConflicts = [];
-  for (const [key, list] of claimsByKey) {
-    if (list.length > 1 && new Set(list.map((c) => c.statement)).size > 1) {
-      claimConflicts.push({
-        key,
-        claims: list,
-        acknowledged: ackedKeys.has(key)
-      });
-    }
-  }
-  return { decisionConflicts, claimConflicts };
-}
-function formatConflictsTable(result) {
-  const lines = [];
-  if (result.decisionConflicts.length === 0 && result.claimConflicts.length === 0) {
-    lines.push("No conflicts found.");
-    return lines.join("\n");
-  }
-  if (result.decisionConflicts.length > 0) {
-    lines.push("Decision conflicts:");
-    for (const dc of result.decisionConflicts) {
-      const ack = dc.acknowledged ? " [acknowledged]" : "";
-      lines.push(`  key: ${dc.key}${ack}`);
-      for (const d of dc.decisions) {
-        lines.push(`    ${d.id}: ${d.title}`);
-      }
-    }
-  }
-  if (result.claimConflicts.length > 0) {
-    lines.push("Claim conflicts (possible):");
-    for (const cc of result.claimConflicts) {
-      const ack = cc.acknowledged ? " [acknowledged]" : "";
-      lines.push(`  key: ${cc.key}${ack}`);
-      for (const c of cc.claims) {
-        lines.push(`    ${c.id}: ${c.statement}`);
-      }
-    }
-  }
-  return lines.join("\n");
-}
-var init_conflicts = __esm({
-  "src/commands/conflicts.ts"() {
-    "use strict";
-    init_ledger_file();
-    init_lock();
-    init_ledger_replay();
-  }
-});
-
-// src/commands/doctor.ts
-import { readFile as readFile14, readdir as readdir5 } from "node:fs/promises";
-import path17 from "node:path";
-import * as yaml10 from "yaml";
-function parseFrontMatter8(text) {
-  const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-  if (!m) return null;
-  try {
-    return { frontMatter: yaml10.parse(m[1] ?? ""), body: m[2] ?? "" };
-  } catch {
-    return null;
-  }
-}
-async function doctor(repoRoot) {
-  const findings = [];
-  const { events, malformed } = await readLedger(repoRoot);
-  if (malformed.length > 0) {
-    for (const m of malformed) {
-      findings.push({
-        level: "error",
-        code: "E_LEDGER_MALFORMED",
-        message: `ledger.jsonl:${m.line}: malformed JSON`,
-        fix: "Edit or remove the malformed line. Run: baton doctor --fix (not implemented)"
-      });
-    }
-  }
-  let lastId = 0;
-  for (const e of events) {
-    const num = parseInt(e.id.split("-")[1] ?? "0", 10);
-    if (num <= lastId && lastId > 0) {
-      findings.push({
-        level: "error",
-        code: "E_NON_INCREASING_ID",
-        message: `ledger.jsonl: non-increasing ID ${e.id} after e-${String(lastId).padStart(6, "0")}`,
-        fix: "Run: baton doctor --fix (renumbers events after a merged branch)"
-      });
-    }
-    lastId = Math.max(lastId, num);
-  }
-  const seenIds = /* @__PURE__ */ new Set();
-  for (const e of events) {
-    if (seenIds.has(e.id)) {
-      findings.push({
-        level: "error",
-        code: "E_DUPLICATE_EVENT_ID",
-        message: `ledger.jsonl: duplicate event ID ${e.id} (union merge of diverged branches?)`,
-        fix: "Run: baton doctor --fix (renumbers events, remaps claim/run IDs)"
-      });
-    }
-    seenIds.add(e.id);
-  }
-  {
-    const seenHashes = /* @__PURE__ */ new Set();
-    for (const e of events) {
-      const prev = e.prev_hash;
-      if (prev && prev.length > 0 && !seenHashes.has(prev)) {
-        findings.push({
-          level: "error",
-          code: "E_LEDGER_CHAIN_BREAK",
-          message: `ledger.jsonl: ${e.id} references prev_hash ${prev.slice(0, 12)}... which is not any earlier entry \u2014 the referenced entry was tampered with or reordered`,
-          fix: "Run: baton doctor --fix (rebuilds the prev_hash chain; inspect the ledger history first)"
-        });
-      }
-      seenHashes.add(eventHash(e));
-    }
-  }
-  const tasksDir = path17.join(repoRoot, "project-memory/tasks");
-  let taskFiles;
-  try {
-    taskFiles = await readdir5(tasksDir);
-  } catch {
-    taskFiles = [];
-  }
-  const taskIds = /* @__PURE__ */ new Set();
-  for (const f of taskFiles) {
-    if (!f.endsWith(".md")) continue;
-    const taskId = f.replace(/\.md$/, "");
-    if (taskIds.has(taskId)) {
-      findings.push({ level: "error", code: "E_DUPLICATE_TASK_ID", message: `duplicate task ID: ${taskId}` });
-    }
-    taskIds.add(taskId);
-    const text = await readFile14(path17.join(tasksDir, f), "utf8").catch(() => "");
-    const parsed = parseFrontMatter8(text);
-    if (!parsed) {
-      findings.push({ level: "error", code: "E_UNPARSEABLE", message: `${f}: front matter parse failed` });
-    }
-  }
-  const decisionsDir = path17.join(repoRoot, "project-memory/decisions");
-  let decisionFiles;
-  try {
-    decisionFiles = await readdir5(decisionsDir);
-  } catch {
-    decisionFiles = [];
-  }
-  const decisionIds = /* @__PURE__ */ new Set();
-  for (const f of decisionFiles) {
-    if (!f.endsWith(".md")) continue;
-    const decisionId = f.replace(/\.md$/, "");
-    if (decisionIds.has(decisionId)) {
-      findings.push({ level: "error", code: "E_DUPLICATE_DECISION_ID", message: `duplicate decision ID: ${decisionId}` });
-    }
-    decisionIds.add(decisionId);
-    const text = await readFile14(path17.join(decisionsDir, f), "utf8").catch(() => "");
-    const parsed = parseFrontMatter8(text);
-    if (!parsed) {
-      findings.push({ level: "error", code: "E_UNPARSEABLE", message: `${f}: front matter parse failed` });
-    }
-  }
-  const state = replay(events);
-  let baseBranch = "main";
-  let policyRaw = null;
-  try {
-    const policyText = await readFile14(path17.join(repoRoot, ".baton/policy.yml"), "utf8");
-    policyRaw = yaml10.parse(policyText);
-    if (policyRaw?.default_branch) baseBranch = policyRaw.default_branch;
-  } catch {
-  }
-  const allowedCommands = policyRaw?.allowed_commands ?? [];
-  const sandboxMode = policyRaw?.execution?.sandbox ?? "none";
-  if (allowedCommands.length > 0 && sandboxMode !== "docker" && !process.env.CI) {
-    findings.push({
-      level: "warning",
-      code: "W_SANDBOX_NONE",
-      message: "cmd checks execute worker-written code directly on this machine (execution.sandbox: none). Set execution.sandbox: docker (no network, worktree-only mount), or run verify only inside CI on an ephemeral runner."
-    });
-  }
-  for (const [taskId, t] of state.tasks) {
-    if (!t.lockedHash) continue;
-    const taskPath = `project-memory/tasks/${taskId}.md`;
-    const exists5 = await fileExistsAtRef(repoRoot, baseBranch, taskPath);
-    if (!exists5) {
-      findings.push({
-        level: "error",
-        code: "E_LOCK_HASH_MISMATCH",
-        message: `task ${taskId}: locked but not found on ${baseBranch}`,
-        fix: `baton task unlock ${taskId} --reason "not on base"`
-      });
-    }
-  }
-  try {
-    const wtResult = await git(["worktree", "list", "--porcelain"], { cwd: repoRoot });
-    if (wtResult.exitCode === 0) {
-      const blocks = wtResult.stdout.split("\n\n");
-      for (const block of blocks) {
-        const lines = block.split("\n").filter((l) => l.length > 0);
-        const wtLine = lines.find((l) => l.startsWith("worktree "));
-        if (!wtLine) continue;
-        const wtPath = wtLine.slice("worktree ".length);
-        if (wtPath.includes(".baton/tmp/wt-")) {
-          findings.push({
-            level: "error",
-            code: "E_STALE_WORKTREE",
-            message: `stale worktree: ${wtPath}`,
-            fix: "git worktree remove --force " + wtPath
-          });
-        }
-      }
-    }
-  } catch {
-  }
-  try {
-    const stateText = await readFile14(path17.join(repoRoot, "project-memory/STATE.md"), "utf8");
-    const lineCount = stateText.split("\n").length;
-    if (lineCount > 60) {
-      findings.push({
-        level: "warning",
-        code: "W_STATE_TOO_LONG",
-        message: `STATE.md is ${lineCount} lines (guidance: 60)`
-      });
-    }
-  } catch {
-  }
-  try {
-    const gitignore = await readFile14(path17.join(repoRoot, ".gitignore"), "utf8");
-    const required = ["project-memory/packets/", "project-memory/sessions/", ".baton/"];
-    for (const r of required) {
-      if (!gitignore.includes(r)) {
-        findings.push({ level: "warning", code: "W_MISSING_GITIGNORE", message: `.gitignore missing: ${r}` });
-      }
-    }
-  } catch {
-  }
-  const hasErrors = findings.some((f) => f.level === "error");
-  return { findings, hasErrors };
-}
-async function doctorFix(repoRoot) {
-  const { events, malformed } = await readLedger(repoRoot);
-  if (malformed.length > 0) {
-    throw new Error(
-      `cannot --fix: ledger has ${malformed.length} malformed line(s) at ` + malformed.map((m) => m.line).join(", ") + " \u2014 repair those manually first"
-    );
-  }
-  let changed = false;
-  let renumbered = 0;
-  let remappedClaims = 0;
-  let remappedRuns = 0;
-  const claimMap = /* @__PURE__ */ new Map();
-  const runMap = /* @__PURE__ */ new Map();
-  let claimNum = 0;
-  let runNum = 0;
-  const out = [];
-  const nextClaimId3 = () => `c-${String(++claimNum).padStart(4, "0")}`;
-  const nextRunId2 = () => `r-${String(++runNum).padStart(4, "0")}`;
-  for (let i = 0; i < events.length; i++) {
-    const src = events[i];
-    const e = { ...src };
-    const expected = `e-${String(i + 1).padStart(6, "0")}`;
-    if (e.id !== expected) {
-      renumbered++;
-      changed = true;
-    }
-    e.id = expected;
-    if (e.type === "claim" && typeof e.claim_id === "string") {
-      const old = e.claim_id;
-      const mapped = nextClaimId3();
-      claimMap.set(old, mapped);
-      if (mapped !== old) {
-        e.claim_id = mapped;
-        remappedClaims++;
-        changed = true;
-      }
-    } else if (e.type === "claim_status" && typeof e.claim_id === "string") {
-      const mapped = claimMap.get(e.claim_id);
-      if (mapped && mapped !== e.claim_id) {
-        e.claim_id = mapped;
-        remappedClaims++;
-        changed = true;
-      }
-    }
-    if (e.type === "verify_run" && typeof e.run_id === "string") {
-      const old = e.run_id;
-      const mapped = nextRunId2();
-      runMap.set(old, mapped);
-      if (mapped !== old) {
-        e.run_id = mapped;
-        remappedRuns++;
-        changed = true;
-      }
-    } else if ((e.type === "check_result" || e.type === "claim_status") && typeof e.run_id === "string") {
-      const mapped = runMap.get(e.run_id);
-      if (mapped && mapped !== e.run_id) {
-        e.run_id = mapped;
-        remappedRuns++;
-        changed = true;
-      }
-    }
-    out.push(e);
-  }
-  if (!changed) {
-    return { changed: false, renumbered: 0, remappedClaims: 0, remappedRuns: 0 };
-  }
-  const repaired = {
-    v: 1,
-    id: `e-${String(out.length + 1).padStart(6, "0")}`,
-    ts: (/* @__PURE__ */ new Date()).toISOString(),
-    type: "ledger_repaired",
-    renumbered_events: renumbered,
-    remapped_claims: remappedClaims,
-    remapped_runs: remappedRuns,
-    reason: "post-merge ID repair: union merge of diverged branches (baton doctor --fix)"
-  };
-  out.push(repaired);
-  await withLock(repoRoot, async () => {
-    await rewriteLedger(repoRoot, out);
-  });
-  return { changed: true, renumbered, remappedClaims, remappedRuns };
-}
-function formatDoctorOutput(result) {
-  const lines = [];
-  const errors = result.findings.filter((f) => f.level === "error");
-  const warnings = result.findings.filter((f) => f.level === "warning");
-  if (errors.length > 0) {
-    lines.push(`ERRORS (${errors.length})`);
-    for (const e of errors) {
-      lines.push(`  ${e.code}: ${e.message}`);
-      if (e.fix) lines.push(`    fix: ${e.fix}`);
-    }
-  }
-  if (warnings.length > 0) {
-    lines.push(`WARNINGS (${warnings.length})`);
-    for (const w of warnings) {
-      lines.push(`  ${w.code}: ${w.message}`);
-    }
-  }
-  if (errors.length === 0 && warnings.length === 0) {
-    lines.push("No issues found. All clear.");
-  }
-  return lines.join("\n");
-}
-var init_doctor = __esm({
-  "src/commands/doctor.ts"() {
-    "use strict";
-    init_ledger_file();
-    init_git();
-    init_ledger_replay();
-    init_git();
-    init_lock();
-  }
-});
-
-// src/commands/done.ts
-var done_exports = {};
-__export(done_exports, {
-  done: () => done,
-  formatDoneOutput: () => formatDoneOutput
-});
-import { readFile as readFile18, readdir as readdir7 } from "node:fs/promises";
-import path21 from "node:path";
-import * as yaml14 from "yaml";
-function parseFrontMatter10(text) {
-  const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-  if (!m) throw new Error("front matter not found");
-  return yaml14.parse(m[1] ?? "");
-}
-async function done(repoRoot) {
-  const gates = [];
-  const { events } = await readLedger(repoRoot);
-  const state = replay(events);
-  let taskFiles = [];
-  try {
-    taskFiles = (await readdir7(path21.join(repoRoot, "project-memory/tasks"))).filter((f) => f.endsWith(".md"));
-  } catch {
-    taskFiles = [];
-  }
-  const offenders = [];
-  for (const f of taskFiles) {
-    const taskId = f.replace(/\.md$/, "");
-    const t = state.tasks.get(taskId);
-    if (!t) {
-      offenders.push(`${taskId} (draft \u2014 never locked)`);
-      continue;
-    }
-    if (t.status === "done") continue;
-    if (t.status === "rejected" && t.followUpTask) {
-      const fu = state.tasks.get(t.followUpTask);
-      if (fu?.status === "done") continue;
-      offenders.push(`${taskId} (rejected, follow-up ${t.followUpTask} not done${t.escalated ? ", ESCALATED" : ""})`);
-      continue;
-    }
-    offenders.push(`${taskId} (${t.status}${t.escalated ? ", ESCALATED" : ""})`);
-  }
-  for (const [taskId, t] of state.tasks) {
-    if (!taskFiles.includes(`${taskId}.md`)) {
-      offenders.push(`${taskId} (${t.status}, task file missing)`);
-    }
-  }
-  gates.push({
-    id: "G1",
-    label: "All tasks done",
-    pass: offenders.length === 0 && taskFiles.length > 0,
-    detail: offenders.length === 0 ? `${taskFiles.length} task(s), all done` : offenders.join("; ")
-  });
-  const staleResult = await stale(repoRoot, { dryRun: true });
-  gates.push({
-    id: "G2",
-    label: "Zero stale verified claims",
-    pass: staleResult.staleClaims.length === 0,
-    detail: `${staleResult.totalChecked} checked, ${staleResult.staleClaims.length} stale`
-  });
-  const conflictResult = await conflicts(repoRoot, {});
-  const unresolved = [
-    ...conflictResult.decisionConflicts.filter((c) => !c.acknowledged),
-    ...conflictResult.claimConflicts.filter((c) => !c.acknowledged)
-  ];
-  gates.push({
-    id: "G3",
-    label: "Zero unacknowledged conflicts",
-    pass: unresolved.length === 0,
-    detail: unresolved.length === 0 ? "no conflicts" : unresolved.map((c) => c.key).join(", ")
-  });
-  const doctorResult = await doctor(repoRoot);
-  const doctorErrors = doctorResult.findings.filter((f) => f.level === "error");
-  gates.push({
-    id: "G4",
-    label: "doctor reports no errors",
-    pass: !doctorResult.hasErrors,
-    detail: doctorErrors.length === 0 ? `${doctorResult.findings.filter((f) => f.level === "warning").length} warning(s)` : doctorErrors.map((e) => `${e.code}: ${e.message}`).join("; ").slice(0, 300)
-  });
-  let decisionFiles = [];
-  try {
-    decisionFiles = (await readdir7(path21.join(repoRoot, "project-memory/decisions"))).filter((f) => f.endsWith(".md"));
-  } catch {
-    decisionFiles = [];
-  }
-  const proposed = [];
-  for (const f of decisionFiles) {
-    try {
-      const text = await readFile18(path21.join(repoRoot, "project-memory/decisions", f), "utf8");
-      const fm = parseFrontMatter10(text);
-      if (fm.status === "proposed") proposed.push(String(fm.id ?? f));
-    } catch {
-    }
-  }
-  gates.push({
-    id: "G5",
-    label: "No decisions left proposed",
-    pass: proposed.length === 0,
-    detail: proposed.length === 0 ? `${decisionFiles.length} decision(s) resolved` : proposed.join(", ")
-  });
-  let stateMd = "";
-  try {
-    stateMd = await readFile18(path21.join(repoRoot, "project-memory/STATE.md"), "utf8");
-  } catch {
-  }
-  const stateLines = stateMd ? stateMd.split("\n").length : 0;
-  gates.push({
-    id: "G6",
-    label: "STATE.md present and <= 60 lines",
-    pass: stateLines > 0 && stateLines <= 60,
-    detail: stateLines === 0 ? "STATE.md missing" : `${stateLines} lines`
-  });
-  const escalatedTasks = [];
-  for (const [taskId, t] of state.tasks) {
-    if (t.escalated) escalatedTasks.push(taskId);
-  }
-  gates.push({
-    id: "G7",
-    label: "No escalated tasks (2+ rejections) awaiting review",
-    pass: escalatedTasks.length === 0,
-    detail: escalatedTasks.length === 0 ? "no escalated tasks" : `${escalatedTasks.sort().join(", ")} \u2014 human decision required`
-  });
-  return { done: gates.every((g) => g.pass), gates };
-}
-function formatDoneOutput(result) {
-  const lines = [];
-  lines.push(result.done ? "BATON: DONE" : "BATON: NOT DONE");
-  lines.push("");
-  for (const g of result.gates) {
-    lines.push(`  [${g.pass ? "PASS" : "FAIL"}] ${g.id} ${g.label}`);
-    lines.push(`         ${g.detail}`);
-  }
-  if (!result.done) {
-    lines.push("");
-    lines.push("Complete the failing gates, then re-run baton done.");
-  }
-  return lines.join("\n");
-}
-var init_done = __esm({
-  "src/commands/done.ts"() {
-    "use strict";
-    init_ledger_file();
-    init_ledger_replay();
-    init_doctor();
-    init_stale();
-    init_conflicts();
-  }
-});
-
-// src/io/fs-safe.ts
-import { mkdir as mkdir8, writeFile as writeFile11, readFile as readFile22, rename, realpath, stat as stat2 } from "node:fs/promises";
-import path25 from "node:path";
-async function atomicWrite(file, content) {
-  const dir = path25.dirname(file);
-  await mkdir8(dir, { recursive: true });
-  const tmp = `${file}.tmp.${process.pid}`;
-  await writeFile11(tmp, content, "utf8");
-  await rename(tmp, file);
-}
-async function readText(file) {
-  const buf = await readFile22(file);
-  let text = buf.toString("utf8");
-  if (text.charCodeAt(0) === 65279) text = text.slice(1);
-  return text;
-}
-var init_fs_safe = __esm({
-  "src/io/fs-safe.ts"() {
-    "use strict";
-  }
-});
-
 // src/harness/types.ts
 import { z as z2 } from "zod";
 var SeveritySchema, DEFAULT_SEVERITY, CapabilitySchema, AgentCapabilitiesSchema, ALL_AGENT_CAPABILITIES, PermissionModeSchema, HookEntrySchema, HooksSchema, McpServerSchema, ToolsSchema, PermissionRuleSchema, PermissionsSchema, ModelsSchema, TargetToolSchema, TargetSpecSchema, TargetsConfigSchema, AgentFrontmatterSchema, ClassificationSchema, TranslationItemSchema, HarnessReportSchema, RiskLevelSchema, VerificationRecordSchema;
@@ -1428,6 +696,906 @@ var init_types = __esm({
   }
 });
 
+// src/harness/verify-record.ts
+var verify_record_exports = {};
+__export(verify_record_exports, {
+  VERIFICATIONS_DIR: () => VERIFICATIONS_DIR,
+  checkVerificationRecord: () => checkVerificationRecord,
+  loadModels: () => loadModels,
+  riskFromFrontMatter: () => riskFromFrontMatter,
+  routingAdvice: () => routingAdvice,
+  verificationPath: () => verificationPath
+});
+import { readFile as readFile5, access as access2 } from "node:fs/promises";
+import path8 from "node:path";
+import { parse as parseYaml } from "yaml";
+async function exists(p) {
+  try {
+    await access2(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function verificationPath(repoRoot, taskId) {
+  return path8.join(repoRoot, VERIFICATIONS_DIR, `${taskId}.json`);
+}
+async function checkVerificationRecord(repoRoot, taskId) {
+  const p = verificationPath(repoRoot, taskId);
+  if (!await exists(p)) {
+    return {
+      ok: false,
+      reason: `no verification record at ${VERIFICATIONS_DIR}/${taskId}.json \u2014 create it (task, model_used, reviewer_model, tests[], date), commit, then re-run`
+    };
+  }
+  let raw;
+  try {
+    raw = JSON.parse(await readFile5(p, "utf8"));
+  } catch (err) {
+    return { ok: false, reason: `verification record is not valid JSON: ${err instanceof Error ? err.message : err}` };
+  }
+  const parsed = VerificationRecordSchema.safeParse(raw);
+  if (!parsed.success) {
+    const detail = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+    return { ok: false, reason: `verification record does not match the schema \u2014 ${detail}` };
+  }
+  const record = parsed.data;
+  if (record.task !== taskId) {
+    return { ok: false, reason: `verification record is for ${record.task}, not ${taskId}` };
+  }
+  if (record.reviewer_model.toLowerCase() === record.model_used.toLowerCase()) {
+    return { ok: false, reason: "cross-model review violated: reviewer_model must differ from model_used (a different model reviews the diff)" };
+  }
+  if (!record.tests.some((t) => t.result === "pass")) {
+    return { ok: false, reason: 'verification record has no passing test (tests must include at least one result: "pass")' };
+  }
+  if (record.tests.some((t) => t.result === "fail")) {
+    return { ok: false, reason: "verification record contains failing tests \u2014 fix them before accepting" };
+  }
+  return { ok: true, record };
+}
+async function loadModels(repoRoot) {
+  const p = path8.join(repoRoot, ".baton", "harness", "models.yaml");
+  if (!await exists(p)) return null;
+  try {
+    const parsed = ModelsSchema.safeParse(parseYaml(await readFile5(p, "utf8")));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+function routingAdvice(risk, models) {
+  const lines = [];
+  if (!risk) return { lines };
+  const tierFor = { high: "high", medium: "mid", low: "low" };
+  const tier = tierFor[risk];
+  const names = models?.tiers[tier] ?? [];
+  lines.push(`risk: ${risk} \u2192 route to a tier: ${tier} model (see .baton/harness/models.yaml; routing is advisory in v1)`);
+  if (names.length > 0) {
+    lines.push(`tier ${tier} currently holds: ${names.join(", ")}`);
+  } else {
+    lines.push(`tier ${tier} is empty \u2014 OWNER-DECISION: fill models.yaml tiers (\xA77)`);
+  }
+  if (risk === "high") {
+    lines.push(`high-risk: baton accept refuses "done" without a verification record (tests pass + cross-model review) in ${VERIFICATIONS_DIR}/<T-id>.json`);
+  }
+  return { lines };
+}
+function riskFromFrontMatter(fm) {
+  return fm.risk === "high" || fm.risk === "medium" || fm.risk === "low" ? fm.risk : void 0;
+}
+var VERIFICATIONS_DIR;
+var init_verify_record = __esm({
+  "src/harness/verify-record.ts"() {
+    "use strict";
+    init_types();
+    init_types();
+    VERIFICATIONS_DIR = "project-memory/verifications";
+  }
+});
+
+// src/harness/flag.ts
+var flag_exports = {};
+__export(flag_exports, {
+  HARNESS_DIR: () => HARNESS_DIR,
+  HARNESS_ENABLED_MARKER: () => HARNESS_ENABLED_MARKER,
+  flagOffError: () => flagOffError,
+  harnessEnabled: () => harnessEnabled,
+  requireHarnessEnabled: () => requireHarnessEnabled
+});
+import { access as access3 } from "node:fs/promises";
+import path9 from "node:path";
+async function harnessEnabled(repoRoot) {
+  try {
+    await access3(path9.join(repoRoot, HARNESS_ENABLED_MARKER));
+    return true;
+  } catch {
+    return false;
+  }
+}
+function flagOffError() {
+  const err = new Error(
+    `harness_adapter flag is OFF. Nothing is written, ever, while the flag is off. To enable for this repo: baton harness enable (creates ${HARNESS_ENABLED_MARKER})`
+  );
+  err.exitCode = 4;
+  return err;
+}
+async function requireHarnessEnabled(repoRoot) {
+  if (!await harnessEnabled(repoRoot)) throw flagOffError();
+}
+var HARNESS_DIR, HARNESS_ENABLED_MARKER;
+var init_flag = __esm({
+  "src/harness/flag.ts"() {
+    "use strict";
+    HARNESS_DIR = ".baton/harness";
+    HARNESS_ENABLED_MARKER = `${HARNESS_DIR}/enabled`;
+  }
+});
+
+// src/commands/stale.ts
+import * as yaml7 from "yaml";
+import { readFile as readFile12 } from "node:fs/promises";
+import path16 from "node:path";
+function nowIso7() {
+  return (/* @__PURE__ */ new Date()).toISOString();
+}
+async function getBlobIds(repoRoot, ref) {
+  const gitRoot = await getGitRoot(repoRoot);
+  const r = await git(["ls-tree", "-r", ref], { cwd: gitRoot });
+  const result = /* @__PURE__ */ new Map();
+  for (const line of r.stdout.split("\n")) {
+    if (!line) continue;
+    const parts = line.split("	");
+    if (parts.length !== 2) continue;
+    const meta = parts[0].split(" ");
+    const blobId = meta[2];
+    const filePath = parts[1];
+    if (blobId && filePath) {
+      result.set(filePath, blobId);
+    }
+  }
+  return result;
+}
+async function stale(repoRoot, opts = {}) {
+  const { events } = await readLedger(repoRoot);
+  const state = replay(events);
+  let baseBranch = opts.baseBranch ?? "main";
+  try {
+    const policyText = await readFile12(path16.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const policyRaw = yaml7.parse(policyText);
+    if (policyRaw?.default_branch) baseBranch = policyRaw.default_branch;
+  } catch {
+  }
+  const baseTip = await getCommitSha(repoRoot, baseBranch);
+  const baseBlobs = await getBlobIds(repoRoot, baseBranch);
+  const staleClaims = [];
+  let totalChecked = 0;
+  for (const [claimId, claim] of state.claims) {
+    if (claim.status !== "verified") continue;
+    if (!claim.anchor) continue;
+    totalChecked++;
+    const anchorCommit = claim.anchor.commit;
+    const watchGlobs = claim.anchor.watch.length > 0 ? claim.anchor.watch : [];
+    const anchorBlobs = await getBlobIds(repoRoot, anchorCommit);
+    const taskState = state.tasks.get(claim.taskId);
+    const isDone = taskState?.status === "done";
+    if (isDone) {
+      for (const [filePath, anchorBlob] of anchorBlobs) {
+        const isWatched = watchGlobs.length === 0 || watchGlobs.some((g) => isMatch(filePath, g));
+        if (!isWatched) continue;
+        const baseBlob = baseBlobs.get(filePath);
+        if (!baseBlob) {
+          staleClaims.push({ taskId: claim.taskId, claimId, reason: "watch_missing" });
+          break;
+        }
+        if (baseBlob !== anchorBlob) {
+          const mbResult = await git(["merge-base", "--is-ancestor", anchorCommit, baseTip], { cwd: repoRoot });
+          if (mbResult.exitCode !== 0) {
+            staleClaims.push({ taskId: claim.taskId, claimId, reason: "differs_from_base" });
+          } else {
+            staleClaims.push({ taskId: claim.taskId, claimId, reason: "changed_since_verified" });
+          }
+          break;
+        }
+      }
+    } else {
+      if (anchorCommit !== baseTip) {
+        staleClaims.push({ taskId: claim.taskId, claimId, reason: "branch_moved" });
+      }
+    }
+  }
+  if (!opts.dryRun && staleClaims.length > 0) {
+    await withLock(repoRoot, async () => {
+      const { events: currentEvents } = await readLedger(repoRoot);
+      const seenKeys = new Set(
+        currentEvents.filter((e) => e.type === "claim_status").map((e) => {
+          const cs = e;
+          return claimStatusDedupeKey({ claim_id: cs.claim_id, status: cs.status, anchor: cs.anchor, run_id: cs.run_id });
+        })
+      );
+      for (const sc of staleClaims) {
+        const dedupeKey = claimStatusDedupeKey({
+          claim_id: sc.claimId,
+          status: "stale",
+          anchor: void 0,
+          run_id: void 0
+        });
+        if (seenKeys.has(dedupeKey)) continue;
+        seenKeys.add(dedupeKey);
+        const eventId = await nextEventId(repoRoot);
+        await appendLedger(repoRoot, {
+          v: 1,
+          id: eventId,
+          ts: nowIso7(),
+          type: "claim_status",
+          claim_id: sc.claimId,
+          status: "stale",
+          reason: sc.reason
+        });
+      }
+    });
+  }
+  return { staleClaims, totalChecked };
+}
+function formatStaleTable(result) {
+  const lines = [];
+  lines.push(`Staleness check: ${result.totalChecked} verified claims checked, ${result.staleClaims.length} stale.`);
+  if (result.staleClaims.length > 0) {
+    lines.push("");
+    lines.push("CLAIM       TASK     REASON");
+    for (const sc of result.staleClaims) {
+      lines.push(`${sc.claimId.padEnd(12)} ${sc.taskId.padEnd(8)} ${sc.reason}`);
+    }
+  } else {
+    lines.push("No stale claims.");
+  }
+  return lines.join("\n");
+}
+var init_stale = __esm({
+  "src/commands/stale.ts"() {
+    "use strict";
+    init_ledger_file();
+    init_lock();
+    init_git();
+    init_ledger_replay();
+    init_globs();
+  }
+});
+
+// src/commands/conflicts.ts
+import { readFile as readFile13, readdir as readdir4 } from "node:fs/promises";
+import path17 from "node:path";
+import * as yaml8 from "yaml";
+function nowIso8() {
+  return (/* @__PURE__ */ new Date()).toISOString();
+}
+function parseFrontMatter7(text) {
+  const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  if (!m) throw new Error("front matter not found");
+  return { frontMatter: yaml8.parse(m[1] ?? ""), body: m[2] ?? "" };
+}
+async function conflicts(repoRoot, opts = {}) {
+  const { events } = await readLedger(repoRoot);
+  if (opts.ack !== void 0 || opts.unack !== void 0) {
+    const key = opts.ack ?? opts.unack;
+    const note = opts.ackNote ?? opts.unackNote ?? "";
+    if (key) {
+      const isAck = opts.ack !== void 0;
+      await withLock(repoRoot, async () => {
+        const eventId = await nextEventId(repoRoot);
+        await appendLedger(repoRoot, {
+          v: 1,
+          id: eventId,
+          ts: nowIso8(),
+          type: "conflict_ack",
+          key,
+          note
+        });
+      });
+      console.log(`Conflict ${key} ${isAck ? "acknowledged" : "unacknowledged"}: ${note}`);
+    }
+  }
+  const state = replay(events);
+  const ackedKeys = /* @__PURE__ */ new Map();
+  for (const e of events) {
+    if (e.type === "conflict_ack") {
+      const ca = e;
+      ackedKeys.set(ca.key, { acknowledged: true, note: ca.note });
+    }
+  }
+  const decisionsByKey = /* @__PURE__ */ new Map();
+  const decisionsDir = path17.join(repoRoot, "project-memory/decisions");
+  let decisionFiles;
+  try {
+    decisionFiles = await readdir4(decisionsDir);
+  } catch {
+    decisionFiles = [];
+  }
+  for (const f of decisionFiles) {
+    if (!f.endsWith(".md")) continue;
+    try {
+      const text = await readFile13(path17.join(decisionsDir, f), "utf8");
+      const { frontMatter } = parseFrontMatter7(text);
+      const id = frontMatter.id;
+      const title = frontMatter.title;
+      const key = frontMatter.key;
+      const status2 = frontMatter.status;
+      if (status2 !== "accepted") continue;
+      const list = decisionsByKey.get(key) ?? [];
+      list.push({ id, title });
+      decisionsByKey.set(key, list);
+    } catch {
+    }
+  }
+  const decisionConflicts = [];
+  for (const [key, list] of decisionsByKey) {
+    if (list.length > 1) {
+      decisionConflicts.push({
+        key,
+        decisions: list,
+        acknowledged: ackedKeys.has(key)
+      });
+    }
+  }
+  const claimsByKey = /* @__PURE__ */ new Map();
+  for (const [id, claim] of state.claims) {
+    if (!claim.key) continue;
+    if (claim.status === "stale") continue;
+    const list = claimsByKey.get(claim.key) ?? [];
+    list.push({ id, statement: claim.statement });
+    claimsByKey.set(claim.key, list);
+  }
+  const claimConflicts = [];
+  for (const [key, list] of claimsByKey) {
+    if (list.length > 1 && new Set(list.map((c) => c.statement)).size > 1) {
+      claimConflicts.push({
+        key,
+        claims: list,
+        acknowledged: ackedKeys.has(key)
+      });
+    }
+  }
+  return { decisionConflicts, claimConflicts };
+}
+function formatConflictsTable(result) {
+  const lines = [];
+  if (result.decisionConflicts.length === 0 && result.claimConflicts.length === 0) {
+    lines.push("No conflicts found.");
+    return lines.join("\n");
+  }
+  if (result.decisionConflicts.length > 0) {
+    lines.push("Decision conflicts:");
+    for (const dc of result.decisionConflicts) {
+      const ack = dc.acknowledged ? " [acknowledged]" : "";
+      lines.push(`  key: ${dc.key}${ack}`);
+      for (const d of dc.decisions) {
+        lines.push(`    ${d.id}: ${d.title}`);
+      }
+    }
+  }
+  if (result.claimConflicts.length > 0) {
+    lines.push("Claim conflicts (possible):");
+    for (const cc of result.claimConflicts) {
+      const ack = cc.acknowledged ? " [acknowledged]" : "";
+      lines.push(`  key: ${cc.key}${ack}`);
+      for (const c of cc.claims) {
+        lines.push(`    ${c.id}: ${c.statement}`);
+      }
+    }
+  }
+  return lines.join("\n");
+}
+var init_conflicts = __esm({
+  "src/commands/conflicts.ts"() {
+    "use strict";
+    init_ledger_file();
+    init_lock();
+    init_ledger_replay();
+  }
+});
+
+// src/commands/doctor.ts
+import { readFile as readFile15, readdir as readdir5 } from "node:fs/promises";
+import path19 from "node:path";
+import * as yaml10 from "yaml";
+function parseFrontMatter8(text) {
+  const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  if (!m) return null;
+  try {
+    return { frontMatter: yaml10.parse(m[1] ?? ""), body: m[2] ?? "" };
+  } catch {
+    return null;
+  }
+}
+async function doctor(repoRoot) {
+  const findings = [];
+  const { events, malformed } = await readLedger(repoRoot);
+  if (malformed.length > 0) {
+    for (const m of malformed) {
+      findings.push({
+        level: "error",
+        code: "E_LEDGER_MALFORMED",
+        message: `ledger.jsonl:${m.line}: malformed JSON`,
+        fix: "Edit or remove the malformed line. Run: baton doctor --fix (not implemented)"
+      });
+    }
+  }
+  let lastId = 0;
+  for (const e of events) {
+    const num = parseInt(e.id.split("-")[1] ?? "0", 10);
+    if (num <= lastId && lastId > 0) {
+      findings.push({
+        level: "error",
+        code: "E_NON_INCREASING_ID",
+        message: `ledger.jsonl: non-increasing ID ${e.id} after e-${String(lastId).padStart(6, "0")}`,
+        fix: "Run: baton doctor --fix (renumbers events after a merged branch)"
+      });
+    }
+    lastId = Math.max(lastId, num);
+  }
+  const seenIds = /* @__PURE__ */ new Set();
+  for (const e of events) {
+    if (seenIds.has(e.id)) {
+      findings.push({
+        level: "error",
+        code: "E_DUPLICATE_EVENT_ID",
+        message: `ledger.jsonl: duplicate event ID ${e.id} (union merge of diverged branches?)`,
+        fix: "Run: baton doctor --fix (renumbers events, remaps claim/run IDs)"
+      });
+    }
+    seenIds.add(e.id);
+  }
+  {
+    const seenHashes = /* @__PURE__ */ new Set();
+    for (const e of events) {
+      const prev = e.prev_hash;
+      if (prev && prev.length > 0 && !seenHashes.has(prev)) {
+        findings.push({
+          level: "error",
+          code: "E_LEDGER_CHAIN_BREAK",
+          message: `ledger.jsonl: ${e.id} references prev_hash ${prev.slice(0, 12)}... which is not any earlier entry \u2014 the referenced entry was tampered with or reordered`,
+          fix: "Run: baton doctor --fix (rebuilds the prev_hash chain; inspect the ledger history first)"
+        });
+      }
+      seenHashes.add(eventHash(e));
+    }
+  }
+  const tasksDir = path19.join(repoRoot, "project-memory/tasks");
+  let taskFiles;
+  try {
+    taskFiles = await readdir5(tasksDir);
+  } catch {
+    taskFiles = [];
+  }
+  const taskIds = /* @__PURE__ */ new Set();
+  for (const f of taskFiles) {
+    if (!f.endsWith(".md")) continue;
+    const taskId = f.replace(/\.md$/, "");
+    if (taskIds.has(taskId)) {
+      findings.push({ level: "error", code: "E_DUPLICATE_TASK_ID", message: `duplicate task ID: ${taskId}` });
+    }
+    taskIds.add(taskId);
+    const text = await readFile15(path19.join(tasksDir, f), "utf8").catch(() => "");
+    const parsed = parseFrontMatter8(text);
+    if (!parsed) {
+      findings.push({ level: "error", code: "E_UNPARSEABLE", message: `${f}: front matter parse failed` });
+    }
+  }
+  const decisionsDir = path19.join(repoRoot, "project-memory/decisions");
+  let decisionFiles;
+  try {
+    decisionFiles = await readdir5(decisionsDir);
+  } catch {
+    decisionFiles = [];
+  }
+  const decisionIds = /* @__PURE__ */ new Set();
+  for (const f of decisionFiles) {
+    if (!f.endsWith(".md")) continue;
+    const decisionId = f.replace(/\.md$/, "");
+    if (decisionIds.has(decisionId)) {
+      findings.push({ level: "error", code: "E_DUPLICATE_DECISION_ID", message: `duplicate decision ID: ${decisionId}` });
+    }
+    decisionIds.add(decisionId);
+    const text = await readFile15(path19.join(decisionsDir, f), "utf8").catch(() => "");
+    const parsed = parseFrontMatter8(text);
+    if (!parsed) {
+      findings.push({ level: "error", code: "E_UNPARSEABLE", message: `${f}: front matter parse failed` });
+    }
+  }
+  const state = replay(events);
+  let baseBranch = "main";
+  let policyRaw = null;
+  try {
+    const policyText = await readFile15(path19.join(repoRoot, ".baton/policy.yml"), "utf8");
+    policyRaw = yaml10.parse(policyText);
+    if (policyRaw?.default_branch) baseBranch = policyRaw.default_branch;
+  } catch {
+  }
+  const allowedCommands = policyRaw?.allowed_commands ?? [];
+  const sandboxMode = policyRaw?.execution?.sandbox ?? "none";
+  if (allowedCommands.length > 0 && sandboxMode !== "docker" && !process.env.CI) {
+    findings.push({
+      level: "warning",
+      code: "W_SANDBOX_NONE",
+      message: "cmd checks execute worker-written code directly on this machine (execution.sandbox: none). Set execution.sandbox: docker (no network, worktree-only mount), or run verify only inside CI on an ephemeral runner."
+    });
+  }
+  for (const [taskId, t] of state.tasks) {
+    if (!t.lockedHash) continue;
+    const taskPath = `project-memory/tasks/${taskId}.md`;
+    const exists6 = await fileExistsAtRef(repoRoot, baseBranch, taskPath);
+    if (!exists6) {
+      findings.push({
+        level: "error",
+        code: "E_LOCK_HASH_MISMATCH",
+        message: `task ${taskId}: locked but not found on ${baseBranch}`,
+        fix: `baton task unlock ${taskId} --reason "not on base"`
+      });
+    }
+  }
+  try {
+    const wtResult = await git(["worktree", "list", "--porcelain"], { cwd: repoRoot });
+    if (wtResult.exitCode === 0) {
+      const blocks = wtResult.stdout.split("\n\n");
+      for (const block of blocks) {
+        const lines = block.split("\n").filter((l) => l.length > 0);
+        const wtLine = lines.find((l) => l.startsWith("worktree "));
+        if (!wtLine) continue;
+        const wtPath = wtLine.slice("worktree ".length);
+        if (wtPath.includes(".baton/tmp/wt-")) {
+          findings.push({
+            level: "error",
+            code: "E_STALE_WORKTREE",
+            message: `stale worktree: ${wtPath}`,
+            fix: "git worktree remove --force " + wtPath
+          });
+        }
+      }
+    }
+  } catch {
+  }
+  try {
+    const stateText = await readFile15(path19.join(repoRoot, "project-memory/STATE.md"), "utf8");
+    const lineCount = stateText.split("\n").length;
+    if (lineCount > 60) {
+      findings.push({
+        level: "warning",
+        code: "W_STATE_TOO_LONG",
+        message: `STATE.md is ${lineCount} lines (guidance: 60)`
+      });
+    }
+  } catch {
+  }
+  try {
+    const gitignore = await readFile15(path19.join(repoRoot, ".gitignore"), "utf8");
+    const required = ["project-memory/packets/", "project-memory/sessions/", ".baton/"];
+    for (const r of required) {
+      if (!gitignore.includes(r)) {
+        findings.push({ level: "warning", code: "W_MISSING_GITIGNORE", message: `.gitignore missing: ${r}` });
+      }
+    }
+  } catch {
+  }
+  const hasErrors = findings.some((f) => f.level === "error");
+  return { findings, hasErrors };
+}
+async function doctorFix(repoRoot) {
+  const { events, malformed } = await readLedger(repoRoot);
+  if (malformed.length > 0) {
+    throw new Error(
+      `cannot --fix: ledger has ${malformed.length} malformed line(s) at ` + malformed.map((m) => m.line).join(", ") + " \u2014 repair those manually first"
+    );
+  }
+  let changed = false;
+  let renumbered = 0;
+  let remappedClaims = 0;
+  let remappedRuns = 0;
+  const claimMap = /* @__PURE__ */ new Map();
+  const runMap = /* @__PURE__ */ new Map();
+  let claimNum = 0;
+  let runNum = 0;
+  const out = [];
+  const nextClaimId3 = () => `c-${String(++claimNum).padStart(4, "0")}`;
+  const nextRunId2 = () => `r-${String(++runNum).padStart(4, "0")}`;
+  for (let i = 0; i < events.length; i++) {
+    const src = events[i];
+    const e = { ...src };
+    const expected = `e-${String(i + 1).padStart(6, "0")}`;
+    if (e.id !== expected) {
+      renumbered++;
+      changed = true;
+    }
+    e.id = expected;
+    if (e.type === "claim" && typeof e.claim_id === "string") {
+      const old = e.claim_id;
+      const mapped = nextClaimId3();
+      claimMap.set(old, mapped);
+      if (mapped !== old) {
+        e.claim_id = mapped;
+        remappedClaims++;
+        changed = true;
+      }
+    } else if (e.type === "claim_status" && typeof e.claim_id === "string") {
+      const mapped = claimMap.get(e.claim_id);
+      if (mapped && mapped !== e.claim_id) {
+        e.claim_id = mapped;
+        remappedClaims++;
+        changed = true;
+      }
+    }
+    if (e.type === "verify_run" && typeof e.run_id === "string") {
+      const old = e.run_id;
+      const mapped = nextRunId2();
+      runMap.set(old, mapped);
+      if (mapped !== old) {
+        e.run_id = mapped;
+        remappedRuns++;
+        changed = true;
+      }
+    } else if ((e.type === "check_result" || e.type === "claim_status") && typeof e.run_id === "string") {
+      const mapped = runMap.get(e.run_id);
+      if (mapped && mapped !== e.run_id) {
+        e.run_id = mapped;
+        remappedRuns++;
+        changed = true;
+      }
+    }
+    out.push(e);
+  }
+  if (!changed) {
+    return { changed: false, renumbered: 0, remappedClaims: 0, remappedRuns: 0 };
+  }
+  const repaired = {
+    v: 1,
+    id: `e-${String(out.length + 1).padStart(6, "0")}`,
+    ts: (/* @__PURE__ */ new Date()).toISOString(),
+    type: "ledger_repaired",
+    renumbered_events: renumbered,
+    remapped_claims: remappedClaims,
+    remapped_runs: remappedRuns,
+    reason: "post-merge ID repair: union merge of diverged branches (baton doctor --fix)"
+  };
+  out.push(repaired);
+  await withLock(repoRoot, async () => {
+    await rewriteLedger(repoRoot, out);
+  });
+  return { changed: true, renumbered, remappedClaims, remappedRuns };
+}
+function formatDoctorOutput(result) {
+  const lines = [];
+  const errors = result.findings.filter((f) => f.level === "error");
+  const warnings = result.findings.filter((f) => f.level === "warning");
+  if (errors.length > 0) {
+    lines.push(`ERRORS (${errors.length})`);
+    for (const e of errors) {
+      lines.push(`  ${e.code}: ${e.message}`);
+      if (e.fix) lines.push(`    fix: ${e.fix}`);
+    }
+  }
+  if (warnings.length > 0) {
+    lines.push(`WARNINGS (${warnings.length})`);
+    for (const w of warnings) {
+      lines.push(`  ${w.code}: ${w.message}`);
+    }
+  }
+  if (errors.length === 0 && warnings.length === 0) {
+    lines.push("No issues found. All clear.");
+  }
+  return lines.join("\n");
+}
+var init_doctor = __esm({
+  "src/commands/doctor.ts"() {
+    "use strict";
+    init_ledger_file();
+    init_git();
+    init_ledger_replay();
+    init_git();
+    init_lock();
+  }
+});
+
+// src/commands/done.ts
+var done_exports = {};
+__export(done_exports, {
+  done: () => done,
+  formatDoneOutput: () => formatDoneOutput
+});
+import { readFile as readFile19, readdir as readdir7 } from "node:fs/promises";
+import path23 from "node:path";
+import * as yaml14 from "yaml";
+function parseFrontMatter10(text) {
+  const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  if (!m) throw new Error("front matter not found");
+  return yaml14.parse(m[1] ?? "");
+}
+async function done(repoRoot) {
+  const gates = [];
+  const { events } = await readLedger(repoRoot);
+  const state = replay(events);
+  let taskFiles = [];
+  try {
+    taskFiles = (await readdir7(path23.join(repoRoot, "project-memory/tasks"))).filter((f) => f.endsWith(".md"));
+  } catch {
+    taskFiles = [];
+  }
+  const offenders = [];
+  for (const f of taskFiles) {
+    const taskId = f.replace(/\.md$/, "");
+    const t = state.tasks.get(taskId);
+    if (!t) {
+      offenders.push(`${taskId} (draft \u2014 never locked)`);
+      continue;
+    }
+    if (t.status === "done") continue;
+    if (t.status === "rejected" && t.followUpTask) {
+      const fu = state.tasks.get(t.followUpTask);
+      if (fu?.status === "done") continue;
+      offenders.push(`${taskId} (rejected, follow-up ${t.followUpTask} not done${t.escalated ? ", ESCALATED" : ""})`);
+      continue;
+    }
+    offenders.push(`${taskId} (${t.status}${t.escalated ? ", ESCALATED" : ""})`);
+  }
+  for (const [taskId, t] of state.tasks) {
+    if (!taskFiles.includes(`${taskId}.md`)) {
+      offenders.push(`${taskId} (${t.status}, task file missing)`);
+    }
+  }
+  gates.push({
+    id: "G1",
+    label: "All tasks done",
+    pass: offenders.length === 0 && taskFiles.length > 0,
+    detail: offenders.length === 0 ? `${taskFiles.length} task(s), all done` : offenders.join("; ")
+  });
+  const staleResult = await stale(repoRoot, { dryRun: true });
+  gates.push({
+    id: "G2",
+    label: "Zero stale verified claims",
+    pass: staleResult.staleClaims.length === 0,
+    detail: `${staleResult.totalChecked} checked, ${staleResult.staleClaims.length} stale`
+  });
+  const conflictResult = await conflicts(repoRoot, {});
+  const unresolved = [
+    ...conflictResult.decisionConflicts.filter((c) => !c.acknowledged),
+    ...conflictResult.claimConflicts.filter((c) => !c.acknowledged)
+  ];
+  gates.push({
+    id: "G3",
+    label: "Zero unacknowledged conflicts",
+    pass: unresolved.length === 0,
+    detail: unresolved.length === 0 ? "no conflicts" : unresolved.map((c) => c.key).join(", ")
+  });
+  const doctorResult = await doctor(repoRoot);
+  const doctorErrors = doctorResult.findings.filter((f) => f.level === "error");
+  gates.push({
+    id: "G4",
+    label: "doctor reports no errors",
+    pass: !doctorResult.hasErrors,
+    detail: doctorErrors.length === 0 ? `${doctorResult.findings.filter((f) => f.level === "warning").length} warning(s)` : doctorErrors.map((e) => `${e.code}: ${e.message}`).join("; ").slice(0, 300)
+  });
+  let decisionFiles = [];
+  try {
+    decisionFiles = (await readdir7(path23.join(repoRoot, "project-memory/decisions"))).filter((f) => f.endsWith(".md"));
+  } catch {
+    decisionFiles = [];
+  }
+  const proposed = [];
+  for (const f of decisionFiles) {
+    try {
+      const text = await readFile19(path23.join(repoRoot, "project-memory/decisions", f), "utf8");
+      const fm = parseFrontMatter10(text);
+      if (fm.status === "proposed") proposed.push(String(fm.id ?? f));
+    } catch {
+    }
+  }
+  gates.push({
+    id: "G5",
+    label: "No decisions left proposed",
+    pass: proposed.length === 0,
+    detail: proposed.length === 0 ? `${decisionFiles.length} decision(s) resolved` : proposed.join(", ")
+  });
+  let stateMd = "";
+  try {
+    stateMd = await readFile19(path23.join(repoRoot, "project-memory/STATE.md"), "utf8");
+  } catch {
+  }
+  const stateLines = stateMd ? stateMd.split("\n").length : 0;
+  gates.push({
+    id: "G6",
+    label: "STATE.md present and <= 60 lines",
+    pass: stateLines > 0 && stateLines <= 60,
+    detail: stateLines === 0 ? "STATE.md missing" : `${stateLines} lines`
+  });
+  const escalatedTasks = [];
+  for (const [taskId, t] of state.tasks) {
+    if (t.escalated) escalatedTasks.push(taskId);
+  }
+  gates.push({
+    id: "G7",
+    label: "No escalated tasks (2+ rejections) awaiting review",
+    pass: escalatedTasks.length === 0,
+    detail: escalatedTasks.length === 0 ? "no escalated tasks" : `${escalatedTasks.sort().join(", ")} \u2014 human decision required`
+  });
+  {
+    const { harnessEnabled: harnessEnabled2 } = await Promise.resolve().then(() => (init_flag(), flag_exports));
+    const { riskFromFrontMatter: riskFromFrontMatter2, checkVerificationRecord: checkVerificationRecord2 } = await Promise.resolve().then(() => (init_verify_record(), verify_record_exports));
+    if (await harnessEnabled2(repoRoot)) {
+      const highRiskMissing = [];
+      let highRiskCount = 0;
+      for (const f of taskFiles) {
+        try {
+          const text = await readFile19(path23.join(repoRoot, "project-memory/tasks", f), "utf8");
+          const fm = parseFrontMatter10(text);
+          if (riskFromFrontMatter2(fm) !== "high") continue;
+          highRiskCount++;
+          const check = await checkVerificationRecord2(repoRoot, f.replace(/\.md$/, ""));
+          if (!check.ok) highRiskMissing.push(`${f.replace(/\.md$/, "")} (${check.reason?.slice(0, 120)})`);
+        } catch {
+        }
+      }
+      gates.push({
+        id: "G8",
+        label: "High-risk tasks have verification records",
+        pass: highRiskMissing.length === 0,
+        detail: highRiskCount === 0 ? "no high-risk tasks" : highRiskMissing.length === 0 ? `${highRiskCount} high-risk task(s), all verified` : highRiskMissing.join("; ")
+      });
+    } else {
+      gates.push({
+        id: "G8",
+        label: "High-risk tasks have verification records",
+        pass: true,
+        detail: "harness_adapter OFF \u2014 gate skipped (enable: baton harness enable)"
+      });
+    }
+  }
+  return { done: gates.every((g) => g.pass), gates };
+}
+function formatDoneOutput(result) {
+  const lines = [];
+  lines.push(result.done ? "BATON: DONE" : "BATON: NOT DONE");
+  lines.push("");
+  for (const g of result.gates) {
+    lines.push(`  [${g.pass ? "PASS" : "FAIL"}] ${g.id} ${g.label}`);
+    lines.push(`         ${g.detail}`);
+  }
+  if (!result.done) {
+    lines.push("");
+    lines.push("Complete the failing gates, then re-run baton done.");
+  }
+  return lines.join("\n");
+}
+var init_done = __esm({
+  "src/commands/done.ts"() {
+    "use strict";
+    init_ledger_file();
+    init_ledger_replay();
+    init_doctor();
+    init_stale();
+    init_conflicts();
+  }
+});
+
+// src/io/fs-safe.ts
+import { mkdir as mkdir9, writeFile as writeFile11, readFile as readFile23, rename, realpath, stat as stat2 } from "node:fs/promises";
+import path27 from "node:path";
+async function atomicWrite(file, content) {
+  const dir = path27.dirname(file);
+  await mkdir9(dir, { recursive: true });
+  const tmp = `${file}.tmp.${process.pid}`;
+  await writeFile11(tmp, content, "utf8");
+  await rename(tmp, file);
+}
+async function readText(file) {
+  const buf = await readFile23(file);
+  let text = buf.toString("utf8");
+  if (text.charCodeAt(0) === 65279) text = text.slice(1);
+  return text;
+}
+var init_fs_safe = __esm({
+  "src/io/fs-safe.ts"() {
+    "use strict";
+  }
+});
+
 // src/harness/rules.ts
 function parseRules(markdown) {
   const lines = markdown.split("\n");
@@ -1517,12 +1685,12 @@ __export(canonical_exports, {
   canonicalHookIds: () => canonicalHookIds,
   loadCanonical: () => loadCanonical
 });
-import { readdir as readdir10, access as access6 } from "node:fs/promises";
-import path30 from "node:path";
-import { parse as parseYaml3 } from "yaml";
-async function exists3(p) {
+import { readdir as readdir10, access as access7 } from "node:fs/promises";
+import path31 from "node:path";
+import { parse as parseYaml4 } from "yaml";
+async function exists4(p) {
   try {
-    await access6(p);
+    await access7(p);
     return true;
   } catch {
     return false;
@@ -1533,10 +1701,10 @@ function yamlProblem(file, err) {
   return `${file}: invalid \u2014 ${msg}`;
 }
 async function loadYaml(abs, rel, schema, problems) {
-  if (!await exists3(abs)) return void 0;
+  if (!await exists4(abs)) return void 0;
   let raw;
   try {
-    raw = parseYaml3(await readText(abs));
+    raw = parseYaml4(await readText(abs));
   } catch (err) {
     problems.push(yamlProblem(rel, err));
     return void 0;
@@ -1550,7 +1718,7 @@ async function loadYaml(abs, rel, schema, problems) {
   return parsed.data ?? void 0;
 }
 async function loadCanonical(repoRoot) {
-  const root = path30.join(repoRoot, ".baton", "harness");
+  const root = path31.join(repoRoot, ".baton", "harness");
   const result = {
     root,
     filesPresent: [],
@@ -1559,7 +1727,7 @@ async function loadCanonical(repoRoot) {
     skills: [],
     problems: []
   };
-  if (!await exists3(root)) {
+  if (!await exists4(root)) {
     result.problems.push(".baton/harness/ does not exist \u2014 run: baton harness enable");
     return result;
   }
@@ -1573,15 +1741,15 @@ async function loadCanonical(repoRoot) {
     for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       const rel = prefix ? `${prefix}/${e.name}` : e.name;
       if (e.isDirectory()) {
-        await walk(path30.join(dir, e.name), rel);
+        await walk(path31.join(dir, e.name), rel);
       } else {
         result.filesPresent.push(rel);
       }
     }
   };
   await walk(root, "");
-  const abs = (rel) => path30.join(repoRoot, ".baton", "harness", rel);
-  if (await exists3(abs("rules.md"))) {
+  const abs = (rel) => path31.join(repoRoot, ".baton", "harness", rel);
+  if (await exists4(abs("rules.md"))) {
     try {
       result.rules = parseRules(await readText(abs("rules.md")));
     } catch (err) {
@@ -1595,7 +1763,7 @@ async function loadCanonical(repoRoot) {
   result.targets = await loadYaml(abs("targets.yaml"), ".baton/harness/targets.yaml", TargetsConfigSchema, result.problems);
   for (const tool of ["claude", "codex"]) {
     const spec = await loadYaml(
-      abs(path30.join("targets", `${tool}.yaml`)),
+      abs(path31.join("targets", `${tool}.yaml`)),
       `.baton/harness/targets/${tool}.yaml`,
       TargetSpecSchema,
       result.problems
@@ -1603,12 +1771,12 @@ async function loadCanonical(repoRoot) {
     if (spec) result.targetSpecs[tool] = spec;
   }
   const agentsDir = abs("agents");
-  if (await exists3(agentsDir)) {
+  if (await exists4(agentsDir)) {
     const entries = (await readdir10(agentsDir)).filter((f) => f.endsWith(".md")).sort();
     for (const f of entries) {
       const rel = `agents/${f}`;
       try {
-        const text = await readText(path30.join(agentsDir, f));
+        const text = await readText(path31.join(agentsDir, f));
         const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
         if (!m) {
           result.problems.push(`.baton/harness/${rel}: missing frontmatter block`);
@@ -1616,7 +1784,7 @@ async function loadCanonical(repoRoot) {
         }
         let fmRaw;
         try {
-          fmRaw = parseYaml3(m[1] ?? "");
+          fmRaw = parseYaml4(m[1] ?? "");
         } catch (err) {
           result.problems.push(yamlProblem(`.baton/harness/${rel} (frontmatter)`, err));
           continue;
@@ -1635,12 +1803,12 @@ async function loadCanonical(repoRoot) {
     }
   }
   const skillsDir = abs("skills");
-  if (await exists3(skillsDir)) {
+  if (await exists4(skillsDir)) {
     const dirs = await readdir10(skillsDir);
     for (const d of dirs.sort()) {
-      const skillDir = path30.join(skillsDir, d);
-      const skillFile = path30.join(skillDir, "SKILL.md");
-      if (!await exists3(skillFile)) {
+      const skillDir = path31.join(skillsDir, d);
+      const skillFile = path31.join(skillDir, "SKILL.md");
+      if (!await exists4(skillFile)) {
         result.problems.push(`.baton/harness/skills/${d}: no SKILL.md (canonical skills must live at skills/<name>/SKILL.md)`);
         continue;
       }
@@ -1669,7 +1837,7 @@ async function canonicalContents(repoRoot) {
   for (const rel of c.filesPresent) {
     if (GENERATED_BOOKKEEPING.test(rel)) continue;
     try {
-      contents[rel] = await readText(path30.join(repoRoot, ".baton", "harness", rel));
+      contents[rel] = await readText(path31.join(repoRoot, ".baton", "harness", rel));
     } catch {
       contents[rel] = "";
     }
@@ -2078,6 +2246,9 @@ var TaskSchema = z.object({
   // protected paths (e.g. the task legitimately updates tests). Written by
   // `baton task new --allow-protected`; verified as part of the locked hash.
   allow_protected: z.boolean().optional(),
+  // Phase H5 (§7): risk level drives model routing (advisory) and, for high,
+  // the accept-time verification-record gate. Untagged tasks route as medium.
+  risk: z.enum(["high", "medium", "low"]).optional(),
   checks: z.array(CheckSchema).min(1)
 }).strict().superRefine((t, ctx) => {
   for (const g of t.touches) {
@@ -2567,8 +2738,8 @@ async function decideReject(repoRoot, decisionId, opts = {}) {
 }
 
 // src/commands/task.ts
-import { readFile as readFile5, writeFile as writeFile5, readdir as readdir2 } from "node:fs/promises";
-import path8 from "node:path";
+import { readFile as readFile6, writeFile as writeFile5, readdir as readdir2, mkdir as mkdir4 } from "node:fs/promises";
+import path10 from "node:path";
 import * as yaml2 from "yaml";
 
 // src/core/check-engine.ts
@@ -3004,20 +3175,20 @@ async function runGrep(ctx, check) {
 async function runFileExists(ctx, check) {
   try {
     const filePath = path7.join(ctx.worktreePath, check.path);
-    const exists5 = check.exists ?? true;
+    const exists6 = check.exists ?? true;
     let fileExists2 = false;
     try {
       await readFile4(filePath);
       fileExists2 = true;
     } catch {
     }
-    const pass = exists5 === fileExists2;
+    const pass = exists6 === fileExists2;
     return {
       id: check.id,
       type: check.type,
       description: check.description,
       result: pass ? "pass" : "fail",
-      reason: pass ? void 0 : `expected ${check.path} to ${exists5 ? "exist" : "not exist"}`,
+      reason: pass ? void 0 : `expected ${check.path} to ${exists6 ? "exist" : "not exist"}`,
       anchor: check.watch ? { commit: ctx.headCommit, watch: check.watch } : void 0
     };
   } catch (err) {
@@ -3327,6 +3498,7 @@ function verdict(results) {
 
 // src/commands/task.ts
 init_ledger_replay();
+init_verify_record();
 function nowIso2() {
   return (/* @__PURE__ */ new Date()).toISOString();
 }
@@ -3369,7 +3541,7 @@ ${fmText}
 ${body}`;
 }
 async function listTaskIds(repoRoot) {
-  const dir = path8.join(repoRoot, "project-memory/tasks");
+  const dir = path10.join(repoRoot, "project-memory/tasks");
   let files;
   try {
     files = await readdir2(dir);
@@ -3404,8 +3576,12 @@ async function taskNew(repoRoot, opts) {
     if (opts.allowProtected) {
       fm.allow_protected = true;
     }
+    if (opts.risk) {
+      fm.risk = opts.risk;
+    }
     TaskSchema.parse(fm);
-    const filePath = path8.join(repoRoot, "project-memory/tasks", `${id}.md`);
+    const filePath = path10.join(repoRoot, "project-memory/tasks", `${id}.md`);
+    await mkdir4(path10.dirname(filePath), { recursive: true });
     const body = "\n## Objective\n\n## Definition of done\n";
     const finalText = stringifyFrontMatter2(fm, body);
     await writeFile5(filePath, finalText, "utf8");
@@ -3415,10 +3591,10 @@ async function taskNew(repoRoot, opts) {
 async function taskReady(repoRoot, taskId, baseBranch = "main", opts = {}) {
   await assertOnBaseBranch(repoRoot, baseBranch, { allowBranch: opts.allowBranch });
   return withLock(repoRoot, async () => {
-    const filePath = path8.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+    const filePath = path10.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
     let text;
     try {
-      text = await readFile5(filePath, "utf8");
+      text = await readFile6(filePath, "utf8");
     } catch {
       const err = new Error(`task not found: ${taskId}`);
       err.exitCode = 3;
@@ -3461,8 +3637,8 @@ async function taskReady(repoRoot, taskId, baseBranch = "main", opts = {}) {
         }
       }
     }
-    const policyPath = path8.join(repoRoot, ".baton/policy.yml");
-    const policyText = await readFile5(policyPath, "utf8").catch(() => "");
+    const policyPath = path10.join(repoRoot, ".baton/policy.yml");
+    const policyText = await readFile6(policyPath, "utf8").catch(() => "");
     const policyRaw = yaml2.parse(policyText);
     const allowedCommands = policyRaw?.allowed_commands ?? [];
     const missingCommands = [];
@@ -3493,7 +3669,7 @@ async function taskReady(repoRoot, taskId, baseBranch = "main", opts = {}) {
         for (const e of arrayCmdEntries) if (!toAdd.includes(e)) toAdd.push(e);
         const updatedPolicyText = addCommandsToPolicy(policyText, toAdd);
         await writeFile5(policyPath, updatedPolicyText, "utf8");
-        const verifyText = await readFile5(policyPath, "utf8");
+        const verifyText = await readFile6(policyPath, "utf8");
         const verifyRaw = yaml2.parse(verifyText);
         const updatedAllowed = verifyRaw?.allowed_commands ?? [];
         const stillMissing = task2.checks.filter((c) => c.type === "cmd").filter((c) => {
@@ -3571,10 +3747,10 @@ async function taskList(repoRoot, statusFilter) {
   const state = replay(events);
   const result = [];
   for (const id of ids) {
-    const filePath = path8.join(repoRoot, "project-memory/tasks", `${id}.md`);
+    const filePath = path10.join(repoRoot, "project-memory/tasks", `${id}.md`);
     let title = "";
     try {
-      const text = await readFile5(filePath, "utf8");
+      const text = await readFile6(filePath, "utf8");
       const { frontMatter } = parseFrontMatter2(text);
       title = frontMatter.title ?? "";
     } catch {
@@ -3588,20 +3764,37 @@ async function taskList(repoRoot, statusFilter) {
   return result;
 }
 async function taskShow(repoRoot, taskId) {
-  const filePath = path8.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+  const filePath = path10.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+  let text;
   try {
-    return await readFile5(filePath, "utf8");
+    text = await readFile6(filePath, "utf8");
   } catch {
     const err = new Error(`task not found: ${taskId}`);
     err.exitCode = 3;
     throw err;
   }
+  try {
+    const { harnessEnabled: harnessEnabled2 } = await Promise.resolve().then(() => (init_flag(), flag_exports));
+    if (await harnessEnabled2(repoRoot)) {
+      const { frontMatter } = parseFrontMatter2(text);
+      const risk = riskFromFrontMatter(frontMatter);
+      if (risk) {
+        const models = await loadModels(repoRoot);
+        const advice = routingAdvice(risk, models);
+        if (advice.lines.length > 0) {
+          text += "\n\n<!-- baton routing advisory (advisory in v1) -->\n" + advice.lines.map((l) => `<!-- ${l} -->`).join("\n") + "\n";
+        }
+      }
+    }
+  } catch {
+  }
+  return text;
 }
 async function taskLint(repoRoot, taskId) {
-  const filePath = path8.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+  const filePath = path10.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
   let text;
   try {
-    text = await readFile5(filePath, "utf8");
+    text = await readFile6(filePath, "utf8");
   } catch {
     const err = new Error(`task not found: ${taskId}`);
     err.exitCode = 3;
@@ -3715,8 +3908,8 @@ async function taskUnlock(repoRoot, taskId, reason, opts = {}) {
 }
 
 // src/commands/packet.ts
-import { readFile as readFile7, writeFile as writeFile6, mkdir as mkdir4 } from "node:fs/promises";
-import path10 from "node:path";
+import { readFile as readFile8, writeFile as writeFile6, mkdir as mkdir5 } from "node:fs/promises";
+import path12 from "node:path";
 import * as yaml3 from "yaml";
 
 // src/core/tokens.ts
@@ -3868,8 +4061,8 @@ init_globs();
 
 // src/core/retrieval.ts
 init_globs();
-import { readdir as readdir3, readFile as readFile6, stat } from "node:fs/promises";
-import path9 from "node:path";
+import { readdir as readdir3, readFile as readFile7, stat } from "node:fs/promises";
+import path11 from "node:path";
 var K1 = 1.5;
 var B = 0.75;
 var MAX_FILE_BYTES = 2e5;
@@ -4112,18 +4305,18 @@ function makeSnippet(content, query, maxLines = 3) {
 }
 function isTextCandidate(filePath) {
   const posix = toPosix(filePath).toLowerCase();
-  if (BINARY_EXT.has(path9.posix.extname(posix))) return false;
+  if (BINARY_EXT.has(path11.posix.extname(posix))) return false;
   if (posix.endsWith(".lock") || posix.endsWith(".min.js") || posix.endsWith(".min.css")) return false;
-  const ext = path9.posix.extname(posix);
+  const ext = path11.posix.extname(posix);
   if (ext === "") {
-    const base = path9.posix.basename(posix);
+    const base = path11.posix.basename(posix);
     return /^(makefile|dockerfile|procfile|license|readme|changelog|contributing|authors)$/i.test(base) || base.startsWith(".");
   }
   return true;
 }
 async function collectCandidateFiles(repoRoot, policy, globs) {
   const candidates = [];
-  const root = path9.resolve(repoRoot);
+  const root = path11.resolve(repoRoot);
   const walk = async (dir, rel, depth) => {
     if (depth > 20) return;
     let entries;
@@ -4136,7 +4329,7 @@ async function collectCandidateFiles(repoRoot, policy, globs) {
       const relPath = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) continue;
-        await walk(path9.join(dir, entry.name), relPath, depth + 1);
+        await walk(path11.join(dir, entry.name), relPath, depth + 1);
         continue;
       }
       if (!entry.isFile()) continue;
@@ -4157,11 +4350,11 @@ async function retrieve(repoRoot, policy, query, opts = {}) {
   const files = [];
   for (const rel of paths) {
     if (opts.excludePaths?.has(toPosix(rel))) continue;
-    const abs = path9.join(repoRoot, rel);
+    const abs = path11.join(repoRoot, rel);
     try {
       const st = await stat(abs);
       if (st.size > MAX_FILE_BYTES) continue;
-      const content = await readFile6(abs, "utf8");
+      const content = await readFile7(abs, "utf8");
       if (scan(content, policy.extra_secret_patterns).length > 0) continue;
       if (content.trim().length === 0) continue;
       files.push({ path: toPosix(rel), content });
@@ -4190,7 +4383,7 @@ function parseFrontMatter3(text) {
   return { frontMatter: fm, body };
 }
 async function loadPolicy(repoRoot) {
-  const text = await readFile7(path10.join(repoRoot, ".baton/policy.yml"), "utf8");
+  const text = await readFile8(path12.join(repoRoot, ".baton/policy.yml"), "utf8");
   const raw = yaml3.parse(text);
   return PolicySchema.parse(raw);
 }
@@ -4232,23 +4425,23 @@ async function packet(repoRoot, taskId, opts = {}) {
   const state = replay(events);
   let stateText = "";
   try {
-    stateText = await readFile7(path10.join(repoRoot, "project-memory/STATE.md"), "utf8");
+    stateText = await readFile8(path12.join(repoRoot, "project-memory/STATE.md"), "utf8");
   } catch {
   }
   const essentialsMatch = stateText.match(/## Essentials for every worker\n([\s\S]*?)(?=\n## |\n<!-- baton:generated|$)/);
   const essentials = essentialsMatch?.[1]?.trim() ?? "";
-  const constraintsText = await readFile7(path10.join(repoRoot, "project-memory/CONSTRAINTS.md"), "utf8").catch(() => "");
+  const constraintsText = await readFile8(path12.join(repoRoot, "project-memory/CONSTRAINTS.md"), "utf8").catch(() => "");
   const readsContents = task2.reads ? await Promise.all(task2.reads.map(async (r) => {
-    const content = await readFile7(path10.join(repoRoot, r), "utf8").catch(() => "");
+    const content = await readFile8(path12.join(repoRoot, r), "utf8").catch(() => "");
     return { path: r, content };
   })) : [];
   const acceptedDecisionIds = Array.from(state.decisions.entries()).filter(([, d]) => d.status === "accepted").map(([id]) => id);
   const decisionsWithBodies = await Promise.all(
     acceptedDecisionIds.map(async (id) => {
-      const decisionPath = path10.join(repoRoot, "project-memory/decisions", `${id}.md`);
+      const decisionPath = path12.join(repoRoot, "project-memory/decisions", `${id}.md`);
       let decisionText = "";
       try {
-        decisionText = await readFile7(decisionPath, "utf8");
+        decisionText = await readFile8(decisionPath, "utf8");
       } catch {
       }
       const { frontMatter: dFm, body: dBody } = parseFrontMatter3(decisionText);
@@ -4287,7 +4480,7 @@ async function packet(repoRoot, taskId, opts = {}) {
       }
       let content;
       try {
-        content = await readFile7(path10.join(repoRoot, filePath), "utf8");
+        content = await readFile8(path12.join(repoRoot, filePath), "utf8");
       } catch {
         continue;
       }
@@ -4337,12 +4530,12 @@ async function packet(repoRoot, taskId, opts = {}) {
   const packetSha = sha256Sync(result.text);
   let outputPath;
   if (opts.out) {
-    outputPath = path10.resolve(repoRoot, opts.out);
-    await mkdir4(path10.dirname(outputPath), { recursive: true });
+    outputPath = path12.resolve(repoRoot, opts.out);
+    await mkdir5(path12.dirname(outputPath), { recursive: true });
     await writeFile6(outputPath, result.text, "utf8");
   } else {
-    outputPath = path10.join(repoRoot, "project-memory/packets", `${taskId}.md`);
-    await mkdir4(path10.dirname(outputPath), { recursive: true });
+    outputPath = path12.join(repoRoot, "project-memory/packets", `${taskId}.md`);
+    await mkdir5(path12.dirname(outputPath), { recursive: true });
     await writeFile6(outputPath, result.text, "utf8");
   }
   await withLock(repoRoot, async () => {
@@ -4370,8 +4563,8 @@ async function packet(repoRoot, taskId, opts = {}) {
 }
 
 // src/commands/report-check.ts
-import { readFile as readFile8 } from "node:fs/promises";
-import path11 from "node:path";
+import { readFile as readFile9 } from "node:fs/promises";
+import path13 from "node:path";
 import * as yaml4 from "yaml";
 init_lock();
 init_ledger_file();
@@ -4389,8 +4582,8 @@ function parseFrontMatter4(text) {
 }
 async function reportCheck(repoRoot, reportPath, opts = {}) {
   await assertOnBaseBranch(repoRoot, opts.baseBranch ?? "main", { allowBranch: opts.allowBranch });
-  const absPath = path11.resolve(repoRoot, reportPath);
-  const relPath = path11.relative(repoRoot, absPath);
+  const absPath = path13.resolve(repoRoot, reportPath);
+  const relPath = path13.relative(repoRoot, absPath);
   const match = relPath.match(/^project-memory\/reports\/R-(\d{4})\.md$/);
   if (!match) {
     const err = new Error(`report path must be project-memory/reports/R-XXXX.md, got: ${relPath}`);
@@ -4401,7 +4594,7 @@ async function reportCheck(repoRoot, reportPath, opts = {}) {
   const taskId = `T-${taskNum}`;
   let text;
   try {
-    text = await readFile8(absPath, "utf8");
+    text = await readFile9(absPath, "utf8");
   } catch {
     const err = new Error(`report not found: ${reportPath}`);
     err.exitCode = 3;
@@ -4498,8 +4691,8 @@ async function reportCheck(repoRoot, reportPath, opts = {}) {
 }
 
 // src/commands/verify.ts
-import { rm as rm2, mkdir as mkdir5 } from "node:fs/promises";
-import path12 from "node:path";
+import { rm as rm2, mkdir as mkdir6 } from "node:fs/promises";
+import path14 from "node:path";
 import * as yaml5 from "yaml";
 init_lock();
 init_hash();
@@ -4532,8 +4725,8 @@ async function findWorkerBranch(repoRoot, taskId) {
 }
 async function createWorktree(repoRoot, taskId, runId, head) {
   const pid = process.pid;
-  const wtPath = path12.join(repoRoot, ".baton", "tmp", `wt-${taskId}-${runId}-${pid}`);
-  await mkdir5(path12.dirname(wtPath), { recursive: true });
+  const wtPath = path14.join(repoRoot, ".baton", "tmp", `wt-${taskId}-${runId}-${pid}`);
+  await mkdir6(path14.dirname(wtPath), { recursive: true });
   const r = await git(["worktree", "add", "--detach", wtPath, head], { cwd: repoRoot });
   if (r.exitCode !== 0) {
     throw new Error(`git worktree add failed: ${r.stderr}`);
@@ -4803,9 +4996,10 @@ init_lock();
 init_ledger_file();
 init_git();
 init_ledger_replay();
-import { readFile as readFile10, writeFile as writeFile7 } from "node:fs/promises";
-import path13 from "node:path";
+import { readFile as readFile11, writeFile as writeFile7 } from "node:fs/promises";
+import path15 from "node:path";
 import * as yaml6 from "yaml";
+init_verify_record();
 function loadDefaultBranch(text) {
   const raw = yaml6.parse(text);
   return raw?.default_branch ?? "main";
@@ -4822,7 +5016,7 @@ function parseFrontMatter6(text) {
 }
 async function listTaskIds2(repoRoot) {
   const { readdir: readdir11 } = await import("node:fs/promises");
-  const dir = path13.join(repoRoot, "project-memory/tasks");
+  const dir = path15.join(repoRoot, "project-memory/tasks");
   let files;
   try {
     files = await readdir11(dir);
@@ -4834,7 +5028,7 @@ async function listTaskIds2(repoRoot) {
 async function accept(repoRoot, taskId, opts = {}) {
   let baseBranch = "main";
   try {
-    const policyText = await readFile10(path13.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const policyText = await readFile11(path15.join(repoRoot, ".baton/policy.yml"), "utf8");
     baseBranch = loadDefaultBranch(policyText);
   } catch {
   }
@@ -4911,6 +5105,27 @@ async function accept(repoRoot, taskId, opts = {}) {
     } catch (err) {
       if (err.exitCode === 4) throw err;
     }
+    try {
+      const { harnessEnabled: harnessEnabled2 } = await Promise.resolve().then(() => (init_flag(), flag_exports));
+      if (await harnessEnabled2(repoRoot)) {
+        const taskPath = path15.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+        const taskText = await readFile11(taskPath, "utf8");
+        const { frontMatter } = parseFrontMatter6(taskText);
+        const risk = riskFromFrontMatter(frontMatter);
+        if (risk === "high") {
+          const check = await checkVerificationRecord(repoRoot, taskId);
+          if (!check.ok) {
+            const err = new Error(
+              `high-risk gate: task ${taskId} is tagged risk: high and cannot be accepted without a verification record. ${check.reason}. Record evidence with a different model reviewing the diff, then re-run: baton accept ${taskId}`
+            );
+            err.exitCode = 4;
+            throw err;
+          }
+        }
+      }
+    } catch (err) {
+      if (err.exitCode === 4) throw err;
+    }
     const eventId = await nextEventId(repoRoot);
     await appendLedger(repoRoot, {
       v: 1,
@@ -4933,7 +5148,7 @@ async function reject(repoRoot, taskId, opts) {
   }
   let baseBranch = "main";
   try {
-    const policyText = await readFile10(path13.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const policyText = await readFile11(path15.join(repoRoot, ".baton/policy.yml"), "utf8");
     baseBranch = loadDefaultBranch(policyText);
   } catch {
   }
@@ -4945,16 +5160,16 @@ async function reject(repoRoot, taskId, opts) {
       const nums = existing.map((s) => parseInt(s.split("-")[1] ?? "0", 10)).filter((n) => !isNaN(n));
       const next2 = (nums.length ? Math.max(...nums) : 0) + 1;
       followUpTaskId = `T-${String(next2).padStart(4, "0")}`;
-      const rejectedTaskPath = path13.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+      const rejectedTaskPath = path15.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
       let touches = ["src/**"];
       try {
-        const text = await readFile10(rejectedTaskPath, "utf8");
+        const text = await readFile11(rejectedTaskPath, "utf8");
         const { frontMatter } = parseFrontMatter6(text);
         if (Array.isArray(frontMatter.touches)) touches = frontMatter.touches;
       } catch {
       }
       const content = taskTemplate(followUpTaskId, opts.followUp, touches);
-      const followUpPath = path13.join(repoRoot, "project-memory/tasks", `${followUpTaskId}.md`);
+      const followUpPath = path15.join(repoRoot, "project-memory/tasks", `${followUpTaskId}.md`);
       await writeFile7(followUpPath, content, "utf8");
     }
     const { events } = await readLedger(repoRoot);
@@ -4998,8 +5213,8 @@ init_conflicts();
 init_ledger_file();
 init_ledger_replay();
 init_git();
-import { readFile as readFile13, writeFile as writeFile8 } from "node:fs/promises";
-import path16 from "node:path";
+import { readFile as readFile14, writeFile as writeFile8 } from "node:fs/promises";
+import path18 from "node:path";
 import * as yaml9 from "yaml";
 var START_MARKER2 = "<!-- baton:generated -->";
 var END_MARKER2 = "<!-- /baton:generated -->";
@@ -5008,7 +5223,7 @@ async function status(repoRoot, opts = {}) {
   const state = replay(events);
   let baseBranch = opts.baseBranch ?? "main";
   try {
-    const policyText = await readFile13(path16.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const policyText = await readFile14(path18.join(repoRoot, ".baton/policy.yml"), "utf8");
     const policyRaw = yaml9.parse(policyText);
     if (policyRaw?.default_branch) baseBranch = policyRaw.default_branch;
   } catch {
@@ -5037,9 +5252,9 @@ async function status(repoRoot, opts = {}) {
   }
   const conflictCount = 0;
   const nextAction = needsAttention.length > 0 ? `Review ${needsAttention.length} item(s) needing attention.` : "No items need attention. Ready for new work.";
-  const statePath = path16.join(repoRoot, "project-memory/STATE.md");
+  const statePath = path18.join(repoRoot, "project-memory/STATE.md");
   try {
-    const stateText = await readFile13(statePath, "utf8");
+    const stateText = await readFile14(statePath, "utf8");
     if (stateText.includes(START_MARKER2) && stateText.includes(END_MARKER2)) {
       const generated = formatGeneratedBlock(counts, staleCount, conflictCount, baseSha);
       const startIdx = stateText.indexOf(START_MARKER2);
@@ -5155,8 +5370,8 @@ async function logCommand(repoRoot, opts = {}) {
 init_ledger_file();
 init_ledger_replay();
 init_git();
-import { readFile as readFile15, writeFile as writeFile9, mkdir as mkdir6 } from "node:fs/promises";
-import path18 from "node:path";
+import { readFile as readFile16, writeFile as writeFile9, mkdir as mkdir7 } from "node:fs/promises";
+import path20 from "node:path";
 import * as yaml11 from "yaml";
 function escapeHtml(text) {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
@@ -5206,7 +5421,7 @@ async function statusHtml(repoRoot, opts = {}) {
   const state = replay(events);
   let baseBranch = opts.baseBranch ?? "main";
   try {
-    const policyText = await readFile15(path18.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const policyText = await readFile16(path20.join(repoRoot, ".baton/policy.yml"), "utf8");
     const policyRaw = yaml11.parse(policyText);
     if (policyRaw?.default_branch) baseBranch = policyRaw.default_branch;
   } catch {
@@ -5222,7 +5437,7 @@ async function statusHtml(repoRoot, opts = {}) {
     if (!tasksByStatus[status2]) tasksByStatus[status2] = [];
     let title = "";
     try {
-      const taskText = await readFile15(path18.join(repoRoot, "project-memory/tasks", `${id}.md`), "utf8");
+      const taskText = await readFile16(path20.join(repoRoot, "project-memory/tasks", `${id}.md`), "utf8");
       const m = taskText.match(/^title:\s*(.+)$/m);
       if (m) title = m[1].replace(/^["']|["']$/g, "");
     } catch {
@@ -5259,8 +5474,8 @@ async function statusHtml(repoRoot, opts = {}) {
     decisions.push({ id, status: d.status, key: void 0 });
   }
   const html = buildHtml(baseSha, tasksByStatus, needsAttention, staleClaims, recentEvents, claimsByStatus, decisions);
-  const outPath = opts.out ? path18.resolve(repoRoot, opts.out) : path18.join(repoRoot, ".baton", "status.html");
-  await mkdir6(path18.dirname(outPath), { recursive: true });
+  const outPath = opts.out ? path20.resolve(repoRoot, opts.out) : path20.join(repoRoot, ".baton", "status.html");
+  await mkdir7(path20.dirname(outPath), { recursive: true });
   await writeFile9(outPath, html, "utf8");
   const sizeBytes = Buffer.byteLength(html, "utf8");
   if (sizeBytes > 5 * 1024 * 1024) {
@@ -5367,12 +5582,12 @@ function buildHtml(baseSha, tasksByStatus, needsAttention, staleClaims, recentEv
 
 // src/commands/search.ts
 init_ledger_file();
-import { readFile as readFile16 } from "node:fs/promises";
-import path19 from "node:path";
+import { readFile as readFile17 } from "node:fs/promises";
+import path21 from "node:path";
 import * as yaml12 from "yaml";
 async function loadPolicy2(repoRoot) {
   try {
-    const text = await readFile16(path19.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const text = await readFile17(path21.join(repoRoot, ".baton/policy.yml"), "utf8");
     return PolicySchema.parse(yaml12.parse(text));
   } catch {
     return PolicySchema.parse({ baton_version: 1 });
@@ -5460,8 +5675,8 @@ function formatSearchResults(matches, total, json) {
 init_ledger_file();
 init_ledger_replay();
 init_globs();
-import { readFile as readFile17, readdir as readdir6 } from "node:fs/promises";
-import path20 from "node:path";
+import { readFile as readFile18, readdir as readdir6 } from "node:fs/promises";
+import path22 from "node:path";
 import * as yaml13 from "yaml";
 var IN_FLIGHT = /* @__PURE__ */ new Set(["assigned", "in_review", "needs_work"]);
 function parseFrontMatter9(text) {
@@ -5474,7 +5689,7 @@ function parseFrontMatter9(text) {
   }
 }
 async function loadTaskFiles(repoRoot) {
-  const dir = path20.join(repoRoot, "project-memory/tasks");
+  const dir = path22.join(repoRoot, "project-memory/tasks");
   const out = /* @__PURE__ */ new Map();
   let files;
   try {
@@ -5484,7 +5699,7 @@ async function loadTaskFiles(repoRoot) {
   }
   for (const f of files.filter((f2) => /^T-\d{4}\.md$/.test(f2))) {
     try {
-      const text = await readFile17(path20.join(dir, f), "utf8");
+      const text = await readFile18(path22.join(dir, f), "utf8");
       const fm = parseFrontMatter9(text);
       if (!fm) continue;
       const id = String(fm.id ?? f.replace(/\.md$/, ""));
@@ -5585,8 +5800,8 @@ init_done();
 
 // src/commands/workers.ts
 init_ledger_file();
-import { readFile as readFile19, readdir as readdir8 } from "node:fs/promises";
-import path22 from "node:path";
+import { readFile as readFile20, readdir as readdir8 } from "node:fs/promises";
+import path24 from "node:path";
 import * as yaml15 from "yaml";
 var REPORT_RE = /^R-\d{4}\.md$/;
 function parseFrontMatter11(text) {
@@ -5612,12 +5827,12 @@ async function workers(repoRoot) {
   const workerByTask = /* @__PURE__ */ new Map();
   let dir = [];
   try {
-    dir = await readdir8(path22.join(repoRoot, "project-memory/reports"));
+    dir = await readdir8(path24.join(repoRoot, "project-memory/reports"));
   } catch {
   }
   for (const f of dir.filter((f2) => REPORT_RE.test(f2))) {
     try {
-      const text = await readFile19(path22.join(repoRoot, "project-memory/reports", f), "utf8");
+      const text = await readFile20(path24.join(repoRoot, "project-memory/reports", f), "utf8");
       const fm = parseFrontMatter11(text);
       const task2 = typeof fm?.task === "string" ? fm.task : "";
       const worker = typeof fm?.worker === "string" ? fm.worker : "";
@@ -5666,8 +5881,8 @@ function formatWorkersOutput(list) {
 }
 
 // src/commands/lease.ts
-import { readFile as readFile20 } from "node:fs/promises";
-import path23 from "node:path";
+import { readFile as readFile21 } from "node:fs/promises";
+import path25 from "node:path";
 import * as yaml16 from "yaml";
 init_ledger_file();
 init_lock();
@@ -5677,7 +5892,7 @@ function nowIso9() {
   return (/* @__PURE__ */ new Date()).toISOString();
 }
 async function loadPolicy3(repoRoot) {
-  const text = await readFile20(path23.join(repoRoot, ".baton/policy.yml"), "utf8");
+  const text = await readFile21(path25.join(repoRoot, ".baton/policy.yml"), "utf8");
   return yaml16.parse(text);
 }
 function parseFrontMatter12(text) {
@@ -5686,10 +5901,10 @@ function parseFrontMatter12(text) {
   return yaml16.parse(m[1] ?? "");
 }
 async function loadTaskAreas(repoRoot, taskId) {
-  const taskPath = path23.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+  const taskPath = path25.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
   let text;
   try {
-    text = await readFile20(taskPath, "utf8");
+    text = await readFile21(taskPath, "utf8");
   } catch {
     const err = new Error(`task ${taskId} not found at ${taskPath}`);
     err.exitCode = 3;
@@ -5785,8 +6000,8 @@ init_stale();
 init_conflicts();
 init_ledger_replay();
 init_ledger_file();
-import { writeFile as writeFile10, mkdir as mkdir7 } from "node:fs/promises";
-import path24 from "node:path";
+import { writeFile as writeFile10, mkdir as mkdir8 } from "node:fs/promises";
+import path26 from "node:path";
 async function gate(repoRoot, opts = {}) {
   const checks = [];
   const doctorResult = await doctor(repoRoot);
@@ -5881,14 +6096,14 @@ jobs:
         run: baton gate
 `;
 async function gateInit(repoRoot) {
-  const workflowPath = path24.join(repoRoot, ".github/workflows/baton-gate.yml");
+  const workflowPath = path26.join(repoRoot, ".github/workflows/baton-gate.yml");
   let created = true;
   try {
-    const { readFile: readFile26 } = await import("node:fs/promises");
-    await readFile26(workflowPath, "utf8");
+    const { readFile: readFile27 } = await import("node:fs/promises");
+    await readFile27(workflowPath, "utf8");
     created = false;
   } catch {
-    await mkdir7(path24.dirname(workflowPath), { recursive: true });
+    await mkdir8(path26.dirname(workflowPath), { recursive: true });
     await writeFile10(workflowPath, GATE_WORKFLOW, "utf8");
   }
   return { path: ".github/workflows/baton-gate.yml", created };
@@ -5900,7 +6115,7 @@ init_stale();
 init_conflicts();
 init_doctor();
 init_done();
-import { readFile as readFile21 } from "node:fs/promises";
+import { readFile as readFile22 } from "node:fs/promises";
 var SERVER_VERSION = "1.3.0";
 var DEFAULT_PROTOCOL_VERSION = "2025-06-18";
 var TOOLS = [
@@ -5949,7 +6164,7 @@ var TOOLS = [
       if (!result.outputPath) {
         throw new Error("packet compiled but no output path was returned");
       }
-      const text = await readFile21(result.outputPath, "utf8");
+      const text = await readFile22(result.outputPath, "utf8");
       const header = `# packet: ${result.outputPath}
 # tokens: ~${result.tokensUsed}/${result.budget}  sha256: ${result.packetSha}
 # omitted: ${result.omitted.length > 0 ? result.omitted.join(", ") : "none"}
@@ -6253,38 +6468,15 @@ async function runMcpServer(repoRoot) {
 
 // src/commands/harness.ts
 init_fs_safe();
-import { mkdir as mkdir9, access as access7 } from "node:fs/promises";
-import path31 from "node:path";
-
-// src/harness/flag.ts
-import { access as access2 } from "node:fs/promises";
-import path26 from "node:path";
-var HARNESS_DIR = ".baton/harness";
-var HARNESS_ENABLED_MARKER = `${HARNESS_DIR}/enabled`;
-async function harnessEnabled(repoRoot) {
-  try {
-    await access2(path26.join(repoRoot, HARNESS_ENABLED_MARKER));
-    return true;
-  } catch {
-    return false;
-  }
-}
-function flagOffError() {
-  const err = new Error(
-    `harness_adapter flag is OFF. Nothing is written, ever, while the flag is off. To enable for this repo: baton harness enable (creates ${HARNESS_ENABLED_MARKER})`
-  );
-  err.exitCode = 4;
-  return err;
-}
-async function requireHarnessEnabled(repoRoot) {
-  if (!await harnessEnabled(repoRoot)) throw flagOffError();
-}
+init_flag();
+import { mkdir as mkdir10, access as access8 } from "node:fs/promises";
+import path32 from "node:path";
 
 // src/harness/import-claude.ts
 init_fs_safe();
-import { readdir as readdir9, access as access3 } from "node:fs/promises";
-import path27 from "node:path";
-import { parse as parseYaml } from "yaml";
+import { readdir as readdir9, access as access4 } from "node:fs/promises";
+import path28 from "node:path";
+import { parse as parseYaml2 } from "yaml";
 init_types();
 init_rules();
 
@@ -6431,9 +6623,9 @@ docs_verified: "never"
 }
 
 // src/harness/import-claude.ts
-async function exists(p) {
+async function exists2(p) {
   try {
-    await access3(p);
+    await access4(p);
     return true;
   } catch {
     return false;
@@ -6482,7 +6674,7 @@ function splitFrontmatter(text) {
   const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
   if (!m) return null;
   try {
-    const fm = parseYaml(m[1] ?? "");
+    const fm = parseYaml2(m[1] ?? "");
     if (fm && typeof fm === "object" && !Array.isArray(fm)) {
       return { fm, body: text.slice(m[0].length).trim() };
     }
@@ -6498,13 +6690,13 @@ async function importClaude(repoRoot) {
   const detected = [];
   const problems = [];
   const ruleCandidates = [
-    ...await exists(path27.join(repoRoot, "CLAUDE.md")) ? ["CLAUDE.md"] : [],
-    ...await exists(path27.join(repoRoot, "AGENTS.md")) ? ["AGENTS.md"] : []
+    ...await exists2(path28.join(repoRoot, "CLAUDE.md")) ? ["CLAUDE.md"] : [],
+    ...await exists2(path28.join(repoRoot, "AGENTS.md")) ? ["AGENTS.md"] : []
   ];
   let rulesSrc = null;
   let rulesText = "";
   for (const candidate of ruleCandidates) {
-    const stripped = stripPointerBlocks(await readText(path27.join(repoRoot, candidate)));
+    const stripped = stripPointerBlocks(await readText(path28.join(repoRoot, candidate)));
     if (stripped.trim().length > 0) {
       rulesSrc = candidate;
       rulesText = stripped;
@@ -6539,12 +6731,12 @@ ${rendered}
       });
     }
   }
-  const claudeSkillsDir = path27.join(repoRoot, ".claude", "skills");
-  if (await exists(claudeSkillsDir)) {
+  const claudeSkillsDir = path28.join(repoRoot, ".claude", "skills");
+  if (await exists2(claudeSkillsDir)) {
     detected.push(".claude/skills/");
     for (const d of (await readdir9(claudeSkillsDir)).sort()) {
-      const skillFile = path27.join(claudeSkillsDir, d, "SKILL.md");
-      if (!await exists(skillFile)) continue;
+      const skillFile = path28.join(claudeSkillsDir, d, "SKILL.md");
+      if (!await exists2(skillFile)) continue;
       const text = await readText(skillFile);
       canonicalWrites.push({ relPath: `skills/${d}/SKILL.md`, content: text });
       const fm = splitFrontmatter(text);
@@ -6560,12 +6752,12 @@ ${rendered}
       });
     }
   }
-  const commandsDir = path27.join(repoRoot, ".claude", "commands");
-  if (await exists(commandsDir)) {
+  const commandsDir = path28.join(repoRoot, ".claude", "commands");
+  if (await exists2(commandsDir)) {
     detected.push(".claude/commands/");
     for (const f of (await readdir9(commandsDir)).filter((x) => x.endsWith(".md")).sort()) {
       const name = f.replace(/\.md$/, "");
-      const text = await readText(path27.join(commandsDir, f));
+      const text = await readText(path28.join(commandsDir, f));
       const fm = splitFrontmatter(text);
       const description = typeof fm?.fm.description === "string" ? fm.fm.description : `Imported command ${name}`;
       const body = fm ? fm.body : text;
@@ -6591,11 +6783,11 @@ ${body}
       });
     }
   }
-  const agentsDir = path27.join(repoRoot, ".claude", "agents");
-  if (await exists(agentsDir)) {
+  const agentsDir = path28.join(repoRoot, ".claude", "agents");
+  if (await exists2(agentsDir)) {
     detected.push(".claude/agents/");
     for (const f of (await readdir9(agentsDir)).filter((x) => x.endsWith(".md")).sort()) {
-      const text = await readText(path27.join(agentsDir, f));
+      const text = await readText(path28.join(agentsDir, f));
       const fm = splitFrontmatter(text);
       if (!fm) {
         items.push({
@@ -6641,8 +6833,8 @@ ${body}
       });
     }
   }
-  const settingsPath = path27.join(repoRoot, ".claude", "settings.json");
-  if (await exists(settingsPath)) {
+  const settingsPath = path28.join(repoRoot, ".claude", "settings.json");
+  if (await exists2(settingsPath)) {
     detected.push(".claude/settings.json");
     let settings;
     try {
@@ -6752,8 +6944,8 @@ ${body}
       }
     }
   }
-  const mcpPath = path27.join(repoRoot, ".mcp.json");
-  if (await exists(mcpPath)) {
+  const mcpPath = path28.join(repoRoot, ".mcp.json");
+  if (await exists2(mcpPath)) {
     detected.push(".mcp.json");
     let mcp;
     try {
@@ -6967,18 +7159,18 @@ init_types();
 // src/harness/manifest.ts
 init_fs_safe();
 init_hash();
-import { readFile as readFile23, access as access4, unlink as unlink2 } from "node:fs/promises";
-import path28 from "node:path";
+import { readFile as readFile24, access as access5, unlink as unlink2 } from "node:fs/promises";
+import path29 from "node:path";
 var MANIFEST_REL = ".baton/harness/.generated.json";
 function emptyManifest() {
   return { baton_version: 1, generated_at: (/* @__PURE__ */ new Date()).toISOString(), files: {} };
 }
 async function manifestPath(repoRoot) {
-  return path28.join(repoRoot, MANIFEST_REL);
+  return path29.join(repoRoot, MANIFEST_REL);
 }
 async function loadManifest(repoRoot) {
   try {
-    const raw = JSON.parse(await readFile23(await manifestPath(repoRoot), "utf8"));
+    const raw = JSON.parse(await readFile24(await manifestPath(repoRoot), "utf8"));
     if (raw && raw.baton_version === 1 && typeof raw.files === "object" && raw.files !== null) {
       return raw;
     }
@@ -6992,7 +7184,7 @@ async function saveManifest(repoRoot, manifest) {
 }
 async function diskHash(repoRoot, relPath) {
   try {
-    const buf = await readFile23(path28.join(repoRoot, relPath));
+    const buf = await readFile24(path29.join(repoRoot, relPath));
     return sha256Sync(buf);
   } catch {
     return null;
@@ -7010,7 +7202,7 @@ async function cleanOne(repoRoot, relPath, manifest) {
   if (onDisk === null) return "already_absent";
   const recorded = manifest.files[relPath];
   if (recorded && recorded.sha256 !== onDisk) return "kept_hand_edited";
-  const p = path28.join(repoRoot, relPath);
+  const p = path29.join(repoRoot, relPath);
   try {
     await unlink2(p);
     return "removed";
@@ -7022,13 +7214,13 @@ async function cleanOne(repoRoot, relPath, manifest) {
 // src/harness/parity.ts
 init_fs_safe();
 init_hash();
-import { readFile as readFile24, access as access5 } from "node:fs/promises";
-import path29 from "node:path";
-import { parse as parseYaml2 } from "yaml";
+import { readFile as readFile25, access as access6 } from "node:fs/promises";
+import path30 from "node:path";
+import { parse as parseYaml3 } from "yaml";
 var PARITY_TASK_IDS = ["P1", "P2", "P3", "P4", "P5"];
-async function exists2(p) {
+async function exists3(p) {
   try {
-    await access5(p);
+    await access6(p);
     return true;
   } catch {
     return false;
@@ -7039,13 +7231,13 @@ function computeStatus(results) {
   return allPass ? "verified" : "experimental";
 }
 function resultsPath(repoRoot, target) {
-  return path29.join(repoRoot, ".baton", "harness", "parity", `results-${target}.json`);
+  return path30.join(repoRoot, ".baton", "harness", "parity", `results-${target}.json`);
 }
 async function loadParityResult(repoRoot, target) {
   const p = resultsPath(repoRoot, target);
-  if (await exists2(p)) {
+  if (await exists3(p)) {
     try {
-      const raw = JSON.parse(await readFile24(p, "utf8"));
+      const raw = JSON.parse(await readFile25(p, "utf8"));
       if (raw && raw.baton_version === 1 && raw.target === target) return raw;
     } catch {
     }
@@ -7114,27 +7306,27 @@ async function parityStatusOf(repoRoot, target, currentHarnessHash2) {
 }
 
 // src/commands/harness.ts
-async function exists4(p) {
+async function exists5(p) {
   try {
-    await access7(p);
+    await access8(p);
     return true;
   } catch {
     return false;
   }
 }
 async function harnessEnable(repoRoot) {
-  const root = path31.join(repoRoot, ".baton", "harness");
+  const root = path32.join(repoRoot, ".baton", "harness");
   const created = [];
-  const alreadyOn = await exists4(path31.join(repoRoot, HARNESS_ENABLED_MARKER));
-  await mkdir9(path31.join(root, "targets"), { recursive: true });
-  await mkdir9(path31.join(root, "parity"), { recursive: true });
-  const readmePath = path31.join(root, "README.md");
-  if (!await exists4(readmePath)) {
+  const alreadyOn = await exists5(path32.join(repoRoot, HARNESS_ENABLED_MARKER));
+  await mkdir10(path32.join(root, "targets"), { recursive: true });
+  await mkdir10(path32.join(root, "parity"), { recursive: true });
+  const readmePath = path32.join(root, "README.md");
+  if (!await exists5(readmePath)) {
     await atomicWrite(readmePath, HARNESS_README);
     created.push(".baton/harness/README.md");
   }
   if (!alreadyOn) {
-    await atomicWrite(path31.join(root, "enabled"), "harness_adapter=on\n");
+    await atomicWrite(path32.join(root, "enabled"), "harness_adapter=on\n");
     created.push(HARNESS_ENABLED_MARKER);
   }
   return { created, alreadyOn };
@@ -7142,24 +7334,24 @@ async function harnessEnable(repoRoot) {
 async function harnessInit(repoRoot) {
   await requireHarnessEnabled(repoRoot);
   const result = await importClaude(repoRoot);
-  const root = path31.join(repoRoot, ".baton", "harness");
+  const root = path32.join(repoRoot, ".baton", "harness");
   const written = [];
   const skippedExisting = [...result.skippedExisting];
   for (const tool of ["claude", "codex"]) {
     const rel = `targets/${tool}.yaml`;
-    if (!await exists4(path31.join(root, rel))) {
-      await mkdir9(path31.dirname(path31.join(root, rel)), { recursive: true });
-      await atomicWrite(path31.join(root, rel), defaultTargetSpec(tool));
+    if (!await exists5(path32.join(root, rel))) {
+      await mkdir10(path32.dirname(path32.join(root, rel)), { recursive: true });
+      await atomicWrite(path32.join(root, rel), defaultTargetSpec(tool));
       written.push(`.baton/harness/${rel}`);
     }
   }
   for (const w of result.canonicalWrites) {
-    const p = path31.join(root, w.relPath);
-    if (await exists4(p)) {
+    const p = path32.join(root, w.relPath);
+    if (await exists5(p)) {
       skippedExisting.push(`.baton/harness/${w.relPath} (kept your version)`);
       continue;
     }
-    await mkdir9(path31.dirname(p), { recursive: true });
+    await mkdir10(path32.dirname(p), { recursive: true });
     await atomicWrite(p, w.content);
     written.push(`.baton/harness/${w.relPath}`);
   }
@@ -7173,10 +7365,10 @@ async function harnessInit(repoRoot) {
     { rel: "parity/tasks.yaml", content: DEFAULT_PARITY_TASKS_YAML }
   ];
   for (const d of defaults) {
-    const p = path31.join(root, d.rel);
-    if (await exists4(p)) continue;
+    const p = path32.join(root, d.rel);
+    if (await exists5(p)) continue;
     if (result.canonicalWrites.some((w) => w.relPath === d.rel)) continue;
-    await mkdir9(path31.dirname(p), { recursive: true });
+    await mkdir10(path32.dirname(p), { recursive: true });
     await atomicWrite(p, d.content);
     written.push(`.baton/harness/${d.rel}`);
   }
@@ -7187,7 +7379,7 @@ async function harnessInit(repoRoot) {
     source_tool: result.sourceTool,
     items: result.items
   });
-  await atomicWrite(path31.join(root, "report.json"), JSON.stringify(report, null, 2) + "\n");
+  await atomicWrite(path32.join(root, "report.json"), JSON.stringify(report, null, 2) + "\n");
   written.push(".baton/harness/report.json");
   return {
     sourceTool: result.sourceTool,
@@ -7201,8 +7393,8 @@ async function harnessInit(repoRoot) {
   };
 }
 async function loadHarnessReport(repoRoot) {
-  const p = path31.join(repoRoot, ".baton", "harness", "report.json");
-  if (!await exists4(p)) {
+  const p = path32.join(repoRoot, ".baton", "harness", "report.json");
+  if (!await exists5(p)) {
     const err = new Error(`no report yet \u2014 run: baton harness init`);
     err.exitCode = 2;
     throw err;
@@ -7280,8 +7472,8 @@ async function harnessVerify(repoRoot, opts) {
   if (opts.outcomes && Object.keys(opts.outcomes).length > 0) {
     const outcome = await recordParity(repoRoot, opts.target, opts.outcomes, hash);
     if (opts.docsVerified) {
-      const specPath = path31.join(repoRoot, ".baton", "harness", "targets", `${opts.target}.yaml`);
-      if (await exists4(specPath)) {
+      const specPath = path32.join(repoRoot, ".baton", "harness", "targets", `${opts.target}.yaml`);
+      if (await exists5(specPath)) {
         const text = await readText(specPath);
         const updated = text.replace(/docs_verified:\s*"?[^"\n]*"?/, `docs_verified: "${opts.docsVerified}"`);
         await atomicWrite(specPath, updated);
@@ -7297,9 +7489,9 @@ async function harnessParityStatus(repoRoot, targets) {
   const out = [];
   for (const t of targets) {
     const s = await parityStatusOf(repoRoot, t, hash);
-    const specPath = path31.join(repoRoot, ".baton", "harness", "targets", `${t}.yaml`);
+    const specPath = path32.join(repoRoot, ".baton", "harness", "targets", `${t}.yaml`);
     let docsVerified = "never";
-    if (await exists4(specPath)) {
+    if (await exists5(specPath)) {
       const m = (await readText(specPath)).match(/docs_verified:\s*"?([^"\n]+)"?/);
       if (m?.[1]) docsVerified = m[1].trim();
     }
@@ -7347,8 +7539,8 @@ async function harnessClean(repoRoot) {
   }
   const proposals = [];
   for (const rel of rels) {
-    const p = path31.join(repoRoot, `${rel}.proposed`);
-    if (await exists4(p)) proposals.push(`${rel}.proposed`);
+    const p = path32.join(repoRoot, `${rel}.proposed`);
+    if (await exists5(p)) proposals.push(`${rel}.proposed`);
   }
   if (removed.length > 0 || absent.length > 0) {
     for (const rel of removed) delete manifest.files[rel];
@@ -7359,11 +7551,14 @@ async function harnessClean(repoRoot) {
   return { removed, kept, absent, proposals };
 }
 
+// src/cli.ts
+init_flag();
+
 // src/harness/build.ts
 init_fs_safe();
 init_hash();
-import path32 from "node:path";
-import { mkdir as mkdir10 } from "node:fs/promises";
+import path33 from "node:path";
+import { mkdir as mkdir11 } from "node:fs/promises";
 init_canonical();
 
 // src/harness/emit.ts
@@ -7894,12 +8089,12 @@ async function harnessBuild(repoRoot, opts = {}) {
   if (!dryRun) {
     for (const a of actions.filter((x) => x.action === "write")) {
       const f = unique.find((p) => p.relPath === a.relPath);
-      await mkdir10(path32.dirname(path32.join(repoRoot, f.relPath)), { recursive: true });
-      await atomicWrite(path32.join(repoRoot, f.relPath), f.content);
+      await mkdir11(path33.dirname(path33.join(repoRoot, f.relPath)), { recursive: true });
+      await atomicWrite(path33.join(repoRoot, f.relPath), f.content);
     }
     for (const cf of conflicts2) {
       const f = unique.find((p) => p.relPath === cf.relPath);
-      await atomicWrite(path32.join(repoRoot, cf.proposedPath), f.content);
+      await atomicWrite(path33.join(repoRoot, cf.proposedPath), f.content);
     }
     const now = (/* @__PURE__ */ new Date()).toISOString();
     for (const a of [...actions.filter((x) => x.action !== "unchanged"), ...conflicts2]) {
@@ -8027,9 +8222,13 @@ decide.command("reject <D-id>").option("--allow-branch", "allow running on non-b
   }
 });
 var task = program.command("task");
-task.command("new <title>").option("--touches <globs>", "comma-separated globs for allowed files").option("--depends <t-ids>", "comma-separated task IDs this depends on").option("--allow-protected", "worker may edit protected_paths (test files) \u2014 verify will judge with the worker versions").action(async (title, opts) => {
+task.command("new <title>").option("--touches <globs>", "comma-separated globs for allowed files").option("--depends <t-ids>", "comma-separated task IDs this depends on").option("--allow-protected", "worker may edit protected_paths (test files) \u2014 verify will judge with the worker versions").option("--risk <level>", "risk level for model routing (H5): high | medium | low. high = accept requires a verification record (cross-model review)").action(async (title, opts) => {
   if (!opts.touches) {
     console.error("ERROR task new: --touches is required");
+    process.exit(2);
+  }
+  if (opts.risk !== void 0 && opts.risk !== "high" && opts.risk !== "medium" && opts.risk !== "low") {
+    console.error(`ERROR task new: --risk must be high | medium | low (got "${opts.risk}")`);
     process.exit(2);
   }
   try {
@@ -8037,9 +8236,13 @@ task.command("new <title>").option("--touches <globs>", "comma-separated globs f
       title,
       touches: opts.touches.split(",").map((s) => s.trim()).filter(Boolean),
       depends: opts.depends ? opts.depends.split(",").map((s) => s.trim()).filter(Boolean) : void 0,
-      allowProtected: opts.allowProtected === true
+      allowProtected: opts.allowProtected === true,
+      risk: opts.risk
     });
     console.log(`Created task ${id} (draft). Edit the file, commit on main, then run: baton task ready ${id}`);
+    if (opts.risk === "high") {
+      console.log(`risk: high \u2014 baton accept will require a verification record in project-memory/verifications/${id}.json (tests pass + cross-model review).`);
+    }
   } catch (err) {
     const e = err;
     console.error(`ERROR task new: ${e.message}`);
