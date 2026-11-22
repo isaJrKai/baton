@@ -22,6 +22,8 @@ export interface HarnessManifest {
   baton_version: 1;
   generated_at: string;
   files: Record<string, ManifestEntry>;
+  /** T4 owner acknowledgements: critical item id → when it was acknowledged. */
+  acks?: Record<string, { at: string }>;
 }
 
 export function emptyManifest(): HarnessManifest {

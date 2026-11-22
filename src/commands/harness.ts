@@ -178,6 +178,29 @@ export async function loadHarnessReport(repoRoot: string): Promise<HarnessReport
 export function formatBuildResult(r: BuildResult, verb: string): string {
   const lines: string[] = [];
   lines.push(`Baton harness ${verb}${r.dryRun ? ' (dry-run — nothing written)' : ''} — targets: ${r.targets.join(', ') || '(none)'}`);
+
+  // T4 severity gate output (H3): unresolved criticals block the build.
+  if (r.unresolvedCritical.length > 0) {
+    lines.push('SEVERITY GATE FAILED — critical items are not enforced (T4). Nothing was written.');
+    for (const c of r.unresolvedCritical) {
+      lines.push(`  ! [${c.kind}] ${c.id}: ${c.title.slice(0, 100)}`);
+      lines.push(`    ${c.detail}`);
+    }
+    lines.push('  Fix: set repo_enforcement in hooks.yaml, (enforced-by: ...) in rules.md, or');
+    lines.push('  run build with --ack-critical <id> to record a written owner acknowledgement.');
+  }
+
+  if (r.secretFindings.length > 0) {
+    lines.push('SECRET SCAN FAILED — build aborted, nothing was written (T6):');
+    for (const s of r.secretFindings) lines.push(`  ! ${s}`);
+    lines.push('  Secrets must live in the environment. tools.yaml carries variable NAMES only.');
+  }
+
+  if (r.problems.length > 0) {
+    lines.push('Problems (build aborted):');
+    for (const p of r.problems) lines.push(`  ! ${p}`);
+  }
+
   const writes = r.actions.filter(a => a.action === 'write');
   const unchanged = r.actions.filter(a => a.action === 'unchanged');
   if (writes.length > 0) {
@@ -192,15 +215,18 @@ export function formatBuildResult(r: BuildResult, verb: string): string {
     lines.push('CONFLICTS (hand-edited or pre-existing — original untouched, proposal saved as .proposed):');
     for (const c of r.conflicts) lines.push(`  ! ${c.relPath} -> ${c.proposedPath}`);
   }
-  if (r.secretFindings.length > 0) {
-    lines.push('SECRET SCAN FAILED — build aborted, nothing was written (T6):');
-    for (const s of r.secretFindings) lines.push(`  ! ${s}`);
-    lines.push('  Secrets must live in the environment. tools.yaml carries variable NAMES only.');
+
+  // T3 fallback ladder summary (H10: honest limits, mandatory).
+  for (const f of r.fallback) {
+    const s = f.summary;
+    lines.push(`Ladder (${f.target}): native ${s.native} · approximated ${s.approximated} · enforced-elsewhere ${s.enforcedElsewhere} · unsupported ${s.unsupported}`);
+    for (const a of f.approximations) lines.push(`  ~ ${a}`);
   }
-  if (r.problems.length > 0) {
-    lines.push('Problems (build aborted):');
-    for (const p of r.problems) lines.push(`  ! ${p}`);
+  if (r.resolvedCritical.length > 0) {
+    lines.push('Critical items (resolved):');
+    for (const c of r.resolvedCritical) lines.push(`  [${c.resolution}] ${c.id}: ${c.detail}`);
   }
+
   for (const t of r.trustSteps) lines.push(t);
   return lines.join('\n');
 }

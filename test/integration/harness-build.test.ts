@@ -29,7 +29,7 @@ async function enabledRepo(prefix: string): Promise<string> {
   await writeFile(path.join(repo, '.baton/harness/rules.md'), [
     '# Project rules',
     '',
-    '- Never commit secrets. [#critical]',
+    '- Never commit secrets. [#critical] (enforced-by: ci:no_secrets)',
     '- Run the test suite before claiming done.',
     '',
   ].join('\n'));

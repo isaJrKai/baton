@@ -18,6 +18,11 @@ import { DEFAULT_SEVERITY } from './types.js';
 
 export const SEVERITY_TAG = /\[#(critical|important|advisory)\]\s*$/i;
 
+/** T4: a critical rule may declare repo-level enforcement inline:
+ *  `- Never commit secrets. [#critical] (enforced-by: ci:no_secrets)`.
+ *  Free-form value; the gate treats its presence as the T3 'repo' step. */
+export const ENFORCED_BY_TAG = /\(enforced-by:\s*([^)]+)\)\s*$/i;
+
 export interface ParsedRule {
   /** Rule text with the severity tag stripped. */
   text: string;
@@ -26,6 +31,8 @@ export interface ParsedRule {
   tagged: boolean;
   /** 1-based line number in rules.md (first line of the rule). */
   line: number;
+  /** Set when a critical rule declares (enforced-by: ...) — T4/T3 'repo'. */
+  enforcedBy?: string;
 }
 
 export function parseRules(markdown: string): ParsedRule[] {
@@ -54,18 +61,24 @@ export function parseRules(markdown: string): ParsedRule[] {
       let text = raw.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').trim();
       let severity: Severity = DEFAULT_SEVERITY;
       let tagged = false;
+      let enforcedBy: string | undefined;
       const tag = text.match(SEVERITY_TAG);
       if (tag && tag[1]) {
         severity = tag[1].toLowerCase() as Severity;
         tagged = true;
         text = text.replace(SEVERITY_TAG, '').trim();
       }
+      const eb = text.match(ENFORCED_BY_TAG);
+      if (eb && eb[1]) {
+        enforcedBy = eb[1].trim();
+        text = text.replace(ENFORCED_BY_TAG, '').trim();
+      }
       if (text.length === 0) {
         // Bare bullet — treat as prose, not a rule.
         current = null;
         continue;
       }
-      current = { text, severity, tagged, line: i + 1 };
+      current = { text, severity, tagged, line: i + 1, ...(enforcedBy ? { enforcedBy } : {}) };
       continue;
     }
 
@@ -97,7 +110,7 @@ export function parseRules(markdown: string): ParsedRule[] {
 /** Re-render parsed rules back into canonical rules.md bullet form. */
 export function renderRules(rules: ParsedRule[]): string {
   return rules
-    .map(r => `- ${r.text}${r.tagged ? ` [#${r.severity}]` : ''}`)
+    .map(r => `- ${r.text}${r.tagged ? ` [#${r.severity}]` : ''}${r.enforcedBy ? ` (enforced-by: ${r.enforcedBy})` : ''}`)
     .join('\n');
 }
 

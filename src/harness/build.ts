@@ -1,7 +1,8 @@
-// Phase H (H2) — build orchestrator: compile canonical harness into tool files.
+// Phase H (H2+H3) — build orchestrator: compile canonical harness into tool files.
 //
 // Pipeline: load canonical (invalid → abort) → pick targets → emitters plan
-// writes → secret scan (T6, fail with file+line, never the value) → conflict
+// writes → T4 severity gate (critical items must be enforced/acknowledged) →
+// secret scan (T6, fail with file+line, never the value) → conflict
 // classification (T7: hand-edited generated files become <path>.proposed) →
 // write (or dry-run) → manifest update → trust notice (T9, never auto-trust).
 //
@@ -17,6 +18,7 @@ import { emitFor, type PlannedFile } from './emit.js';
 import {
   loadManifest, saveManifest, classifyWrite, diskHash, type HarnessManifest,
 } from './manifest.js';
+import { collectCriticalItems, fallbackSummary, type CriticalItem } from './severity.js';
 import type { TargetTool } from './types.js';
 
 /**
@@ -48,6 +50,12 @@ export interface BuildResult {
   problems: string[];
   /** relPath:line — masked, never the value (S5). */
   secretFindings: string[];
+  /** T4 severity gate: unresolved critical items (build fails when non-empty). */
+  unresolvedCritical: CriticalItem[];
+  /** Resolved critical items, reported for honesty (H10). */
+  resolvedCritical: CriticalItem[];
+  /** T3 ladder counts per target + approximation notes. */
+  fallback: Array<{ target: TargetTool; summary: ReturnType<typeof fallbackSummary>; approximations: string[] }>;
   /** T9 notices. */
   trustSteps: string[];
   manifestUpdated: boolean;
@@ -59,23 +67,30 @@ function sha256Text(content: string): string {
   return sha256Sync(content);
 }
 
+function emptyResult(opts: { dryRun?: boolean }, patch: Partial<BuildResult>): BuildResult {
+  return {
+    dryRun: !!opts.dryRun, targets: [], actions: [], conflicts: [], problems: [],
+    secretFindings: [], unresolvedCritical: [], resolvedCritical: [], fallback: [],
+    trustSteps: [], manifestUpdated: false, ...patch,
+  };
+}
+
 /**
  * Compile the canonical harness into target files.
  * Writes nothing when opts.dryRun is true.
+ * opts.ackCritical: owner acknowledgements for unresolved critical items (T4).
  */
 export async function harnessBuild(
   repoRoot: string,
-  opts: { dryRun?: boolean; target?: 'claude' | 'codex' | 'all' } = {},
+  opts: { dryRun?: boolean; target?: 'claude' | 'codex' | 'all'; ackCritical?: string[] } = {},
 ): Promise<BuildResult> {
   const problems: string[] = [];
   const canonical = await loadCanonical(repoRoot);
   problems.push(...canonical.problems);
   if (problems.length > 0 || canonical.filesPresent.length === 0) {
-    return {
-      dryRun: !!opts.dryRun, targets: [], actions: [], conflicts: [],
+    return emptyResult(opts, {
       problems: problems.length > 0 ? problems : ['.baton/harness/ is empty — run: baton harness init'],
-      secretFindings: [], trustSteps: [], manifestUpdated: false,
-    };
+    });
   }
 
   // Resolve targets: --target wins; else targets.yaml; else none.
@@ -85,11 +100,7 @@ export async function harnessBuild(
   } else if (canonical.targets && canonical.targets.targets.length > 0) {
     targets = canonical.targets.targets;
   } else {
-    return {
-      dryRun: !!opts.dryRun, targets: [], actions: [], conflicts: [],
-      problems: ['targets.yaml lists no targets — add one (claude, codex)'],
-      secretFindings: [], trustSteps: [], manifestUpdated: false,
-    };
+    return emptyResult(opts, { problems: ['targets.yaml lists no targets — add one (claude, codex)'] });
   }
 
   // Specs must exist for every requested target (S8: never emit guesses).
@@ -99,19 +110,44 @@ export async function harnessBuild(
     }
   }
   if (problems.length > 0) {
-    return {
-      dryRun: !!opts.dryRun, targets, actions: [], conflicts: [], problems,
-      secretFindings: [], trustSteps: [], manifestUpdated: false,
-    };
+    return emptyResult(opts, { targets, problems });
   }
 
-  // Plan emission per target.
+  const manifest: HarnessManifest = await loadManifest(repoRoot);
+
+  // Owner acknowledgements given on THIS run apply immediately (T4 owner_ack);
+  // they are persisted when the build actually writes.
+  const effectiveAcks: Record<string, { at: string }> = { ...(manifest.acks ?? {}) };
+  const nowIso = new Date().toISOString();
+  for (const id of opts.ackCritical ?? []) {
+    effectiveAcks[id] = effectiveAcks[id] ?? { at: nowIso };
+  }
+
+  // Plan emission per target + collect the T3 fallback ladder (H10).
   const planned: Planned[] = [];
+  const fallback: BuildResult['fallback'] = [];
   for (const t of targets) {
     const spec = canonical.targetSpecs[t]!;
-    for (const f of emitFor(t, canonical, spec)) {
+    const emitted = emitFor(t, canonical, spec);
+    for (const f of emitted.files) {
       planned.push({ ...f, target: t });
     }
+    const summary = fallbackSummary(canonical, spec);
+    fallback.push({ target: t, summary, approximations: emitted.approximations });
+  }
+
+  // T4 severity gate: every critical item must be resolved or build FAILS (S1, S4).
+  const unresolvedCritical: CriticalItem[] = [];
+  const resolvedCritical: CriticalItem[] = [];
+  for (const t of targets) {
+    const spec = canonical.targetSpecs[t]!;
+    for (const item of collectCriticalItems(canonical, spec, effectiveAcks)) {
+      const targetList = item.resolution === 'unresolved' ? unresolvedCritical : resolvedCritical;
+      if (!targetList.some(u => u.id === item.id)) targetList.push(item);
+    }
+  }
+  if (unresolvedCritical.length > 0) {
+    return emptyResult(opts, { targets, unresolvedCritical, resolvedCritical, fallback });
   }
 
   // Deduplicate planned writes (same path planned twice → keep first).
@@ -132,14 +168,10 @@ export async function harnessBuild(
     }
   }
   if (secretFindings.length > 0) {
-    return {
-      dryRun: !!opts.dryRun, targets, actions: [], conflicts: [], problems,
-      secretFindings, trustSteps: [], manifestUpdated: false,
-    };
+    return emptyResult(opts, { targets, secretFindings, resolvedCritical, fallback });
   }
 
   // Classify each write against the manifest + disk (T7/H8).
-  const manifest: HarnessManifest = await loadManifest(repoRoot);
   const actions: FileAction[] = [];
   const conflicts: FileAction[] = [];
 
@@ -184,11 +216,19 @@ export async function harnessBuild(
         at: now,
       };
     }
+    // Persist owner acknowledgements (--ack-critical, T4 owner_ack).
+    if (opts.ackCritical && opts.ackCritical.length > 0) {
+      manifest.acks = manifest.acks ?? {};
+      for (const id of opts.ackCritical) {
+        manifest.acks[id] = { at: now };
+      }
+    }
     await saveManifest(repoRoot, manifest);
   }
 
   return {
     dryRun, targets, actions, conflicts, problems, secretFindings,
+    unresolvedCritical: [], resolvedCritical, fallback,
     trustSteps: buildTrustSteps(targets, actions, dryRun),
     manifestUpdated: !dryRun,
   };

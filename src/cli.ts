@@ -813,13 +813,15 @@ harness
   .description('compile the canonical harness into target tool files (T2)')
   .option('--target <tool>', 'claude | codex | all (default: targets.yaml)')
   .option('--dry-run', 'plan and validate, write nothing')
-  .action(async (opts: { target?: 'claude' | 'codex' | 'all'; dryRun?: boolean }) => {
+  .option('--ack-critical <id>', 'record a written owner acknowledgement for an unresolved critical item (T4)', (v: string, prev: string[]) => [...(prev ?? []), v])
+  .action(async (opts: { target?: 'claude' | 'codex' | 'all'; dryRun?: boolean; ackCritical?: string[] }) => {
     try {
       await requireHarnessEnabled(process.cwd());
-      const result = await harnessBuild(process.cwd(), { dryRun: opts.dryRun, target: opts.target });
+      const result = await harnessBuild(process.cwd(), { dryRun: opts.dryRun, target: opts.target, ackCritical: opts.ackCritical });
       console.log(formatBuildResult(result, 'build'));
-      const blocked = result.secretFindings.length > 0 || result.problems.length > 0;
-      if (blocked) process.exit(result.secretFindings.length > 0 ? 5 : 2);
+      if (result.unresolvedCritical.length > 0) process.exit(3);      // T4 severity gate
+      if (result.secretFindings.length > 0) process.exit(5);          // T6 secret scan
+      if (result.problems.length > 0) process.exit(2);                // canonical invalid
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR harness build: ${e.message}`);
