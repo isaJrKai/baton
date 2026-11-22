@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — fix: `decide accept|reject --allow-branch` was silently ignored
+
+Found during BN L1 setup: `baton decide accept D-0003 --allow-branch` on the
+`lang/bn` feature branch refused with exit 4 even though the override flag was
+passed. Root cause: commander parses parent-declared options BEFORE dispatching
+to a subcommand, and the parent `decide` command also declares `--allow-branch`,
+so the flag was consumed by the parent and the subcommand handler saw
+`allowBranch: undefined`. The same collision existed on `decide reject`
+(everywhere else — `task`, `lease` — parents declare no colliding options).
+Fix: the accept/reject handlers now fall back to the parent command's parsed
+option value. Guard is intact: without the flag on a non-base branch the
+refusal still happens. 3 new integration tests (decide-branch-flag.test.ts)
+reproduce the bug and pin the guard.
+
 ## Unreleased — fix: accept can no longer bind a failed verify verdict (E2E red-team finding)
 
 Found by running the whole CLI end to end in a sandbox repo, not by the unit

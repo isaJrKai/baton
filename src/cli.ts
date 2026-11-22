@@ -118,7 +118,12 @@ decide
   .option('--allow-branch', 'allow running on non-base branch')
   .action(async (dId: string, opts: { supersedes?: string; allowBranch?: boolean }) => {
     try {
-      await decideAccept(process.cwd(), dId, opts);
+      // v1.3.3 fix: commander parses parent-declared options BEFORE dispatching
+      // to a subcommand, so --allow-branch (declared on both `decide` and here)
+      // is consumed by the parent and opts.allowBranch stays undefined. Read the
+      // parent's parsed value as a fallback. (Regression: decide-branch-flag.test.ts)
+      const allowBranch = opts.allowBranch ?? decide.opts().allowBranch;
+      await decideAccept(process.cwd(), dId, { ...opts, allowBranch });
       console.log(`Decision ${dId} accepted.`);
     } catch (err) {
       const e = err as Error & { exitCode?: number };
@@ -132,7 +137,9 @@ decide
   .option('--allow-branch', 'allow running on non-base branch')
   .action(async (dId: string, opts: { allowBranch?: boolean }) => {
     try {
-      await decideReject(process.cwd(), dId, opts);
+      // Same parent-consumed --allow-branch fix as the accept subcommand above.
+      const allowBranch = opts.allowBranch ?? decide.opts().allowBranch;
+      await decideReject(process.cwd(), dId, { ...opts, allowBranch });
       console.log(`Decision ${dId} rejected.`);
     } catch (err) {
       const e = err as Error & { exitCode?: number };

@@ -8498,7 +8498,8 @@ decide.argument("<title>").option("--key <key>", "decision key (dotted: area.thi
 });
 decide.command("accept <D-id>").option("--supersedes <D-id>", "mark another decision as superseded").option("--allow-branch", "allow running on non-base branch").action(async (dId, opts) => {
   try {
-    await decideAccept(process.cwd(), dId, opts);
+    const allowBranch = opts.allowBranch ?? decide.opts().allowBranch;
+    await decideAccept(process.cwd(), dId, { ...opts, allowBranch });
     console.log(`Decision ${dId} accepted.`);
   } catch (err) {
     const e = err;
@@ -8508,7 +8509,8 @@ decide.command("accept <D-id>").option("--supersedes <D-id>", "mark another deci
 });
 decide.command("reject <D-id>").option("--allow-branch", "allow running on non-base branch").action(async (dId, opts) => {
   try {
-    await decideReject(process.cwd(), dId, opts);
+    const allowBranch = opts.allowBranch ?? decide.opts().allowBranch;
+    await decideReject(process.cwd(), dId, { ...opts, allowBranch });
     console.log(`Decision ${dId} rejected.`);
   } catch (err) {
     const e = err;
