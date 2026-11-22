@@ -9,6 +9,21 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+// Windows CI portability: GitHub runner images set core.autocrlf=true
+// globally, so fixture files written with LF are silently rewritten to CRLF
+// behind the tests' backs — commits then report "nothing to commit" and
+// tree-ish reads diverge. Inject the settings every fixture relies on via
+// the environment, so EVERY git child process inherits them: the cached
+// template, clones, and the per-file makeTempRepo copies (they all import
+// this module, and execSync children inherit process.env).
+process.env.GIT_CONFIG_COUNT = '3';
+process.env.GIT_CONFIG_KEY_0 = 'core.autocrlf';
+process.env.GIT_CONFIG_VALUE_0 = 'false';
+process.env.GIT_CONFIG_KEY_1 = 'core.eol';
+process.env.GIT_CONFIG_VALUE_1 = 'lf';
+process.env.GIT_CONFIG_KEY_2 = 'commit.gpgsign';
+process.env.GIT_CONFIG_VALUE_2 = 'false';
+
 // test/helpers.ts lives one level below the CLI root (unlike the per-file
 // helpers in test/integration/, which need '../..').
 export const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
