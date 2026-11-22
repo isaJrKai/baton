@@ -55,7 +55,7 @@ async function setupVerified(): Promise<{ repoDir: string; verifiedHead: string 
   // verify events survive branch switches below.
   gitSync('git checkout main', repoDir);
   const v = runBaton(['verify', 'T-0001'], repoDir);
-  expect(v.code, 'DIAG stdout:\n' + v.stdout + '\nDIAG stderr:\n' + v.stderr).toBe(0);
+  expect(v.code).toBe(0);
   expect(v.stdout).toContain('ALL_PASS');
   gitSync('git add -A && git commit -m "ledger: verify" --allow-empty', repoDir);
   return { repoDir, verifiedHead };

@@ -228,7 +228,7 @@ process.exit(0);
       console.error('VERIFY OUTPUT:\n' + result.stdout + '\nSTDERR:\n' + result.stderr);
     }
     // Should pass (exit 0) — the flood command exits 0
-    expect(result.code, 'DIAG stdout:\n' + result.stdout + '\nDIAG stderr:\n' + result.stderr).toBe(0);
+    expect(result.code).toBe(0);
     // The run log should exist
     const runsDir = path.join(repoDir, '.baton', 'runs');
     const runDirs = await readdirSafe(runsDir);
@@ -400,7 +400,7 @@ if (val) {
       result = { stdout: e.stdout ?? '', stderr: e.stderr ?? '', code: e.status ?? 1 };
     }
     // env check should PASS because FAKE_TOKEN was stripped from child
-    expect(result.code, 'DIAG stdout:\n' + result.stdout + '\nDIAG stderr:\n' + result.stderr).toBe(0);
+    expect(result.code).toBe(0);
     expect(result.stdout).toContain('ALL_PASS');
     expect(result.stdout).not.toContain('LEAKED');
   });

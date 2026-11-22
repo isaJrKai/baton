@@ -133,7 +133,7 @@ describe('Stage 2.5 Item 2: run logs + process tree kill', () => {
     execSync('git checkout main', { cwd: repoDir, stdio: 'pipe' });
 
     const result = runBaton(['verify', 'T-0001', '--head', headWithReport, '--yes'], repoDir);
-    expect(result.code, 'DIAG stdout:\n' + result.stdout + '\nDIAG stderr:\n' + result.stderr).toBe(0);
+    expect(result.code).toBe(0);
     expect(result.stdout).toContain('ALL_PASS');
 
     // Verify run log exists
