@@ -6,7 +6,7 @@
 //                              stash, CONFIG, anything changing refs or hooks.
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { realpath } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
 
 const ALLOWED_TOP = new Set([
   'rev-parse', 'diff', 'log', 'show', 'ls-files', 'ls-tree',
@@ -34,28 +34,36 @@ export async function getGitRoot(startDir: string): Promise<string> {
 }
 
 /**
- * Canonical absolute form of a path for tree-ish math. On Windows, os.tmpdir()
- * can hand out 8.3 short names (RUNNER~1) while `git rev-parse --show-toplevel`
- * reports the long form; path.relative then produces a bogus ../../ escape
- * across the two spellings of the SAME directory. realpath canonicalizes both
- * sides to the long form. Missing files fall back to their existing parent.
+ * Canonical absolute form of a path for tree-ish math. On Windows this must
+ * go through realpathSync.NATIVE: the JS realpath does NOT expand 8.3 short
+ * names (RUNNER~1), while os.tmpdir() hands them out and git's --show-toplevel
+ * reports the long form — path.relative then produces a bogus ../../ escape
+ * across two spellings of the SAME directory. .native uses
+ * GetFinalPathNameByHandle, which resolves to the long form (strip the
+ * extended-length \\?\ prefix it may return). Missing files fall back to
+ * their existing parent.
  */
-async function canonicalAbs(p: string): Promise<string> {
-  try {
-    return await realpath(p);
-  } catch {
-    const parent = await realpath(path.dirname(p)).catch(() => path.dirname(p));
-    return path.join(parent, path.basename(p));
-  }
+function canonicalAbs(p: string): string {
+  const native = (x: string): string => {
+    try {
+      return realpathSync.native(x).replace(/^\\\\\?\\/, '');
+    } catch {
+      return x;
+    }
+  };
+  const direct = native(p);
+  if (direct !== p) return direct;
+  // p (or an ancestor) is missing — canonicalize the parent, keep the name.
+  const parent = native(path.dirname(p));
+  return path.join(parent, path.basename(p));
 }
 
 /**
  * Repo-relative POSIX path for git tree-ish arguments (`git show ref:path`).
  * git tree paths are always slash-separated, even on Windows.
  */
-async function gitTreeRelative(gitRoot: string, absFile: string): Promise<string> {
-  const [rootN, fileN] = await Promise.all([canonicalAbs(gitRoot), canonicalAbs(absFile)]);
-  return path.relative(rootN, fileN).split(path.sep).join('/');
+function gitTreeRelative(gitRoot: string, absFile: string): string {
+  return path.relative(canonicalAbs(gitRoot), canonicalAbs(absFile)).split(path.sep).join('/');
 }
 
 /**
@@ -195,7 +203,7 @@ export async function lsFilesAtRef(repoRoot: string, ref: string, prefix?: strin
   const gitRoot = await getGitRoot(repoRoot);
   const args = ['ls-tree', '-r', '--name-only', ref];
   if (prefix) {
-    const gitRelativePrefix = await gitTreeRelative(gitRoot, path.resolve(repoRoot, prefix));
+    const gitRelativePrefix = gitTreeRelative(gitRoot, path.resolve(repoRoot, prefix));
     args.push('--', gitRelativePrefix);
   }
   const r = await git(args, { cwd: gitRoot });
@@ -212,7 +220,7 @@ export async function lsFilesAtRef(repoRoot: string, ref: string, prefix?: strin
  */
 export async function readFileAtRef(repoRoot: string, ref: string, filePath: string): Promise<string> {
   const gitRoot = await getGitRoot(repoRoot);
-  const gitRelativePath = await gitTreeRelative(gitRoot, path.resolve(repoRoot, filePath));
+  const gitRelativePath = gitTreeRelative(gitRoot, path.resolve(repoRoot, filePath));
   const r = await git(['show', `${ref}:${gitRelativePath}`], { cwd: gitRoot });
   if (r.exitCode !== 0) {
     throw new Error(`git show ${ref}:${gitRelativePath} failed: ${r.stderr}`);
@@ -227,7 +235,7 @@ export async function readFileAtRef(repoRoot: string, ref: string, filePath: str
 export async function fileExistsAtRef(repoRoot: string, ref: string, filePath: string): Promise<boolean> {
   try {
     const gitRoot = await getGitRoot(repoRoot);
-    const gitRelativePath = await gitTreeRelative(gitRoot, path.resolve(repoRoot, filePath));
+    const gitRelativePath = gitTreeRelative(gitRoot, path.resolve(repoRoot, filePath));
     const r = await git(['cat-file', '-e', `${ref}:${gitRelativePath}`], { cwd: gitRoot });
     return r.exitCode === 0;
   } catch {
