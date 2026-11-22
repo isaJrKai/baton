@@ -1,5 +1,54 @@
 # Changelog
 
+## Phase H — Harness Adapter (H1–H5, behind `harness_adapter`, default OFF)
+
+One canonical harness in `.baton/harness/`, compiled into Claude Code and Codex
+files. Continuity formats untouched. Every sub-phase landed as its own commit
+(one branch per sub-phase, H1→H5 stacked).
+
+- **H1 canonical + import**: `baton harness enable` (owner bootstrap, creates
+  `.baton/harness/enabled`); `baton harness init` imports an existing Claude
+  Code setup (CLAUDE.md rules with `[#severity]` tags, skills, commands,
+  agents, hooks, permissions, `.mcp.json`) and writes a translation report
+  (portable / approximated / enforced-elsewhere / unsupported). Pointer-block-only
+  CLAUDE.md is not treated as a source. MCP env literals are replaced by
+  `${VAR}` references (values never carried); unmappable `allow` permissions
+  downgrade to `ask` (T5). `baton harness report` re-renders the report.
+- **H2 build/diff/clean**: pure emitters per target spec (paths live in
+  `.baton/harness/targets/<tool>.yaml`, never in logic); rules files carry the
+  T8 Start/Stop protocol with Baton's real handoff paths; T6 secret scan fails
+  the build (exit 5, file+line, masked — `${VAR}` references are exempt);
+  T7 conflicts write `<file>.proposed` and never touch the original;
+  `.generated.json` manifest receipts; `clean` removes only manifest-tracked,
+  unmodified files (H8); T9 trust steps printed, never auto-trusted.
+- **H3 agents/permissions/hooks + severity gate**: helper agents →
+  `.claude/agents/*.md` / `.codex/agents/*.toml` (capabilities only — model
+  names stay in owner config, H9); claude hooks+permissions →
+  `.claude/settings.json`; codex permissions → conservative approval_policy +
+  sandbox_mode (network grants flagged, never widened to danger-full-access);
+  codex hooks → approximated section in AGENTS.md. T4 gate: critical rules need
+  `(enforced-by: ...)` or owner ack; critical hooks need native hooks,
+  `repo_enforcement`, or `--ack-critical <id>` — otherwise build fails (exit 3).
+  Every build prints the T3 ladder counts (H10).
+- **H4 parity + verify**: `baton harness verify --target <t> --p1..p5
+  pass|fail|skipped` records the five parity tasks with the canonical-state
+  hash; `verified` only after all five pass (H7); any harness change flips the
+  target back to `experimental` (stale); `--docs-verified <date>` stamps the
+  target spec. Build output shows per-target status lines.
+- **H5 risk routing + high-risk gate**: `baton task new --risk high|medium|low`;
+  advisory tier routing on `task show` (v1 advisory for medium/low); HIGH-risk
+  tasks require `project-memory/verifications/<T-id>.json` to accept — schema
+  checked, >=1 passing test, no failing tests, reviewer model different from
+  the working model (S7); `baton done` gains gate G8 (skipped honestly when
+  the flag is off). Fixes a pre-existing bug the new tests exposed: `task new`
+  failed on fresh clones (git does not track empty directories).
+
+OWNER-DECISIONs shipped with stated defaults: flag is a marker file
+(`.baton/harness/enabled`); `targets.yaml` defaults to `[claude, codex]`;
+`models.yaml` tiers ship empty; target specs carry `docs_verified: "never"` so
+both targets start **experimental** until the owner checks vendor docs (H7/S8).
+H6 (gemini/cursor) is gated on H4 (green) and awaits the owner's go-ahead.
+
 ## 1.3.3 — Red-team findings: accept race + packet fence breakout
 
 Independent red-team trial confirmed three findings. Two were mechanically
