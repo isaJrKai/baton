@@ -19,6 +19,8 @@ import {
   loadManifest, saveManifest, classifyWrite, diskHash, type HarnessManifest,
 } from './manifest.js';
 import { collectCriticalItems, fallbackSummary, type CriticalItem } from './severity.js';
+import { parityStatusOf } from './parity.js';
+import { canonicalContents } from './canonical.js';
 import type { TargetTool } from './types.js';
 
 /**
@@ -56,6 +58,8 @@ export interface BuildResult {
   resolvedCritical: CriticalItem[];
   /** T3 ladder counts per target + approximation notes. */
   fallback: Array<{ target: TargetTool; summary: ReturnType<typeof fallbackSummary>; approximations: string[] }>;
+  /** H7 labels per target: verified | experimental (+ why). */
+  parity: Array<{ target: TargetTool; status: 'verified' | 'experimental'; pass: number; reason: string; docsVerified: string }>;
   /** T9 notices. */
   trustSteps: string[];
   manifestUpdated: boolean;
@@ -71,8 +75,14 @@ function emptyResult(opts: { dryRun?: boolean }, patch: Partial<BuildResult>): B
   return {
     dryRun: !!opts.dryRun, targets: [], actions: [], conflicts: [], problems: [],
     secretFindings: [], unresolvedCritical: [], resolvedCritical: [], fallback: [],
-    trustSteps: [], manifestUpdated: false, ...patch,
+    parity: [], trustSteps: [], manifestUpdated: false, ...patch,
   };
+}
+
+/** sha256 over the canonical harness state (parity staleness key). */
+function stateHash(contents: Record<string, string>): string {
+  const keys = Object.keys(contents).sort();
+  return sha256Sync(keys.map(k => `${k}:${sha256Sync(contents[k] ?? '')}`).join('\n'));
 }
 
 /**
@@ -136,6 +146,23 @@ export async function harnessBuild(
     fallback.push({ target: t, summary, approximations: emitted.approximations });
   }
 
+  // H7 labels: verified only after the parity suite passes; anything else
+  // (never recorded, failed, or stale) is experimental.
+  const parity: BuildResult['parity'] = [];
+  try {
+    const hash = stateHash(await canonicalContents(repoRoot));
+    for (const t of targets) {
+      const s = await parityStatusOf(repoRoot, t, hash);
+      const spec = canonical.targetSpecs[t];
+      parity.push({
+        target: t, status: s.status, pass: s.pass, reason: s.reason,
+        docsVerified: spec?.docs_verified ?? 'never',
+      });
+    }
+  } catch {
+    // Parity status is informational — never block the build on it.
+  }
+
   // T4 severity gate: every critical item must be resolved or build FAILS (S1, S4).
   const unresolvedCritical: CriticalItem[] = [];
   const resolvedCritical: CriticalItem[] = [];
@@ -147,7 +174,7 @@ export async function harnessBuild(
     }
   }
   if (unresolvedCritical.length > 0) {
-    return emptyResult(opts, { targets, unresolvedCritical, resolvedCritical, fallback });
+    return emptyResult(opts, { targets, unresolvedCritical, resolvedCritical, fallback, parity });
   }
 
   // Deduplicate planned writes (same path planned twice → keep first).
@@ -168,7 +195,7 @@ export async function harnessBuild(
     }
   }
   if (secretFindings.length > 0) {
-    return emptyResult(opts, { targets, secretFindings, resolvedCritical, fallback });
+    return emptyResult(opts, { targets, secretFindings, resolvedCritical, fallback, parity });
   }
 
   // Classify each write against the manifest + disk (T7/H8).
@@ -228,7 +255,7 @@ export async function harnessBuild(
 
   return {
     dryRun, targets, actions, conflicts, problems, secretFindings,
-    unresolvedCritical: [], resolvedCritical, fallback,
+    unresolvedCritical: [], resolvedCritical, fallback, parity,
     trustSteps: buildTrustSteps(targets, actions, dryRun),
     manifestUpdated: !dryRun,
   };

@@ -24,7 +24,7 @@ import { workers, formatWorkersOutput } from './commands/workers.js';
 import { leaseTake, leaseRelease, leaseList, formatLeaseTable } from './commands/lease.js';
 import { gate, formatGateOutput, gateInit } from './commands/gate.js';
 import { runMcpServer } from './mcp/server.js';
-import { harnessEnable, harnessInit, loadHarnessReport, harnessClean, formatBuildResult } from './commands/harness.js';
+import { harnessEnable, harnessInit, loadHarnessReport, harnessClean, formatBuildResult, harnessVerify, harnessParityStatus, formatVerifyOutcome, formatParityStatus } from './commands/harness.js';
 import { requireHarnessEnabled } from './harness/flag.js';
 import { formatHarnessReport } from './harness/report.js';
 import { harnessBuild } from './harness/build.js';
@@ -870,6 +870,55 @@ harness
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR harness clean: ${e.message}`);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+harness
+  .command('verify')
+  .description('record parity-suite results per target; verified only after all five pass (H7)')
+  .option('--target <tool>', 'claude | codex (required when recording)')
+  .option('--p1 <outcome>', 'P1 outcome: pass | fail | skipped')
+  .option('--p2 <outcome>', 'P2 outcome: pass | fail | skipped')
+  .option('--p3 <outcome>', 'P3 outcome: pass | fail | skipped')
+  .option('--p4 <outcome>', 'P4 outcome: pass | fail | skipped')
+  .option('--p5 <outcome>', 'P5 outcome: pass | fail | skipped')
+  .option('--docs-verified <date>', 'stamp docs_verified in the target spec (owner checked vendor docs today)')
+  .action(async (opts: {
+    target?: 'claude' | 'codex';
+    p1?: string; p2?: string; p3?: string; p4?: string; p5?: string;
+    docsVerified?: string;
+  }) => {
+    try {
+      await requireHarnessEnabled(process.cwd());
+      const outcomes: Partial<Record<'P1' | 'P2' | 'P3' | 'P4' | 'P5', 'pass' | 'fail' | 'skipped'>> = {};
+      for (const [k, v] of [['p1', opts.p1], ['p2', opts.p2], ['p3', opts.p3], ['p4', opts.p4], ['p5', opts.p5]] as const) {
+        if (v === undefined) continue;
+        if (v !== 'pass' && v !== 'fail' && v !== 'skipped') {
+          console.error(`ERROR harness verify: --${k} must be pass | fail | skipped (got "${v}")`);
+          process.exit(2);
+        }
+        outcomes[k.toUpperCase() as 'P1'] = v;
+      }
+      const anyOutcomes = Object.keys(outcomes).length > 0;
+      if (anyOutcomes && !opts.target) {
+        console.error('ERROR harness verify: --target is required when recording outcomes');
+        process.exit(2);
+      }
+      if (anyOutcomes && opts.target) {
+        const outcome = await harnessVerify(process.cwd(), { target: opts.target, outcomes, docsVerified: opts.docsVerified });
+        console.log(formatVerifyOutcome(outcome!));
+        if (outcome!.status !== 'verified') process.exit(1);
+        return;
+      }
+      // Display-only: status of every configured target.
+      const statusTargets: Array<'claude' | 'codex'> = opts.target ? [opts.target] : ['claude', 'codex'];
+      const rows = await harnessParityStatus(process.cwd(), statusTargets);
+      console.log(formatParityStatus(rows));
+      if (rows.some(r => r.status !== 'verified')) process.exit(1);
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error(`ERROR harness verify: ${e.message}`);
       process.exit(e.exitCode ?? 1);
     }
   });

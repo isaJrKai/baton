@@ -29,6 +29,10 @@ import { harnessBuild, type BuildResult } from '../harness/build.js';
 import {
   loadManifest, saveManifest, cleanOne,
 } from '../harness/manifest.js';
+import {
+  PARITY_TASK_IDS, recordParity, parityStatusOf, loadParityTasks,
+  type ParityOutcome, type ParityTaskId, type VerifyOutcome,
+} from '../harness/parity.js';
 
 async function exists(p: string): Promise<boolean> {
   try { await access(p); return true; } catch { return false; }
@@ -216,11 +220,15 @@ export function formatBuildResult(r: BuildResult, verb: string): string {
     for (const c of r.conflicts) lines.push(`  ! ${c.relPath} -> ${c.proposedPath}`);
   }
 
-  // T3 fallback ladder summary (H10: honest limits, mandatory).
+  // T3 fallback ladder summary + parity status (H10: honest limits, mandatory).
   for (const f of r.fallback) {
     const s = f.summary;
     lines.push(`Ladder (${f.target}): native ${s.native} · approximated ${s.approximated} · enforced-elsewhere ${s.enforcedElsewhere} · unsupported ${s.unsupported}`);
     for (const a of f.approximations) lines.push(`  ~ ${a}`);
+  }
+  for (const p of r.parity) {
+    lines.push(`Status (${p.target}): ${p.status.toUpperCase()} — parity ${p.pass}/5 · docs_verified: ${p.docsVerified} · ${p.reason}`);
+    if (p.status !== 'verified') lines.push(`  Experimental: run baton harness verify --target ${p.target} after checking the generated files in the real tool.`);
   }
   if (r.resolvedCritical.length > 0) {
     lines.push('Critical items (resolved):');
@@ -228,6 +236,98 @@ export function formatBuildResult(r: BuildResult, verb: string): string {
   }
 
   for (const t of r.trustSteps) lines.push(t);
+  return lines.join('\n');
+}
+
+/** sha256 over the current canonical harness state (parity staleness key). */
+export async function currentHarnessHash(repoRoot: string): Promise<string> {
+  const { canonicalContents } = await import('../harness/canonical.js');
+  const { sha256Sync: sha } = await import('../io/hash.js');
+  const contents = await canonicalContents(repoRoot);
+  const keys = Object.keys(contents).sort();
+  return sha(keys.map(k => `${k}:${sha(contents[k] ?? '')}`).join('\n'));
+}
+
+// ---------- H4: parity suite / verify ----------
+
+export interface VerifyDisplay {
+  target: string;
+  status: 'verified' | 'experimental';
+  pass: number;
+  reason: string;
+  docsVerified: string;
+}
+
+/**
+ * Record parity outcomes for a target (--p1 pass … --p5 pass), or report the
+ * current status when no outcomes are given. Verify gate: exit 1 unless all
+ * five tasks pass and the results are fresh.
+ */
+export async function harnessVerify(
+  repoRoot: string,
+  opts: { target: 'claude' | 'codex'; outcomes?: Partial<Record<ParityTaskId, ParityOutcome>>; docsVerified?: string },
+): Promise<VerifyOutcome | null> {
+  await requireHarnessEnabled(repoRoot);
+  const hash = await currentHarnessHash(repoRoot);
+
+  if (opts.outcomes && Object.keys(opts.outcomes).length > 0) {
+    const outcome = await recordParity(repoRoot, opts.target, opts.outcomes, hash);
+    // Owner may also stamp docs_verified in the target spec when recording.
+    if (opts.docsVerified) {
+      const specPath = path.join(repoRoot, '.baton', 'harness', 'targets', `${opts.target}.yaml`);
+      if (await exists(specPath)) {
+        const text = await readText(specPath);
+        const updated = text.replace(/docs_verified:\s*"?[^"\n]*"?/, `docs_verified: "${opts.docsVerified}"`);
+        await atomicWrite(specPath, updated);
+      }
+    }
+    return outcome;
+  }
+  return null; // display-only handled by harnessParityStatus
+}
+
+/** Status of every requested target (display + build output). */
+export async function harnessParityStatus(repoRoot: string, targets: Array<'claude' | 'codex'>): Promise<VerifyDisplay[]> {
+  await requireHarnessEnabled(repoRoot);
+  const hash = await currentHarnessHash(repoRoot);
+  const out: VerifyDisplay[] = [];
+  for (const t of targets) {
+    const s = await parityStatusOf(repoRoot, t, hash);
+    const specPath = path.join(repoRoot, '.baton', 'harness', 'targets', `${t}.yaml`);
+    let docsVerified = 'never';
+    if (await exists(specPath)) {
+      const m = (await readText(specPath)).match(/docs_verified:\s*"?([^"\n]+)"?/);
+      if (m?.[1]) docsVerified = m[1].trim();
+    }
+    out.push({ target: t, status: s.status, pass: s.pass, reason: s.reason, docsVerified });
+  }
+  return out;
+}
+
+export function formatVerifyOutcome(o: VerifyOutcome): string {
+  const lines: string[] = [];
+  lines.push(`Baton harness parity — target: ${o.target}`);
+  for (const id of PARITY_TASK_IDS) {
+    const res = o.results[id];
+    lines.push(`  ${id}: ${res ?? 'not recorded'}`);
+  }
+  lines.push(`Status: ${o.status.toUpperCase()}${o.stale ? ' (stale — harness changed since this run)' : ''}`);
+  if (o.status !== 'verified') {
+    const missing = o.missing.length > 0 ? ` ${o.missing.length} not recorded` : '';
+    const failed = o.failed.length > 0 ? ` ${o.failed.length} failed/skipped` : '';
+    lines.push(`  Reason:${missing}${failed} — a target is verified only after all five tasks pass (H7).`);
+    lines.push('  Record evidence with: baton harness verify --target ' + o.target + ' --p1 pass --p2 pass --p3 pass --p4 pass --p5 pass');
+  }
+  lines.push(`Recorded at: ${o.recordedAt}`);
+  return lines.join('\n');
+}
+
+export function formatParityStatus(rows: VerifyDisplay[]): string {
+  const lines: string[] = ['Baton harness target status (H7: verified only after parity passes):'];
+  for (const r of rows) {
+    lines.push(`  ${r.target.padEnd(8)} ${r.status.toUpperCase().padEnd(12)} parity ${r.pass}/5 · docs_verified: ${r.docsVerified} · ${r.reason}`);
+  }
+  lines.push('Parity tasks: ' + PARITY_TASK_IDS.join(', '));
   return lines.join('\n');
 }
 
@@ -264,4 +364,4 @@ export async function harnessClean(repoRoot: string): Promise<{
   return { removed, kept, absent, proposals };
 }
 
-export { formatHarnessReport };
+export { formatHarnessReport, loadParityTasks };

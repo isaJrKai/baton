@@ -208,3 +208,28 @@ export function canonicalHookIds(hooks?: HooksConfig): string[] {
   if (!hooks) return [];
   return Object.entries(hooks.events).flatMap(([event, entries]) => entries.map(e => `${event}/${e.id}`));
 }
+
+/**
+ * Contents of every canonical file (repo-relative name → text). Used for the
+ * parity staleness hash (H4): results recorded against a different canonical
+ * state are stale → experimental.
+ *
+ * Generated bookkeeping inside .baton/harness/ (the manifest, the import
+ * report, parity RESULT files) is excluded — the hash covers owner-authored
+ * canonical content only, otherwise every run would look like a harness change.
+ */
+const GENERATED_BOOKKEEPING = /^(\.generated\.json|report\.json|parity\/results-.*\.json)$/;
+
+export async function canonicalContents(repoRoot: string): Promise<Record<string, string>> {
+  const c = await loadCanonical(repoRoot);
+  const contents: Record<string, string> = {};
+  for (const rel of c.filesPresent) {
+    if (GENERATED_BOOKKEEPING.test(rel)) continue;
+    try {
+      contents[rel] = await readText(path.join(repoRoot, '.baton', 'harness', rel));
+    } catch {
+      contents[rel] = '';
+    }
+  }
+  return contents;
+}

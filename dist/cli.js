@@ -268,6 +268,10 @@ var init_lock = __esm({
 });
 
 // src/io/hash.ts
+var hash_exports = {};
+__export(hash_exports, {
+  sha256Sync: () => sha256Sync
+});
 import { createHash } from "node:crypto";
 function sha256Sync(bytes) {
   const input = typeof bytes === "string" ? Buffer.from(bytes, "utf8") : Buffer.from(bytes);
@@ -402,8 +406,8 @@ import picomatch from "picomatch";
 function toPosix(p) {
   return p.replace(/\\/g, "/");
 }
-function isMatch(path32, glob) {
-  const posixPath2 = toPosix(path32);
+function isMatch(path33, glob) {
+  const posixPath2 = toPosix(path33);
   const posixGlob = toPosix(glob);
   return picomatch(posixGlob, { dot: true })(posixPath2);
 }
@@ -944,8 +948,8 @@ async function doctor(repoRoot) {
   for (const [taskId, t] of state.tasks) {
     if (!t.lockedHash) continue;
     const taskPath = `project-memory/tasks/${taskId}.md`;
-    const exists4 = await fileExistsAtRef(repoRoot, baseBranch, taskPath);
-    if (!exists4) {
+    const exists5 = await fileExistsAtRef(repoRoot, baseBranch, taskPath);
+    if (!exists5) {
       findings.push({
         level: "error",
         code: "E_LOCK_HASH_MISMATCH",
@@ -1260,6 +1264,426 @@ var init_done = __esm({
     init_doctor();
     init_stale();
     init_conflicts();
+  }
+});
+
+// src/io/fs-safe.ts
+import { mkdir as mkdir8, writeFile as writeFile11, readFile as readFile22, rename, realpath, stat as stat2 } from "node:fs/promises";
+import path25 from "node:path";
+async function atomicWrite(file, content) {
+  const dir = path25.dirname(file);
+  await mkdir8(dir, { recursive: true });
+  const tmp = `${file}.tmp.${process.pid}`;
+  await writeFile11(tmp, content, "utf8");
+  await rename(tmp, file);
+}
+async function readText(file) {
+  const buf = await readFile22(file);
+  let text = buf.toString("utf8");
+  if (text.charCodeAt(0) === 65279) text = text.slice(1);
+  return text;
+}
+var init_fs_safe = __esm({
+  "src/io/fs-safe.ts"() {
+    "use strict";
+  }
+});
+
+// src/harness/types.ts
+import { z as z2 } from "zod";
+var SeveritySchema, DEFAULT_SEVERITY, CapabilitySchema, AgentCapabilitiesSchema, ALL_AGENT_CAPABILITIES, PermissionModeSchema, HookEntrySchema, HooksSchema, McpServerSchema, ToolsSchema, PermissionRuleSchema, PermissionsSchema, ModelsSchema, TargetToolSchema, TargetSpecSchema, TargetsConfigSchema, AgentFrontmatterSchema, ClassificationSchema, TranslationItemSchema, HarnessReportSchema, RiskLevelSchema, VerificationRecordSchema;
+var init_types = __esm({
+  "src/harness/types.ts"() {
+    "use strict";
+    SeveritySchema = z2.enum(["critical", "important", "advisory"]);
+    DEFAULT_SEVERITY = "important";
+    CapabilitySchema = z2.enum(["read", "edit", "shell", "network", "web", "delete", "unknown"]);
+    AgentCapabilitiesSchema = z2.array(z2.enum(["read", "edit", "shell", "web"]));
+    ALL_AGENT_CAPABILITIES = ["read", "edit", "shell", "web"];
+    PermissionModeSchema = z2.enum(["allow", "ask", "deny"]);
+    HookEntrySchema = z2.object({
+      id: z2.string().min(1).max(80),
+      severity: SeveritySchema.default(DEFAULT_SEVERITY),
+      /** Shell command executed at the lifecycle event. */
+      run: z2.string().min(1),
+      description: z2.string().max(300).optional(),
+      /**
+       * T3 ladder step 3 — repo-level enforcement wiring for critical hooks, e.g.
+       * "ci:verify", "git:pre-push", "script:scripts/enforce-x.sh". Set by the
+       * owner in the canonical file; the severity gate (H3) reads it.
+       */
+      repo_enforcement: z2.string().max(200).optional()
+    });
+    HooksSchema = z2.object({
+      baton_version: z2.literal(1),
+      events: z2.record(z2.string(), z2.array(HookEntrySchema).min(1))
+    }).strict();
+    McpServerSchema = z2.object({
+      command: z2.string().min(1),
+      args: z2.array(z2.string()).optional(),
+      env: z2.record(z2.string(), z2.string()).optional()
+    }).strict();
+    ToolsSchema = z2.object({
+      baton_version: z2.literal(1),
+      servers: z2.record(z2.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/), McpServerSchema)
+    }).strict();
+    PermissionRuleSchema = z2.object({
+      capability: CapabilitySchema,
+      /** Tool/path pattern, preserved verbatim from the source tool. */
+      pattern: z2.string().min(1).max(200),
+      mode: PermissionModeSchema
+    });
+    PermissionsSchema = z2.object({
+      baton_version: z2.literal(1),
+      /** Default mode per capability. Unset capabilities default to `ask` (H4). */
+      defaults: z2.record(CapabilitySchema, PermissionModeSchema).optional(),
+      rules: z2.array(PermissionRuleSchema).optional()
+    }).strict();
+    ModelsSchema = z2.object({
+      baton_version: z2.literal(1),
+      tiers: z2.object({
+        high: z2.array(z2.string()).default([]),
+        mid: z2.array(z2.string()).default([]),
+        low: z2.array(z2.string()).default([])
+      }).strict()
+    }).strict();
+    TargetToolSchema = z2.enum(["claude", "codex"]);
+    TargetSpecSchema = z2.object({
+      baton_version: z2.literal(1),
+      tool: TargetToolSchema,
+      // Emission paths, repo-relative. Data here, never hardcoded in logic (§0.4).
+      files: z2.object({
+        rules: z2.string(),
+        skills_dir: z2.string(),
+        commands_dir: z2.string().optional(),
+        agents_dir: z2.string().optional(),
+        mcp: z2.string().optional(),
+        settings: z2.string().optional(),
+        config: z2.string().optional()
+      }).strict(),
+      // What the target natively supports. Emission uses this; anything false or
+      // "approximated" goes through the fallback ladder (T3) in H3.
+      native: z2.object({
+        hooks: z2.boolean(),
+        agents: z2.boolean(),
+        permissions: z2.enum(["native", "approximated", "unsupported"]),
+        mcp: z2.boolean()
+      }).strict(),
+      docs_url: z2.string().min(1),
+      // H7: verified only after the parity suite passes AND the owner has checked
+      // the spec against vendor docs. "never" until then — the target is labelled
+      // experimental (S8).
+      docs_verified: z2.string().min(1)
+    }).strict();
+    TargetsConfigSchema = z2.object({
+      baton_version: z2.literal(1),
+      targets: z2.array(TargetToolSchema),
+      require_parity: z2.boolean().default(true)
+    }).strict();
+    AgentFrontmatterSchema = z2.object({
+      name: z2.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/).min(1).max(60),
+      description: z2.string().min(1).max(300),
+      capabilities: AgentCapabilitiesSchema.default(ALL_AGENT_CAPABILITIES),
+      model_tier: z2.enum(["high", "mid", "low"]).optional()
+    }).strict();
+    ClassificationSchema = z2.enum(["portable", "approximated", "enforced_elsewhere", "unsupported"]);
+    TranslationItemSchema = z2.object({
+      id: z2.string().min(1).max(120),
+      /** Source location, e.g. ".claude/settings.json#hooks.PreToolUse[0]". */
+      source: z2.string().min(1),
+      source_kind: z2.enum(["rule", "skill", "command", "agent", "hook", "mcp", "permission"]),
+      title: z2.string().min(1).max(200),
+      classification: ClassificationSchema,
+      severity: SeveritySchema,
+      /** Canonical destination path (repo-relative) when the item was carried over. */
+      destination: z2.string().optional(),
+      /** Honest weakness note (H10): what is weaker than the original and why. */
+      note: z2.string().optional(),
+      /**
+       * T4 severity gate, H3: how a `critical` item is enforced. native = target
+       * enforces it; repo = enforced by CI/git hook/test; owner_ack = written
+       * acknowledgement recorded on build. Absent on non-critical items.
+       */
+      enforcement: z2.enum(["native", "repo", "owner_ack"]).optional()
+    }).strict();
+    HarnessReportSchema = z2.object({
+      baton_version: z2.literal(1),
+      harness_adapter_version: z2.literal(1),
+      generated_at: z2.string().min(1),
+      source_tool: z2.string().min(1),
+      items: z2.array(TranslationItemSchema)
+    }).strict();
+    RiskLevelSchema = z2.enum(["high", "medium", "low"]);
+    VerificationRecordSchema = z2.object({
+      task: z2.string().regex(/^T-\d{4}$/),
+      model_used: z2.string().min(1).max(120),
+      reviewer_model: z2.string().min(1).max(120),
+      tests: z2.array(z2.object({
+        name: z2.string().min(1).max(200),
+        result: z2.enum(["pass", "fail", "skipped"])
+      })).min(1),
+      date: z2.string().min(1),
+      open_concerns: z2.string().max(2e3).optional()
+    }).strict();
+  }
+});
+
+// src/harness/rules.ts
+function parseRules(markdown) {
+  const lines = markdown.split("\n");
+  const rules = [];
+  let inFence = false;
+  let current = null;
+  const bulletMatch = (l) => l.match(/^\s*(?:[-*+]|\d+[.)])\s+/);
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i] ?? "";
+    if (/^\s*```/.test(raw)) {
+      inFence = !inFence;
+      if (current) rules.push(current);
+      current = null;
+      continue;
+    }
+    if (inFence) continue;
+    const m = bulletMatch(raw);
+    if (m) {
+      if (current) rules.push(current);
+      let text = raw.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").trim();
+      let severity = DEFAULT_SEVERITY;
+      let tagged = false;
+      let enforcedBy;
+      const tag = text.match(SEVERITY_TAG);
+      if (tag && tag[1]) {
+        severity = tag[1].toLowerCase();
+        tagged = true;
+        text = text.replace(SEVERITY_TAG, "").trim();
+      }
+      const eb = text.match(ENFORCED_BY_TAG);
+      if (eb && eb[1]) {
+        enforcedBy = eb[1].trim();
+        text = text.replace(ENFORCED_BY_TAG, "").trim();
+      }
+      if (text.length === 0) {
+        current = null;
+        continue;
+      }
+      current = { text, severity, tagged, line: i + 1, ...enforcedBy ? { enforcedBy } : {} };
+      continue;
+    }
+    if (current && raw.trim().length > 0 && /^\s{2,}\S/.test(raw) && raw.search(/^\s{0,3}#/) === -1) {
+      const cont = raw.trim();
+      const contTag = cont.match(SEVERITY_TAG);
+      if (contTag && contTag[1] && !current.tagged) {
+        current.severity = contTag[1].toLowerCase();
+        current.tagged = true;
+        current.text = `${current.text} ${cont.replace(SEVERITY_TAG, "").trim()}`;
+      } else {
+        current.text = `${current.text} ${cont}`;
+      }
+      continue;
+    }
+    if (current && (raw.trim().length === 0 || raw.search(/^\s{0,3}#/) !== -1 || raw.search(/^\S/) !== -1)) {
+      rules.push(current);
+      current = null;
+    }
+  }
+  if (current) rules.push(current);
+  return rules;
+}
+function stripPointerBlocks(markdown) {
+  const start = "<!-- baton:start -->";
+  const end = "<!-- baton:end -->";
+  let out = markdown;
+  while (out.includes(start) && out.includes(end)) {
+    const s = out.indexOf(start);
+    const e = out.indexOf(end) + end.length;
+    out = out.slice(0, s) + out.slice(e);
+  }
+  return out;
+}
+var SEVERITY_TAG, ENFORCED_BY_TAG;
+var init_rules = __esm({
+  "src/harness/rules.ts"() {
+    "use strict";
+    init_types();
+    SEVERITY_TAG = /\[#(critical|important|advisory)\]\s*$/i;
+    ENFORCED_BY_TAG = /\(enforced-by:\s*([^)]+)\)\s*$/i;
+  }
+});
+
+// src/harness/canonical.ts
+var canonical_exports = {};
+__export(canonical_exports, {
+  canonicalContents: () => canonicalContents,
+  canonicalHookIds: () => canonicalHookIds,
+  loadCanonical: () => loadCanonical
+});
+import { readdir as readdir10, access as access6 } from "node:fs/promises";
+import path30 from "node:path";
+import { parse as parseYaml3 } from "yaml";
+async function exists3(p) {
+  try {
+    await access6(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function yamlProblem(file, err) {
+  const msg = err instanceof Error ? err.message : String(err);
+  return `${file}: invalid \u2014 ${msg}`;
+}
+async function loadYaml(abs, rel, schema, problems) {
+  if (!await exists3(abs)) return void 0;
+  let raw;
+  try {
+    raw = parseYaml3(await readText(abs));
+  } catch (err) {
+    problems.push(yamlProblem(rel, err));
+    return void 0;
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    const detail = (parsed.error?.issues ?? []).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
+    problems.push(`${rel}: schema invalid \u2014 ${detail}`);
+    return void 0;
+  }
+  return parsed.data ?? void 0;
+}
+async function loadCanonical(repoRoot) {
+  const root = path30.join(repoRoot, ".baton", "harness");
+  const result = {
+    root,
+    filesPresent: [],
+    targetSpecs: {},
+    agents: [],
+    skills: [],
+    problems: []
+  };
+  if (!await exists3(root)) {
+    result.problems.push(".baton/harness/ does not exist \u2014 run: baton harness enable");
+    return result;
+  }
+  const walk = async (dir, prefix) => {
+    let entries;
+    try {
+      entries = await readdir10(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      const rel = prefix ? `${prefix}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        await walk(path30.join(dir, e.name), rel);
+      } else {
+        result.filesPresent.push(rel);
+      }
+    }
+  };
+  await walk(root, "");
+  const abs = (rel) => path30.join(repoRoot, ".baton", "harness", rel);
+  if (await exists3(abs("rules.md"))) {
+    try {
+      result.rules = parseRules(await readText(abs("rules.md")));
+    } catch (err) {
+      result.problems.push(yamlProblem("rules.md", err));
+    }
+  }
+  result.hooks = await loadYaml(abs("hooks.yaml"), ".baton/harness/hooks.yaml", HooksSchema, result.problems);
+  result.tools = await loadYaml(abs("tools.yaml"), ".baton/harness/tools.yaml", ToolsSchema, result.problems);
+  result.permissions = await loadYaml(abs("permissions.yaml"), ".baton/harness/permissions.yaml", PermissionsSchema, result.problems);
+  result.models = await loadYaml(abs("models.yaml"), ".baton/harness/models.yaml", ModelsSchema, result.problems);
+  result.targets = await loadYaml(abs("targets.yaml"), ".baton/harness/targets.yaml", TargetsConfigSchema, result.problems);
+  for (const tool of ["claude", "codex"]) {
+    const spec = await loadYaml(
+      abs(path30.join("targets", `${tool}.yaml`)),
+      `.baton/harness/targets/${tool}.yaml`,
+      TargetSpecSchema,
+      result.problems
+    );
+    if (spec) result.targetSpecs[tool] = spec;
+  }
+  const agentsDir = abs("agents");
+  if (await exists3(agentsDir)) {
+    const entries = (await readdir10(agentsDir)).filter((f) => f.endsWith(".md")).sort();
+    for (const f of entries) {
+      const rel = `agents/${f}`;
+      try {
+        const text = await readText(path30.join(agentsDir, f));
+        const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+        if (!m) {
+          result.problems.push(`.baton/harness/${rel}: missing frontmatter block`);
+          continue;
+        }
+        let fmRaw;
+        try {
+          fmRaw = parseYaml3(m[1] ?? "");
+        } catch (err) {
+          result.problems.push(yamlProblem(`.baton/harness/${rel} (frontmatter)`, err));
+          continue;
+        }
+        const parsedFm = AgentFrontmatterSchema.safeParse(fmRaw);
+        if (!parsedFm.success) {
+          const detail = parsedFm.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+          result.problems.push(`.baton/harness/${rel}: frontmatter invalid \u2014 ${detail}`);
+          continue;
+        }
+        const body = text.slice(m[0].length).trim();
+        result.agents.push({ name: parsedFm.data.name, relPath: rel, frontmatter: parsedFm.data, body });
+      } catch (err) {
+        result.problems.push(yamlProblem(`.baton/harness/${rel}`, err));
+      }
+    }
+  }
+  const skillsDir = abs("skills");
+  if (await exists3(skillsDir)) {
+    const dirs = await readdir10(skillsDir);
+    for (const d of dirs.sort()) {
+      const skillDir = path30.join(skillsDir, d);
+      const skillFile = path30.join(skillDir, "SKILL.md");
+      if (!await exists3(skillFile)) {
+        result.problems.push(`.baton/harness/skills/${d}: no SKILL.md (canonical skills must live at skills/<name>/SKILL.md)`);
+        continue;
+      }
+      try {
+        const body = await readText(skillFile);
+        result.skills.push({
+          name: d,
+          relPath: `skills/${d}/SKILL.md`,
+          body,
+          hasScripts: (await readdir10(skillDir)).some((f) => f === "scripts")
+        });
+      } catch (err) {
+        result.problems.push(yamlProblem(`.baton/harness/skills/${d}/SKILL.md`, err));
+      }
+    }
+  }
+  return result;
+}
+function canonicalHookIds(hooks) {
+  if (!hooks) return [];
+  return Object.entries(hooks.events).flatMap(([event, entries]) => entries.map((e) => `${event}/${e.id}`));
+}
+async function canonicalContents(repoRoot) {
+  const c = await loadCanonical(repoRoot);
+  const contents = {};
+  for (const rel of c.filesPresent) {
+    if (GENERATED_BOOKKEEPING.test(rel)) continue;
+    try {
+      contents[rel] = await readText(path30.join(repoRoot, ".baton", "harness", rel));
+    } catch {
+      contents[rel] = "";
+    }
+  }
+  return contents;
+}
+var GENERATED_BOOKKEEPING;
+var init_canonical = __esm({
+  "src/harness/canonical.ts"() {
+    "use strict";
+    init_fs_safe();
+    init_types();
+    init_rules();
+    GENERATED_BOOKKEEPING = /^(\.generated\.json|report\.json|parity\/results-.*\.json)$/;
   }
 });
 
@@ -2580,20 +3004,20 @@ async function runGrep(ctx, check) {
 async function runFileExists(ctx, check) {
   try {
     const filePath = path7.join(ctx.worktreePath, check.path);
-    const exists4 = check.exists ?? true;
+    const exists5 = check.exists ?? true;
     let fileExists2 = false;
     try {
       await readFile4(filePath);
       fileExists2 = true;
     } catch {
     }
-    const pass = exists4 === fileExists2;
+    const pass = exists5 === fileExists2;
     return {
       id: check.id,
       type: check.type,
       description: check.description,
       result: pass ? "pass" : "fail",
-      reason: pass ? void 0 : `expected ${check.path} to ${exists4 ? "exist" : "not exist"}`,
+      reason: pass ? void 0 : `expected ${check.path} to ${exists5 ? "exist" : "not exist"}`,
       anchor: check.watch ? { commit: ctx.headCommit, watch: check.watch } : void 0
     };
   } catch (err) {
@@ -5460,8 +5884,8 @@ async function gateInit(repoRoot) {
   const workflowPath = path24.join(repoRoot, ".github/workflows/baton-gate.yml");
   let created = true;
   try {
-    const { readFile: readFile25 } = await import("node:fs/promises");
-    await readFile25(workflowPath, "utf8");
+    const { readFile: readFile26 } = await import("node:fs/promises");
+    await readFile26(workflowPath, "utf8");
     created = false;
   } catch {
     await mkdir7(path24.dirname(workflowPath), { recursive: true });
@@ -5828,25 +6252,9 @@ async function runMcpServer(repoRoot) {
 }
 
 // src/commands/harness.ts
-import { mkdir as mkdir9, access as access5 } from "node:fs/promises";
-import path29 from "node:path";
-
-// src/io/fs-safe.ts
-import { mkdir as mkdir8, writeFile as writeFile11, readFile as readFile22, rename, realpath, stat as stat2 } from "node:fs/promises";
-import path25 from "node:path";
-async function atomicWrite(file, content) {
-  const dir = path25.dirname(file);
-  await mkdir8(dir, { recursive: true });
-  const tmp = `${file}.tmp.${process.pid}`;
-  await writeFile11(tmp, content, "utf8");
-  await rename(tmp, file);
-}
-async function readText(file) {
-  const buf = await readFile22(file);
-  let text = buf.toString("utf8");
-  if (text.charCodeAt(0) === 65279) text = text.slice(1);
-  return text;
-}
+init_fs_safe();
+import { mkdir as mkdir9, access as access7 } from "node:fs/promises";
+import path31 from "node:path";
 
 // src/harness/flag.ts
 import { access as access2 } from "node:fs/promises";
@@ -5873,217 +6281,12 @@ async function requireHarnessEnabled(repoRoot) {
 }
 
 // src/harness/import-claude.ts
+init_fs_safe();
 import { readdir as readdir9, access as access3 } from "node:fs/promises";
 import path27 from "node:path";
 import { parse as parseYaml } from "yaml";
-
-// src/harness/types.ts
-import { z as z2 } from "zod";
-var SeveritySchema = z2.enum(["critical", "important", "advisory"]);
-var DEFAULT_SEVERITY = "important";
-var CapabilitySchema = z2.enum(["read", "edit", "shell", "network", "web", "delete", "unknown"]);
-var AgentCapabilitiesSchema = z2.array(z2.enum(["read", "edit", "shell", "web"]));
-var ALL_AGENT_CAPABILITIES = ["read", "edit", "shell", "web"];
-var PermissionModeSchema = z2.enum(["allow", "ask", "deny"]);
-var HookEntrySchema = z2.object({
-  id: z2.string().min(1).max(80),
-  severity: SeveritySchema.default(DEFAULT_SEVERITY),
-  /** Shell command executed at the lifecycle event. */
-  run: z2.string().min(1),
-  description: z2.string().max(300).optional(),
-  /**
-   * T3 ladder step 3 — repo-level enforcement wiring for critical hooks, e.g.
-   * "ci:verify", "git:pre-push", "script:scripts/enforce-x.sh". Set by the
-   * owner in the canonical file; the severity gate (H3) reads it.
-   */
-  repo_enforcement: z2.string().max(200).optional()
-});
-var HooksSchema = z2.object({
-  baton_version: z2.literal(1),
-  events: z2.record(z2.string(), z2.array(HookEntrySchema).min(1))
-}).strict();
-var McpServerSchema = z2.object({
-  command: z2.string().min(1),
-  args: z2.array(z2.string()).optional(),
-  env: z2.record(z2.string(), z2.string()).optional()
-}).strict();
-var ToolsSchema = z2.object({
-  baton_version: z2.literal(1),
-  servers: z2.record(z2.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/), McpServerSchema)
-}).strict();
-var PermissionRuleSchema = z2.object({
-  capability: CapabilitySchema,
-  /** Tool/path pattern, preserved verbatim from the source tool. */
-  pattern: z2.string().min(1).max(200),
-  mode: PermissionModeSchema
-});
-var PermissionsSchema = z2.object({
-  baton_version: z2.literal(1),
-  /** Default mode per capability. Unset capabilities default to `ask` (H4). */
-  defaults: z2.record(CapabilitySchema, PermissionModeSchema).optional(),
-  rules: z2.array(PermissionRuleSchema).optional()
-}).strict();
-var ModelsSchema = z2.object({
-  baton_version: z2.literal(1),
-  tiers: z2.object({
-    high: z2.array(z2.string()).default([]),
-    mid: z2.array(z2.string()).default([]),
-    low: z2.array(z2.string()).default([])
-  }).strict()
-}).strict();
-var TargetToolSchema = z2.enum(["claude", "codex"]);
-var TargetSpecSchema = z2.object({
-  baton_version: z2.literal(1),
-  tool: TargetToolSchema,
-  // Emission paths, repo-relative. Data here, never hardcoded in logic (§0.4).
-  files: z2.object({
-    rules: z2.string(),
-    skills_dir: z2.string(),
-    commands_dir: z2.string().optional(),
-    agents_dir: z2.string().optional(),
-    mcp: z2.string().optional(),
-    settings: z2.string().optional(),
-    config: z2.string().optional()
-  }).strict(),
-  // What the target natively supports. Emission uses this; anything false or
-  // "approximated" goes through the fallback ladder (T3) in H3.
-  native: z2.object({
-    hooks: z2.boolean(),
-    agents: z2.boolean(),
-    permissions: z2.enum(["native", "approximated", "unsupported"]),
-    mcp: z2.boolean()
-  }).strict(),
-  docs_url: z2.string().min(1),
-  // H7: verified only after the parity suite passes AND the owner has checked
-  // the spec against vendor docs. "never" until then — the target is labelled
-  // experimental (S8).
-  docs_verified: z2.string().min(1)
-}).strict();
-var TargetsConfigSchema = z2.object({
-  baton_version: z2.literal(1),
-  targets: z2.array(TargetToolSchema),
-  require_parity: z2.boolean().default(true)
-}).strict();
-var AgentFrontmatterSchema = z2.object({
-  name: z2.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/).min(1).max(60),
-  description: z2.string().min(1).max(300),
-  capabilities: AgentCapabilitiesSchema.default(ALL_AGENT_CAPABILITIES),
-  model_tier: z2.enum(["high", "mid", "low"]).optional()
-}).strict();
-var ClassificationSchema = z2.enum(["portable", "approximated", "enforced_elsewhere", "unsupported"]);
-var TranslationItemSchema = z2.object({
-  id: z2.string().min(1).max(120),
-  /** Source location, e.g. ".claude/settings.json#hooks.PreToolUse[0]". */
-  source: z2.string().min(1),
-  source_kind: z2.enum(["rule", "skill", "command", "agent", "hook", "mcp", "permission"]),
-  title: z2.string().min(1).max(200),
-  classification: ClassificationSchema,
-  severity: SeveritySchema,
-  /** Canonical destination path (repo-relative) when the item was carried over. */
-  destination: z2.string().optional(),
-  /** Honest weakness note (H10): what is weaker than the original and why. */
-  note: z2.string().optional(),
-  /**
-   * T4 severity gate, H3: how a `critical` item is enforced. native = target
-   * enforces it; repo = enforced by CI/git hook/test; owner_ack = written
-   * acknowledgement recorded on build. Absent on non-critical items.
-   */
-  enforcement: z2.enum(["native", "repo", "owner_ack"]).optional()
-}).strict();
-var HarnessReportSchema = z2.object({
-  baton_version: z2.literal(1),
-  harness_adapter_version: z2.literal(1),
-  generated_at: z2.string().min(1),
-  source_tool: z2.string().min(1),
-  items: z2.array(TranslationItemSchema)
-}).strict();
-var RiskLevelSchema = z2.enum(["high", "medium", "low"]);
-var VerificationRecordSchema = z2.object({
-  task: z2.string().regex(/^T-\d{4}$/),
-  model_used: z2.string().min(1).max(120),
-  reviewer_model: z2.string().min(1).max(120),
-  tests: z2.array(z2.object({
-    name: z2.string().min(1).max(200),
-    result: z2.enum(["pass", "fail", "skipped"])
-  })).min(1),
-  date: z2.string().min(1),
-  open_concerns: z2.string().max(2e3).optional()
-}).strict();
-
-// src/harness/rules.ts
-var SEVERITY_TAG = /\[#(critical|important|advisory)\]\s*$/i;
-var ENFORCED_BY_TAG = /\(enforced-by:\s*([^)]+)\)\s*$/i;
-function parseRules(markdown) {
-  const lines = markdown.split("\n");
-  const rules = [];
-  let inFence = false;
-  let current = null;
-  const bulletMatch = (l) => l.match(/^\s*(?:[-*+]|\d+[.)])\s+/);
-  for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i] ?? "";
-    if (/^\s*```/.test(raw)) {
-      inFence = !inFence;
-      if (current) rules.push(current);
-      current = null;
-      continue;
-    }
-    if (inFence) continue;
-    const m = bulletMatch(raw);
-    if (m) {
-      if (current) rules.push(current);
-      let text = raw.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").trim();
-      let severity = DEFAULT_SEVERITY;
-      let tagged = false;
-      let enforcedBy;
-      const tag = text.match(SEVERITY_TAG);
-      if (tag && tag[1]) {
-        severity = tag[1].toLowerCase();
-        tagged = true;
-        text = text.replace(SEVERITY_TAG, "").trim();
-      }
-      const eb = text.match(ENFORCED_BY_TAG);
-      if (eb && eb[1]) {
-        enforcedBy = eb[1].trim();
-        text = text.replace(ENFORCED_BY_TAG, "").trim();
-      }
-      if (text.length === 0) {
-        current = null;
-        continue;
-      }
-      current = { text, severity, tagged, line: i + 1, ...enforcedBy ? { enforcedBy } : {} };
-      continue;
-    }
-    if (current && raw.trim().length > 0 && /^\s{2,}\S/.test(raw) && raw.search(/^\s{0,3}#/) === -1) {
-      const cont = raw.trim();
-      const contTag = cont.match(SEVERITY_TAG);
-      if (contTag && contTag[1] && !current.tagged) {
-        current.severity = contTag[1].toLowerCase();
-        current.tagged = true;
-        current.text = `${current.text} ${cont.replace(SEVERITY_TAG, "").trim()}`;
-      } else {
-        current.text = `${current.text} ${cont}`;
-      }
-      continue;
-    }
-    if (current && (raw.trim().length === 0 || raw.search(/^\s{0,3}#/) !== -1 || raw.search(/^\S/) !== -1)) {
-      rules.push(current);
-      current = null;
-    }
-  }
-  if (current) rules.push(current);
-  return rules;
-}
-function stripPointerBlocks(markdown) {
-  const start = "<!-- baton:start -->";
-  const end = "<!-- baton:end -->";
-  let out = markdown;
-  while (out.includes(start) && out.includes(end)) {
-    const s = out.indexOf(start);
-    const e = out.indexOf(end) + end.length;
-    out = out.slice(0, s) + out.slice(e);
-  }
-  return out;
-}
+init_types();
+init_rules();
 
 // src/harness/scaffold.ts
 var HARNESS_README = `# Canonical harness
@@ -6758,10 +6961,14 @@ function formatHarnessReport(report) {
   return lines.join("\n");
 }
 
+// src/commands/harness.ts
+init_types();
+
 // src/harness/manifest.ts
+init_fs_safe();
+init_hash();
 import { readFile as readFile23, access as access4, unlink as unlink2 } from "node:fs/promises";
 import path28 from "node:path";
-init_hash();
 var MANIFEST_REL = ".baton/harness/.generated.json";
 function emptyManifest() {
   return { baton_version: 1, generated_at: (/* @__PURE__ */ new Date()).toISOString(), files: {} };
@@ -6812,7 +7019,13 @@ async function cleanOne(repoRoot, relPath, manifest) {
   }
 }
 
-// src/commands/harness.ts
+// src/harness/parity.ts
+init_fs_safe();
+init_hash();
+import { readFile as readFile24, access as access5 } from "node:fs/promises";
+import path29 from "node:path";
+import { parse as parseYaml2 } from "yaml";
+var PARITY_TASK_IDS = ["P1", "P2", "P3", "P4", "P5"];
 async function exists2(p) {
   try {
     await access5(p);
@@ -6821,19 +7034,107 @@ async function exists2(p) {
     return false;
   }
 }
+function computeStatus(results) {
+  const allPass = PARITY_TASK_IDS.every((id) => results[id] === "pass");
+  return allPass ? "verified" : "experimental";
+}
+function resultsPath(repoRoot, target) {
+  return path29.join(repoRoot, ".baton", "harness", "parity", `results-${target}.json`);
+}
+async function loadParityResult(repoRoot, target) {
+  const p = resultsPath(repoRoot, target);
+  if (await exists2(p)) {
+    try {
+      const raw = JSON.parse(await readFile24(p, "utf8"));
+      if (raw && raw.baton_version === 1 && raw.target === target) return raw;
+    } catch {
+    }
+  }
+  return {
+    baton_version: 1,
+    target,
+    harness_hash: "",
+    recorded_at: null,
+    results: {},
+    status: "experimental"
+  };
+}
+async function saveParityResult(repoRoot, result) {
+  await atomicWrite(resultsPath(repoRoot, result.target), JSON.stringify(result, null, 2) + "\n");
+}
+async function recordParity(repoRoot, target, outcomes, currentHarnessHash2) {
+  const existing = await loadParityResult(repoRoot, target);
+  const results = { ...existing.results, ...outcomes };
+  const status2 = computeStatus(results);
+  const result = {
+    baton_version: 1,
+    target,
+    harness_hash: currentHarnessHash2,
+    recorded_at: (/* @__PURE__ */ new Date()).toISOString(),
+    results,
+    status: status2
+  };
+  await saveParityResult(repoRoot, result);
+  const missing = PARITY_TASK_IDS.filter((id) => results[id] === void 0);
+  const failed = PARITY_TASK_IDS.filter((id) => results[id] === "fail" || results[id] === "skipped");
+  const stale2 = existing.harness_hash !== "" && existing.harness_hash !== currentHarnessHash2;
+  return {
+    target,
+    status: status2,
+    results,
+    recordedAt: result.recorded_at,
+    harnessHash: currentHarnessHash2,
+    stale: stale2,
+    missing,
+    failed
+  };
+}
+async function parityStatusOf(repoRoot, target, currentHarnessHash2) {
+  const r = await loadParityResult(repoRoot, target);
+  const pass = PARITY_TASK_IDS.filter((id) => r.results[id] === "pass").length;
+  const stale2 = r.recorded_at !== null && r.harness_hash !== currentHarnessHash2;
+  if (r.recorded_at === null) {
+    return { status: "experimental", recordedAt: null, stale: false, pass: 0, reason: "parity suite never recorded" };
+  }
+  if (stale2) {
+    return { status: "experimental", recordedAt: r.recorded_at, stale: stale2, pass, reason: "harness changed since the parity run \u2014 re-verify" };
+  }
+  if (r.status === "verified") {
+    return { status: "verified", recordedAt: r.recorded_at, stale: false, pass: 5, reason: "all five parity tasks passed" };
+  }
+  const missing = PARITY_TASK_IDS.filter((id) => r.results[id] === void 0).length;
+  const failed = PARITY_TASK_IDS.filter((id) => r.results[id] === "fail" || r.results[id] === "skipped").length;
+  return {
+    status: "experimental",
+    recordedAt: r.recorded_at,
+    stale: false,
+    pass,
+    reason: `${failed > 0 ? `${failed} failed` : ""}${failed > 0 && missing > 0 ? ", " : ""}${missing > 0 ? `${missing} not recorded` : ""}`
+  };
+}
+
+// src/commands/harness.ts
+async function exists4(p) {
+  try {
+    await access7(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
 async function harnessEnable(repoRoot) {
-  const root = path29.join(repoRoot, ".baton", "harness");
+  const root = path31.join(repoRoot, ".baton", "harness");
   const created = [];
-  const alreadyOn = await exists2(path29.join(repoRoot, HARNESS_ENABLED_MARKER));
-  await mkdir9(path29.join(root, "targets"), { recursive: true });
-  await mkdir9(path29.join(root, "parity"), { recursive: true });
-  const readmePath = path29.join(root, "README.md");
-  if (!await exists2(readmePath)) {
+  const alreadyOn = await exists4(path31.join(repoRoot, HARNESS_ENABLED_MARKER));
+  await mkdir9(path31.join(root, "targets"), { recursive: true });
+  await mkdir9(path31.join(root, "parity"), { recursive: true });
+  const readmePath = path31.join(root, "README.md");
+  if (!await exists4(readmePath)) {
     await atomicWrite(readmePath, HARNESS_README);
     created.push(".baton/harness/README.md");
   }
   if (!alreadyOn) {
-    await atomicWrite(path29.join(root, "enabled"), "harness_adapter=on\n");
+    await atomicWrite(path31.join(root, "enabled"), "harness_adapter=on\n");
     created.push(HARNESS_ENABLED_MARKER);
   }
   return { created, alreadyOn };
@@ -6841,24 +7142,24 @@ async function harnessEnable(repoRoot) {
 async function harnessInit(repoRoot) {
   await requireHarnessEnabled(repoRoot);
   const result = await importClaude(repoRoot);
-  const root = path29.join(repoRoot, ".baton", "harness");
+  const root = path31.join(repoRoot, ".baton", "harness");
   const written = [];
   const skippedExisting = [...result.skippedExisting];
   for (const tool of ["claude", "codex"]) {
     const rel = `targets/${tool}.yaml`;
-    if (!await exists2(path29.join(root, rel))) {
-      await mkdir9(path29.dirname(path29.join(root, rel)), { recursive: true });
-      await atomicWrite(path29.join(root, rel), defaultTargetSpec(tool));
+    if (!await exists4(path31.join(root, rel))) {
+      await mkdir9(path31.dirname(path31.join(root, rel)), { recursive: true });
+      await atomicWrite(path31.join(root, rel), defaultTargetSpec(tool));
       written.push(`.baton/harness/${rel}`);
     }
   }
   for (const w of result.canonicalWrites) {
-    const p = path29.join(root, w.relPath);
-    if (await exists2(p)) {
+    const p = path31.join(root, w.relPath);
+    if (await exists4(p)) {
       skippedExisting.push(`.baton/harness/${w.relPath} (kept your version)`);
       continue;
     }
-    await mkdir9(path29.dirname(p), { recursive: true });
+    await mkdir9(path31.dirname(p), { recursive: true });
     await atomicWrite(p, w.content);
     written.push(`.baton/harness/${w.relPath}`);
   }
@@ -6872,10 +7173,10 @@ async function harnessInit(repoRoot) {
     { rel: "parity/tasks.yaml", content: DEFAULT_PARITY_TASKS_YAML }
   ];
   for (const d of defaults) {
-    const p = path29.join(root, d.rel);
-    if (await exists2(p)) continue;
+    const p = path31.join(root, d.rel);
+    if (await exists4(p)) continue;
     if (result.canonicalWrites.some((w) => w.relPath === d.rel)) continue;
-    await mkdir9(path29.dirname(p), { recursive: true });
+    await mkdir9(path31.dirname(p), { recursive: true });
     await atomicWrite(p, d.content);
     written.push(`.baton/harness/${d.rel}`);
   }
@@ -6886,7 +7187,7 @@ async function harnessInit(repoRoot) {
     source_tool: result.sourceTool,
     items: result.items
   });
-  await atomicWrite(path29.join(root, "report.json"), JSON.stringify(report, null, 2) + "\n");
+  await atomicWrite(path31.join(root, "report.json"), JSON.stringify(report, null, 2) + "\n");
   written.push(".baton/harness/report.json");
   return {
     sourceTool: result.sourceTool,
@@ -6900,8 +7201,8 @@ async function harnessInit(repoRoot) {
   };
 }
 async function loadHarnessReport(repoRoot) {
-  const p = path29.join(repoRoot, ".baton", "harness", "report.json");
-  if (!await exists2(p)) {
+  const p = path31.join(repoRoot, ".baton", "harness", "report.json");
+  if (!await exists4(p)) {
     const err = new Error(`no report yet \u2014 run: baton harness init`);
     err.exitCode = 2;
     throw err;
@@ -6955,11 +7256,80 @@ function formatBuildResult(r, verb) {
     lines.push(`Ladder (${f.target}): native ${s.native} \xB7 approximated ${s.approximated} \xB7 enforced-elsewhere ${s.enforcedElsewhere} \xB7 unsupported ${s.unsupported}`);
     for (const a of f.approximations) lines.push(`  ~ ${a}`);
   }
+  for (const p of r.parity) {
+    lines.push(`Status (${p.target}): ${p.status.toUpperCase()} \u2014 parity ${p.pass}/5 \xB7 docs_verified: ${p.docsVerified} \xB7 ${p.reason}`);
+    if (p.status !== "verified") lines.push(`  Experimental: run baton harness verify --target ${p.target} after checking the generated files in the real tool.`);
+  }
   if (r.resolvedCritical.length > 0) {
     lines.push("Critical items (resolved):");
     for (const c of r.resolvedCritical) lines.push(`  [${c.resolution}] ${c.id}: ${c.detail}`);
   }
   for (const t of r.trustSteps) lines.push(t);
+  return lines.join("\n");
+}
+async function currentHarnessHash(repoRoot) {
+  const { canonicalContents: canonicalContents2 } = await Promise.resolve().then(() => (init_canonical(), canonical_exports));
+  const { sha256Sync: sha } = await Promise.resolve().then(() => (init_hash(), hash_exports));
+  const contents = await canonicalContents2(repoRoot);
+  const keys = Object.keys(contents).sort();
+  return sha(keys.map((k) => `${k}:${sha(contents[k] ?? "")}`).join("\n"));
+}
+async function harnessVerify(repoRoot, opts) {
+  await requireHarnessEnabled(repoRoot);
+  const hash = await currentHarnessHash(repoRoot);
+  if (opts.outcomes && Object.keys(opts.outcomes).length > 0) {
+    const outcome = await recordParity(repoRoot, opts.target, opts.outcomes, hash);
+    if (opts.docsVerified) {
+      const specPath = path31.join(repoRoot, ".baton", "harness", "targets", `${opts.target}.yaml`);
+      if (await exists4(specPath)) {
+        const text = await readText(specPath);
+        const updated = text.replace(/docs_verified:\s*"?[^"\n]*"?/, `docs_verified: "${opts.docsVerified}"`);
+        await atomicWrite(specPath, updated);
+      }
+    }
+    return outcome;
+  }
+  return null;
+}
+async function harnessParityStatus(repoRoot, targets) {
+  await requireHarnessEnabled(repoRoot);
+  const hash = await currentHarnessHash(repoRoot);
+  const out = [];
+  for (const t of targets) {
+    const s = await parityStatusOf(repoRoot, t, hash);
+    const specPath = path31.join(repoRoot, ".baton", "harness", "targets", `${t}.yaml`);
+    let docsVerified = "never";
+    if (await exists4(specPath)) {
+      const m = (await readText(specPath)).match(/docs_verified:\s*"?([^"\n]+)"?/);
+      if (m?.[1]) docsVerified = m[1].trim();
+    }
+    out.push({ target: t, status: s.status, pass: s.pass, reason: s.reason, docsVerified });
+  }
+  return out;
+}
+function formatVerifyOutcome(o) {
+  const lines = [];
+  lines.push(`Baton harness parity \u2014 target: ${o.target}`);
+  for (const id of PARITY_TASK_IDS) {
+    const res = o.results[id];
+    lines.push(`  ${id}: ${res ?? "not recorded"}`);
+  }
+  lines.push(`Status: ${o.status.toUpperCase()}${o.stale ? " (stale \u2014 harness changed since this run)" : ""}`);
+  if (o.status !== "verified") {
+    const missing = o.missing.length > 0 ? ` ${o.missing.length} not recorded` : "";
+    const failed = o.failed.length > 0 ? ` ${o.failed.length} failed/skipped` : "";
+    lines.push(`  Reason:${missing}${failed} \u2014 a target is verified only after all five tasks pass (H7).`);
+    lines.push("  Record evidence with: baton harness verify --target " + o.target + " --p1 pass --p2 pass --p3 pass --p4 pass --p5 pass");
+  }
+  lines.push(`Recorded at: ${o.recordedAt}`);
+  return lines.join("\n");
+}
+function formatParityStatus(rows) {
+  const lines = ["Baton harness target status (H7: verified only after parity passes):"];
+  for (const r of rows) {
+    lines.push(`  ${r.target.padEnd(8)} ${r.status.toUpperCase().padEnd(12)} parity ${r.pass}/5 \xB7 docs_verified: ${r.docsVerified} \xB7 ${r.reason}`);
+  }
+  lines.push("Parity tasks: " + PARITY_TASK_IDS.join(", "));
   return lines.join("\n");
 }
 async function harnessClean(repoRoot) {
@@ -6977,8 +7347,8 @@ async function harnessClean(repoRoot) {
   }
   const proposals = [];
   for (const rel of rels) {
-    const p = path29.join(repoRoot, `${rel}.proposed`);
-    if (await exists2(p)) proposals.push(`${rel}.proposed`);
+    const p = path31.join(repoRoot, `${rel}.proposed`);
+    if (await exists4(p)) proposals.push(`${rel}.proposed`);
   }
   if (removed.length > 0 || absent.length > 0) {
     for (const rel of removed) delete manifest.files[rel];
@@ -6990,153 +7360,11 @@ async function harnessClean(repoRoot) {
 }
 
 // src/harness/build.ts
-import path31 from "node:path";
-import { mkdir as mkdir10 } from "node:fs/promises";
+init_fs_safe();
 init_hash();
-
-// src/harness/canonical.ts
-import { readdir as readdir10, access as access6 } from "node:fs/promises";
-import path30 from "node:path";
-import { parse as parseYaml2 } from "yaml";
-async function exists3(p) {
-  try {
-    await access6(p);
-    return true;
-  } catch {
-    return false;
-  }
-}
-function yamlProblem(file, err) {
-  const msg = err instanceof Error ? err.message : String(err);
-  return `${file}: invalid \u2014 ${msg}`;
-}
-async function loadYaml(abs, rel, schema, problems) {
-  if (!await exists3(abs)) return void 0;
-  let raw;
-  try {
-    raw = parseYaml2(await readText(abs));
-  } catch (err) {
-    problems.push(yamlProblem(rel, err));
-    return void 0;
-  }
-  const parsed = schema.safeParse(raw);
-  if (!parsed.success) {
-    const detail = (parsed.error?.issues ?? []).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
-    problems.push(`${rel}: schema invalid \u2014 ${detail}`);
-    return void 0;
-  }
-  return parsed.data ?? void 0;
-}
-async function loadCanonical(repoRoot) {
-  const root = path30.join(repoRoot, ".baton", "harness");
-  const result = {
-    root,
-    filesPresent: [],
-    targetSpecs: {},
-    agents: [],
-    skills: [],
-    problems: []
-  };
-  if (!await exists3(root)) {
-    result.problems.push(".baton/harness/ does not exist \u2014 run: baton harness enable");
-    return result;
-  }
-  const walk = async (dir, prefix) => {
-    let entries;
-    try {
-      entries = await readdir10(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-      const rel = prefix ? `${prefix}/${e.name}` : e.name;
-      if (e.isDirectory()) {
-        await walk(path30.join(dir, e.name), rel);
-      } else {
-        result.filesPresent.push(rel);
-      }
-    }
-  };
-  await walk(root, "");
-  const abs = (rel) => path30.join(repoRoot, ".baton", "harness", rel);
-  if (await exists3(abs("rules.md"))) {
-    try {
-      result.rules = parseRules(await readText(abs("rules.md")));
-    } catch (err) {
-      result.problems.push(yamlProblem("rules.md", err));
-    }
-  }
-  result.hooks = await loadYaml(abs("hooks.yaml"), ".baton/harness/hooks.yaml", HooksSchema, result.problems);
-  result.tools = await loadYaml(abs("tools.yaml"), ".baton/harness/tools.yaml", ToolsSchema, result.problems);
-  result.permissions = await loadYaml(abs("permissions.yaml"), ".baton/harness/permissions.yaml", PermissionsSchema, result.problems);
-  result.models = await loadYaml(abs("models.yaml"), ".baton/harness/models.yaml", ModelsSchema, result.problems);
-  result.targets = await loadYaml(abs("targets.yaml"), ".baton/harness/targets.yaml", TargetsConfigSchema, result.problems);
-  for (const tool of ["claude", "codex"]) {
-    const spec = await loadYaml(
-      abs(path30.join("targets", `${tool}.yaml`)),
-      `.baton/harness/targets/${tool}.yaml`,
-      TargetSpecSchema,
-      result.problems
-    );
-    if (spec) result.targetSpecs[tool] = spec;
-  }
-  const agentsDir = abs("agents");
-  if (await exists3(agentsDir)) {
-    const entries = (await readdir10(agentsDir)).filter((f) => f.endsWith(".md")).sort();
-    for (const f of entries) {
-      const rel = `agents/${f}`;
-      try {
-        const text = await readText(path30.join(agentsDir, f));
-        const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-        if (!m) {
-          result.problems.push(`.baton/harness/${rel}: missing frontmatter block`);
-          continue;
-        }
-        let fmRaw;
-        try {
-          fmRaw = parseYaml2(m[1] ?? "");
-        } catch (err) {
-          result.problems.push(yamlProblem(`.baton/harness/${rel} (frontmatter)`, err));
-          continue;
-        }
-        const parsedFm = AgentFrontmatterSchema.safeParse(fmRaw);
-        if (!parsedFm.success) {
-          const detail = parsedFm.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
-          result.problems.push(`.baton/harness/${rel}: frontmatter invalid \u2014 ${detail}`);
-          continue;
-        }
-        const body = text.slice(m[0].length).trim();
-        result.agents.push({ name: parsedFm.data.name, relPath: rel, frontmatter: parsedFm.data, body });
-      } catch (err) {
-        result.problems.push(yamlProblem(`.baton/harness/${rel}`, err));
-      }
-    }
-  }
-  const skillsDir = abs("skills");
-  if (await exists3(skillsDir)) {
-    const dirs = await readdir10(skillsDir);
-    for (const d of dirs.sort()) {
-      const skillDir = path30.join(skillsDir, d);
-      const skillFile = path30.join(skillDir, "SKILL.md");
-      if (!await exists3(skillFile)) {
-        result.problems.push(`.baton/harness/skills/${d}: no SKILL.md (canonical skills must live at skills/<name>/SKILL.md)`);
-        continue;
-      }
-      try {
-        const body = await readText(skillFile);
-        result.skills.push({
-          name: d,
-          relPath: `skills/${d}/SKILL.md`,
-          body,
-          hasScripts: (await readdir10(skillDir)).some((f) => f === "scripts")
-        });
-      } catch (err) {
-        result.problems.push(yamlProblem(`.baton/harness/skills/${d}/SKILL.md`, err));
-      }
-    }
-  }
-  return result;
-}
+import path32 from "node:path";
+import { mkdir as mkdir10 } from "node:fs/promises";
+init_canonical();
 
 // src/harness/emit.ts
 var GENERATED_RULES_FOOTER = `
@@ -7525,6 +7753,7 @@ function fallbackSummary(canonical, spec) {
 }
 
 // src/harness/build.ts
+init_canonical();
 function scanGenerated(content) {
   const neutralised = content.replace(/\$\{[A-Za-z_][A-Za-z0-9_]*\}/g, "ENV_REF").replace(/\$[A-Za-z_][A-Za-z0-9_]*\b/g, "ENV_REF");
   return scan(neutralised);
@@ -7543,10 +7772,15 @@ function emptyResult(opts, patch) {
     unresolvedCritical: [],
     resolvedCritical: [],
     fallback: [],
+    parity: [],
     trustSteps: [],
     manifestUpdated: false,
     ...patch
   };
+}
+function stateHash(contents) {
+  const keys = Object.keys(contents).sort();
+  return sha256Sync(keys.map((k) => `${k}:${sha256Sync(contents[k] ?? "")}`).join("\n"));
 }
 async function harnessBuild(repoRoot, opts = {}) {
   const problems = [];
@@ -7590,6 +7824,22 @@ async function harnessBuild(repoRoot, opts = {}) {
     const summary = fallbackSummary(canonical, spec);
     fallback.push({ target: t, summary, approximations: emitted.approximations });
   }
+  const parity = [];
+  try {
+    const hash = stateHash(await canonicalContents(repoRoot));
+    for (const t of targets) {
+      const s = await parityStatusOf(repoRoot, t, hash);
+      const spec = canonical.targetSpecs[t];
+      parity.push({
+        target: t,
+        status: s.status,
+        pass: s.pass,
+        reason: s.reason,
+        docsVerified: spec?.docs_verified ?? "never"
+      });
+    }
+  } catch {
+  }
   const unresolvedCritical = [];
   const resolvedCritical = [];
   for (const t of targets) {
@@ -7600,7 +7850,7 @@ async function harnessBuild(repoRoot, opts = {}) {
     }
   }
   if (unresolvedCritical.length > 0) {
-    return emptyResult(opts, { targets, unresolvedCritical, resolvedCritical, fallback });
+    return emptyResult(opts, { targets, unresolvedCritical, resolvedCritical, fallback, parity });
   }
   const seen = /* @__PURE__ */ new Set();
   const unique = [];
@@ -7617,7 +7867,7 @@ async function harnessBuild(repoRoot, opts = {}) {
     }
   }
   if (secretFindings.length > 0) {
-    return emptyResult(opts, { targets, secretFindings, resolvedCritical, fallback });
+    return emptyResult(opts, { targets, secretFindings, resolvedCritical, fallback, parity });
   }
   const actions = [];
   const conflicts2 = [];
@@ -7644,12 +7894,12 @@ async function harnessBuild(repoRoot, opts = {}) {
   if (!dryRun) {
     for (const a of actions.filter((x) => x.action === "write")) {
       const f = unique.find((p) => p.relPath === a.relPath);
-      await mkdir10(path31.dirname(path31.join(repoRoot, f.relPath)), { recursive: true });
-      await atomicWrite(path31.join(repoRoot, f.relPath), f.content);
+      await mkdir10(path32.dirname(path32.join(repoRoot, f.relPath)), { recursive: true });
+      await atomicWrite(path32.join(repoRoot, f.relPath), f.content);
     }
     for (const cf of conflicts2) {
       const f = unique.find((p) => p.relPath === cf.relPath);
-      await atomicWrite(path31.join(repoRoot, cf.proposedPath), f.content);
+      await atomicWrite(path32.join(repoRoot, cf.proposedPath), f.content);
     }
     const now = (/* @__PURE__ */ new Date()).toISOString();
     for (const a of [...actions.filter((x) => x.action !== "unchanged"), ...conflicts2]) {
@@ -7679,6 +7929,7 @@ async function harnessBuild(repoRoot, opts = {}) {
     unresolvedCritical: [],
     resolvedCritical,
     fallback,
+    parity,
     trustSteps: buildTrustSteps(targets, actions, dryRun),
     manifestUpdated: !dryRun
   };
@@ -8286,6 +8537,39 @@ harness.command("clean").description("remove ONLY Baton-generated files (manifes
   } catch (err) {
     const e = err;
     console.error(`ERROR harness clean: ${e.message}`);
+    process.exit(e.exitCode ?? 1);
+  }
+});
+harness.command("verify").description("record parity-suite results per target; verified only after all five pass (H7)").option("--target <tool>", "claude | codex (required when recording)").option("--p1 <outcome>", "P1 outcome: pass | fail | skipped").option("--p2 <outcome>", "P2 outcome: pass | fail | skipped").option("--p3 <outcome>", "P3 outcome: pass | fail | skipped").option("--p4 <outcome>", "P4 outcome: pass | fail | skipped").option("--p5 <outcome>", "P5 outcome: pass | fail | skipped").option("--docs-verified <date>", "stamp docs_verified in the target spec (owner checked vendor docs today)").action(async (opts) => {
+  try {
+    await requireHarnessEnabled(process.cwd());
+    const outcomes = {};
+    for (const [k, v] of [["p1", opts.p1], ["p2", opts.p2], ["p3", opts.p3], ["p4", opts.p4], ["p5", opts.p5]]) {
+      if (v === void 0) continue;
+      if (v !== "pass" && v !== "fail" && v !== "skipped") {
+        console.error(`ERROR harness verify: --${k} must be pass | fail | skipped (got "${v}")`);
+        process.exit(2);
+      }
+      outcomes[k.toUpperCase()] = v;
+    }
+    const anyOutcomes = Object.keys(outcomes).length > 0;
+    if (anyOutcomes && !opts.target) {
+      console.error("ERROR harness verify: --target is required when recording outcomes");
+      process.exit(2);
+    }
+    if (anyOutcomes && opts.target) {
+      const outcome = await harnessVerify(process.cwd(), { target: opts.target, outcomes, docsVerified: opts.docsVerified });
+      console.log(formatVerifyOutcome(outcome));
+      if (outcome.status !== "verified") process.exit(1);
+      return;
+    }
+    const statusTargets = opts.target ? [opts.target] : ["claude", "codex"];
+    const rows = await harnessParityStatus(process.cwd(), statusTargets);
+    console.log(formatParityStatus(rows));
+    if (rows.some((r) => r.status !== "verified")) process.exit(1);
+  } catch (err) {
+    const e = err;
+    console.error(`ERROR harness verify: ${e.message}`);
     process.exit(e.exitCode ?? 1);
   }
 });
