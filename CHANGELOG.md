@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — fix: run() environment base survives opts.env
+
+CI-only failure caught on every matrix (run-process.test.ts > "opts.env cannot
+smuggle the real HOME"): when `opts.env` was given, the sanitized environment
+was built from `opts.env` alone, so the base (PATH, LANG, LC_ALL, CI, policy
+passthrough) never reached the child — on runners where the interpreter is not
+on the execvp fallback path, the child could not even spawn (exit 1). Passed
+locally only where `node` sits on the fallback path; environment-dependent.
+
+Fix (test-first): the filtered base ALWAYS flows from process.env; `opts.env`
+layers the caller's explicit entries on top (secret-like vars are still dropped
+in both layers); the HOME/USERPROFILE/TMPDIR/TEMP/TMP sandbox override applies
+last and always wins — no real profile can be smuggled through either layer.
+3 new regression tests; suite at 241 (from 238), typecheck + eslint clean.
+
 ## 1.3.3 — Red-team findings: accept race + packet fence breakout
 
 Independent red-team trial confirmed three findings. Two were mechanically
