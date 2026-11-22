@@ -42,7 +42,9 @@ export async function reportCheck(
   await assertOnBaseBranch(repoRoot, opts.baseBranch ?? 'main', { allowBranch: opts.allowBranch });
   // Resolve and verify path is project-memory/reports/R-XXXX.md
   const absPath = path.resolve(repoRoot, reportPath);
-  const relPath = path.relative(repoRoot, absPath);
+  // git-style POSIX separators: on Windows path.relative emits backslashes,
+  // which would fail the strict path shape below (exit 2 instead of 6).
+  const relPath = path.relative(repoRoot, absPath).split(path.sep).join('/');
   const match = relPath.match(/^project-memory\/reports\/R-(\d{4})\.md$/);
   if (!match) {
     const err = new Error(`report path must be project-memory/reports/R-XXXX.md, got: ${relPath}`);
