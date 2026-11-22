@@ -29,7 +29,7 @@ __export(git_exports, {
 });
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { realpath } from "node:fs/promises";
+import { realpathSync } from "node:fs";
 async function getGitRoot(startDir) {
   try {
     const r = await git(["rev-parse", "--show-toplevel"], { cwd: startDir });
@@ -40,17 +40,21 @@ async function getGitRoot(startDir) {
   }
   return startDir;
 }
-async function canonicalAbs(p) {
-  try {
-    return await realpath(p);
-  } catch {
-    const parent = await realpath(path.dirname(p)).catch(() => path.dirname(p));
-    return path.join(parent, path.basename(p));
-  }
+function canonicalAbs(p) {
+  const native = (x) => {
+    try {
+      return realpathSync.native(x).replace(/^\\\\\?\\/, "");
+    } catch {
+      return x;
+    }
+  };
+  const direct = native(p);
+  if (direct !== p) return direct;
+  const parent = native(path.dirname(p));
+  return path.join(parent, path.basename(p));
 }
-async function gitTreeRelative(gitRoot, absFile) {
-  const [rootN, fileN] = await Promise.all([canonicalAbs(gitRoot), canonicalAbs(absFile)]);
-  return path.relative(rootN, fileN).split(path.sep).join("/");
+function gitTreeRelative(gitRoot, absFile) {
+  return path.relative(canonicalAbs(gitRoot), canonicalAbs(absFile)).split(path.sep).join("/");
 }
 function relativeToGitRoot(gitRoot, absPath) {
   return path.relative(gitRoot, absPath);
@@ -137,7 +141,7 @@ async function lsFilesAtRef(repoRoot, ref, prefix) {
   const gitRoot = await getGitRoot(repoRoot);
   const args = ["ls-tree", "-r", "--name-only", ref];
   if (prefix) {
-    const gitRelativePrefix = await gitTreeRelative(gitRoot, path.resolve(repoRoot, prefix));
+    const gitRelativePrefix = gitTreeRelative(gitRoot, path.resolve(repoRoot, prefix));
     args.push("--", gitRelativePrefix);
   }
   const r = await git(args, { cwd: gitRoot });
@@ -148,7 +152,7 @@ async function lsFilesAtRef(repoRoot, ref, prefix) {
 }
 async function readFileAtRef(repoRoot, ref, filePath) {
   const gitRoot = await getGitRoot(repoRoot);
-  const gitRelativePath = await gitTreeRelative(gitRoot, path.resolve(repoRoot, filePath));
+  const gitRelativePath = gitTreeRelative(gitRoot, path.resolve(repoRoot, filePath));
   const r = await git(["show", `${ref}:${gitRelativePath}`], { cwd: gitRoot });
   if (r.exitCode !== 0) {
     throw new Error(`git show ${ref}:${gitRelativePath} failed: ${r.stderr}`);
@@ -158,7 +162,7 @@ async function readFileAtRef(repoRoot, ref, filePath) {
 async function fileExistsAtRef(repoRoot, ref, filePath) {
   try {
     const gitRoot = await getGitRoot(repoRoot);
-    const gitRelativePath = await gitTreeRelative(gitRoot, path.resolve(repoRoot, filePath));
+    const gitRelativePath = gitTreeRelative(gitRoot, path.resolve(repoRoot, filePath));
     const r = await git(["cat-file", "-e", `${ref}:${gitRelativePath}`], { cwd: gitRoot });
     return r.exitCode === 0;
   } catch {
@@ -3984,7 +3988,7 @@ function parseFrontMatter4(text) {
 async function reportCheck(repoRoot, reportPath, opts = {}) {
   await assertOnBaseBranch(repoRoot, opts.baseBranch ?? "main", { allowBranch: opts.allowBranch });
   const absPath = path11.resolve(repoRoot, reportPath);
-  const relPath = path11.relative(repoRoot, absPath);
+  const relPath = path11.relative(repoRoot, absPath).split(path11.sep).join("/");
   const match = relPath.match(/^project-memory\/reports\/R-(\d{4})\.md$/);
   if (!match) {
     const err = new Error(`report path must be project-memory/reports/R-XXXX.md, got: ${relPath}`);
