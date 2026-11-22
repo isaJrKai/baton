@@ -2846,16 +2846,21 @@ function run(argv, opts) {
     ...opts.envPassthrough ?? []
   ]);
   const childEnv = {};
-  for (const [k, v] of Object.entries(opts.env ?? process.env)) {
-    if (v === void 0) continue;
-    if (passthrough.has(k)) {
-      childEnv[k] = v;
-      continue;
+  const applyEnv = (src, explicit) => {
+    for (const [k, v] of Object.entries(src)) {
+      if (v === void 0) continue;
+      if (passthrough.has(k)) {
+        childEnv[k] = v;
+        continue;
+      }
+      if (/TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL/i.test(k)) {
+        continue;
+      }
+      if (explicit) childEnv[k] = v;
     }
-    if (/TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL/i.test(k)) {
-      continue;
-    }
-  }
+  };
+  applyEnv(process.env, false);
+  if (opts.env) applyEnv(opts.env, true);
   childEnv["HOME"] = sandboxHome;
   childEnv["USERPROFILE"] = sandboxHome;
   childEnv["TMPDIR"] = sandboxHome;
