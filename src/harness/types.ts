@@ -115,8 +115,13 @@ export type ModelsConfig = z.infer<typeof ModelsSchema>;
 export type ModelTier = keyof ModelsConfig['tiers'];
 
 // ---------- targets.yaml + per-target specs ----------
-export const TargetToolSchema = z.enum(['claude', 'codex']);
+// H6: the built target set. New targets enter as DATA (a targets/<tool>.yaml
+// spec) and start experimental — parity + vendor-doc verification (H7) are
+// per-target gates, so widening this enum widens nothing else.
+export const TargetToolSchema = z.enum(['claude', 'codex', 'gemini', 'cursor', 'glm']);
 export type TargetTool = z.infer<typeof TargetToolSchema>;
+/** Every target the current build knows (specs are data; absence is fatal per target). */
+export const ALL_TARGET_TOOLS: readonly TargetTool[] = ['claude', 'codex', 'gemini', 'cursor', 'glm'];
 
 export const TargetSpecSchema = z.object({
   baton_version: z.literal(1),

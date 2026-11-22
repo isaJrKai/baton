@@ -75,7 +75,7 @@ Baton never merges. Accept records the verdict; merge through your normal PR pro
 | `baton lease take\|release\|list` | v1.3: exclusive area leases with TTL (`lease_acquired` / `lease_released` events; expiry recomputed by replay) |
 | `baton done` | v1.3: computable Definition of Done — 7 gates (G1 all tasks done, G2 zero stale claims, G3 zero unack conflicts, G4 doctor clean, G5 no proposed decisions, G6 STATE.md ≤ 60 lines, G7 no escalated tasks). Exit 0 only when all pass |
 | `baton gate` | v1.3: CI health gate (doctor + stale + conflicts + task flow); exit 7 on fail; `--init` writes the workflow |
-| `baton harness enable\|init\|build\|diff\|report\|verify\|clean` | Phase H (flag `harness_adapter`, default OFF): one canonical harness in `.baton/harness/` compiled into Claude Code / Codex files; import report, secret-scanned builds, conflict-safe, parity-verified |
+| `baton harness enable\|init\|build\|diff\|report\|verify\|clean` | Phase H (flag `harness_adapter`, default OFF): one canonical harness in `.baton/harness/` compiled into Claude Code / Codex / Gemini CLI / Cursor / GLM files; import report, secret-scanned builds, conflict-safe, parity-verified (new targets start experimental) |
 | `baton workers` | v1.3: worker reputation from report front matter + ledger outcomes (score = 10·accepted − 5·rejected − 1·verify_fails) |
 | `baton mcp` | MCP server on stdio (read-only tools; see below) |
 | `baton upgrade / migrate` | Reserved for v2 (exits 4) |

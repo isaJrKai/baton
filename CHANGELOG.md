@@ -1,6 +1,6 @@
 # Changelog
 
-## Phase H — Harness Adapter (H1–H5, behind `harness_adapter`, default OFF)
+## Phase H — Harness Adapter (H1–H6, behind `harness_adapter`, default OFF)
 
 One canonical harness in `.baton/harness/`, compiled into Claude Code and Codex
 files. Continuity formats untouched. Every sub-phase landed as its own commit
@@ -42,12 +42,29 @@ files. Continuity formats untouched. Every sub-phase landed as its own commit
   the working model (S7); `baton done` gains gate G8 (skipped honestly when
   the flag is off). Fixes a pre-existing bug the new tests exposed: `task new`
   failed on fresh clones (git does not track empty directories).
+- **H6 extended targets (gemini, cursor, glm)**: the built target set widens
+  to five; `harness init` scaffolds a spec per target, `build/diff/verify` and
+  `--target` accept every tool. Per-target emission stays spec-driven (paths
+  in `targets/<tool>.yaml`, never logic): gemini → GEMINI.md +
+  `.gemini/commands/*.toml` + `.gemini/settings.json` (mcpServers);
+  cursor → `.cursor/rules/baton.mdc` (alwaysApply) + `.cursor/commands/*.md`
+  + `.cursor/mcp.json`; glm → AGENTS.md + `.agents/skills/` mirror + shared
+  `.mcp.json`. Targets without native hooks carry checks as instructions
+  (T3 step 2); targets without native subagents carry agent bodies as
+  instructions — nothing is silently dropped (H10); canonical permissions are
+  NOT mapped on the three new targets (nothing widened, H4) and the gap is
+  reported. Cross-target path collisions are loud: identical content writes
+  once; different content aborts the build before any write, naming both
+  targets. New specs ship `docs_verified: "never"` → all three start
+  **experimental**; `harness verify` display covers every `targets.yaml`
+  entry. 7 new tests (suite at 305).
 
 OWNER-DECISIONs shipped with stated defaults: flag is a marker file
 (`.baton/harness/enabled`); `targets.yaml` defaults to `[claude, codex]`;
 `models.yaml` tiers ship empty; target specs carry `docs_verified: "never"` so
-both targets start **experimental** until the owner checks vendor docs (H7/S8).
-H6 (gemini/cursor) is gated on H4 (green) and awaits the owner's go-ahead.
+targets start **experimental** until the owner checks vendor docs (H7/S8).
+H6 landed on the owner's go-ahead; gemini/cursor/glm stay experimental until
+parity passes and the specs are checked against the vendor docs on build day.
 
 ## 1.3.3 — Red-team findings: accept race + packet fence breakout
 

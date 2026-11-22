@@ -85,8 +85,9 @@ tiers:
 
 export const DEFAULT_TARGETS_YAML = `baton_version: 1
 # OWNER-DECISION: which tools to emit for. Default is the pair Baton's Phase H
-# parity suite covers. Extend in H6 (gemini, cursor, ...) — new targets start
-# experimental.
+# parity suite covers. H6 extends the set: gemini, cursor, glm — a new target
+# starts EXPERIMENTAL and is verified only after its parity suite passes and
+# the owner has checked the spec against the vendor docs (H7).
 targets:
   - claude
   - codex
@@ -134,7 +135,8 @@ docs_verified: "never"
 `;
   }
   // codex
-  return `baton_version: 1
+  if (tool === 'codex') {
+    return `baton_version: 1
 tool: codex
 files:
   rules: AGENTS.md
@@ -154,6 +156,83 @@ docs_url: https://developers.openai.com/codex/local-config
 # config.toml sections against the vendor docs above before trusting emission.
 docs_verified: "never"
 `;
+  }
+  // gemini (H6 — experimental until the owner verifies the vendor docs, H7)
+  if (tool === 'gemini') {
+    return `baton_version: 1
+tool: gemini
+files:
+  rules: GEMINI.md
+  # Gemini CLI has no native skills dir; skills are carried as custom
+  # commands (.gemini/commands/<name>.toml) — weaker, flagged at build (T3).
+  skills_dir: .gemini/commands
+  mcp: .gemini/settings.json
+native:
+  # No native hooks / subagents / project-level permission modes are assumed:
+  # hooks and agent bodies are carried as instructions (T3 step 2); canonical
+  # permissions are NOT mapped (nothing widened, H4) and the gap is reported.
+  hooks: false
+  agents: false
+  permissions: unsupported
+  mcp: true
+docs_url: https://google-gemini.github.io/gemini-cli/
+# OWNER: verify GEMINI.md context loading, the commands TOML shape and the
+# settings.json mcpServers key against the vendor docs above before trusting
+# emission. Until then the target is labelled experimental (H7).
+docs_verified: "never"
+`;
+  }
+  // cursor (H6 — experimental until the owner verifies the vendor docs, H7)
+  if (tool === 'cursor') {
+    return `baton_version: 1
+tool: cursor
+files:
+  rules: .cursor/rules/baton.mdc
+  # Cursor has no skills dir; skills are carried as slash commands
+  # (.cursor/commands/<name>.md) — weaker, flagged at build (T3).
+  skills_dir: .cursor/commands
+  mcp: .cursor/mcp.json
+native:
+  # No native hooks / subagents / project permission modes are assumed:
+  # hooks and agent bodies are carried as instructions (T3 step 2); canonical
+  # permissions are NOT mapped (nothing widened, H4) and the gap is reported.
+  hooks: false
+  agents: false
+  permissions: unsupported
+  mcp: true
+docs_url: https://docs.cursor.com/context/rules
+# OWNER: verify the rules .mdc frontmatter (alwaysApply), the commands dir and
+# the project mcp.json shape against the vendor docs above before trusting
+# emission. Until then the target is labelled experimental (H7).
+docs_verified: "never"
+`;
+  }
+  // glm (H6 — experimental until the owner verifies the vendor docs, H7)
+  if (tool === 'glm') {
+    return `baton_version: 1
+tool: glm
+files:
+  # GLM Coding Plan harnesses consume AGENTS.md-standard project context;
+  # skills use the open skills dir; MCP uses the shared .mcp.json shape.
+  rules: AGENTS.md
+  skills_dir: .agents/skills
+  mcp: .mcp.json
+native:
+  # No native hooks / subagents / project permission modes are assumed:
+  # hooks and agent bodies are carried as instructions (T3 step 2); canonical
+  # permissions are NOT mapped (nothing widened, H4) and the gap is reported.
+  hooks: false
+  agents: false
+  permissions: unsupported
+  mcp: true
+docs_url: https://docs.z.ai/devpack/overview
+# OWNER: verify AGENTS.md loading, the skills dir and the mcp.json shape for
+# YOUR GLM harness adapter against the vendor docs above before trusting
+# emission. Until then the target is labelled experimental (H7).
+docs_verified: "never"
+`;
+  }
+  throw new Error(`no default target spec for tool: ${tool} (add one in scaffold.ts)`);
 }
 
 /** Default parity result record shape for one target. */

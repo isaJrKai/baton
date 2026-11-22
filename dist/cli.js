@@ -559,7 +559,7 @@ var init_ledger_replay = __esm({
 
 // src/harness/types.ts
 import { z as z2 } from "zod";
-var SeveritySchema, DEFAULT_SEVERITY, CapabilitySchema, AgentCapabilitiesSchema, ALL_AGENT_CAPABILITIES, PermissionModeSchema, HookEntrySchema, HooksSchema, McpServerSchema, ToolsSchema, PermissionRuleSchema, PermissionsSchema, ModelsSchema, TargetToolSchema, TargetSpecSchema, TargetsConfigSchema, AgentFrontmatterSchema, ClassificationSchema, TranslationItemSchema, HarnessReportSchema, RiskLevelSchema, VerificationRecordSchema;
+var SeveritySchema, DEFAULT_SEVERITY, CapabilitySchema, AgentCapabilitiesSchema, ALL_AGENT_CAPABILITIES, PermissionModeSchema, HookEntrySchema, HooksSchema, McpServerSchema, ToolsSchema, PermissionRuleSchema, PermissionsSchema, ModelsSchema, TargetToolSchema, ALL_TARGET_TOOLS, TargetSpecSchema, TargetsConfigSchema, AgentFrontmatterSchema, ClassificationSchema, TranslationItemSchema, HarnessReportSchema, RiskLevelSchema, VerificationRecordSchema;
 var init_types = __esm({
   "src/harness/types.ts"() {
     "use strict";
@@ -615,7 +615,8 @@ var init_types = __esm({
         low: z2.array(z2.string()).default([])
       }).strict()
     }).strict();
-    TargetToolSchema = z2.enum(["claude", "codex"]);
+    TargetToolSchema = z2.enum(["claude", "codex", "gemini", "cursor", "glm"]);
+    ALL_TARGET_TOOLS = ["claude", "codex", "gemini", "cursor", "glm"];
     TargetSpecSchema = z2.object({
       baton_version: z2.literal(1),
       tool: TargetToolSchema,
@@ -1761,7 +1762,7 @@ async function loadCanonical(repoRoot) {
   result.permissions = await loadYaml(abs("permissions.yaml"), ".baton/harness/permissions.yaml", PermissionsSchema, result.problems);
   result.models = await loadYaml(abs("models.yaml"), ".baton/harness/models.yaml", ModelsSchema, result.problems);
   result.targets = await loadYaml(abs("targets.yaml"), ".baton/harness/targets.yaml", TargetsConfigSchema, result.problems);
-  for (const tool of ["claude", "codex"]) {
+  for (const tool of ALL_TARGET_TOOLS) {
     const spec = await loadYaml(
       abs(path31.join("targets", `${tool}.yaml`)),
       `.baton/harness/targets/${tool}.yaml`,
@@ -6555,8 +6556,9 @@ tiers:
 `;
 var DEFAULT_TARGETS_YAML = `baton_version: 1
 # OWNER-DECISION: which tools to emit for. Default is the pair Baton's Phase H
-# parity suite covers. Extend in H6 (gemini, cursor, ...) \u2014 new targets start
-# experimental.
+# parity suite covers. H6 extends the set: gemini, cursor, glm \u2014 a new target
+# starts EXPERIMENTAL and is verified only after its parity suite passes and
+# the owner has checked the spec against the vendor docs (H7).
 targets:
   - claude
   - codex
@@ -6600,7 +6602,8 @@ docs_url: https://docs.anthropic.com/en/docs/claude-code/settings
 docs_verified: "never"
 `;
   }
-  return `baton_version: 1
+  if (tool === "codex") {
+    return `baton_version: 1
 tool: codex
 files:
   rules: AGENTS.md
@@ -6620,6 +6623,80 @@ docs_url: https://developers.openai.com/codex/local-config
 # config.toml sections against the vendor docs above before trusting emission.
 docs_verified: "never"
 `;
+  }
+  if (tool === "gemini") {
+    return `baton_version: 1
+tool: gemini
+files:
+  rules: GEMINI.md
+  # Gemini CLI has no native skills dir; skills are carried as custom
+  # commands (.gemini/commands/<name>.toml) \u2014 weaker, flagged at build (T3).
+  skills_dir: .gemini/commands
+  mcp: .gemini/settings.json
+native:
+  # No native hooks / subagents / project-level permission modes are assumed:
+  # hooks and agent bodies are carried as instructions (T3 step 2); canonical
+  # permissions are NOT mapped (nothing widened, H4) and the gap is reported.
+  hooks: false
+  agents: false
+  permissions: unsupported
+  mcp: true
+docs_url: https://google-gemini.github.io/gemini-cli/
+# OWNER: verify GEMINI.md context loading, the commands TOML shape and the
+# settings.json mcpServers key against the vendor docs above before trusting
+# emission. Until then the target is labelled experimental (H7).
+docs_verified: "never"
+`;
+  }
+  if (tool === "cursor") {
+    return `baton_version: 1
+tool: cursor
+files:
+  rules: .cursor/rules/baton.mdc
+  # Cursor has no skills dir; skills are carried as slash commands
+  # (.cursor/commands/<name>.md) \u2014 weaker, flagged at build (T3).
+  skills_dir: .cursor/commands
+  mcp: .cursor/mcp.json
+native:
+  # No native hooks / subagents / project permission modes are assumed:
+  # hooks and agent bodies are carried as instructions (T3 step 2); canonical
+  # permissions are NOT mapped (nothing widened, H4) and the gap is reported.
+  hooks: false
+  agents: false
+  permissions: unsupported
+  mcp: true
+docs_url: https://docs.cursor.com/context/rules
+# OWNER: verify the rules .mdc frontmatter (alwaysApply), the commands dir and
+# the project mcp.json shape against the vendor docs above before trusting
+# emission. Until then the target is labelled experimental (H7).
+docs_verified: "never"
+`;
+  }
+  if (tool === "glm") {
+    return `baton_version: 1
+tool: glm
+files:
+  # GLM Coding Plan harnesses consume AGENTS.md-standard project context;
+  # skills use the open skills dir; MCP uses the shared .mcp.json shape.
+  rules: AGENTS.md
+  skills_dir: .agents/skills
+  mcp: .mcp.json
+native:
+  # No native hooks / subagents / project permission modes are assumed:
+  # hooks and agent bodies are carried as instructions (T3 step 2); canonical
+  # permissions are NOT mapped (nothing widened, H4) and the gap is reported.
+  hooks: false
+  agents: false
+  permissions: unsupported
+  mcp: true
+docs_url: https://docs.z.ai/devpack/overview
+# OWNER: verify AGENTS.md loading, the skills dir and the mcp.json shape for
+# YOUR GLM harness adapter against the vendor docs above before trusting
+# emission. Until then the target is labelled experimental (H7).
+docs_verified: "never"
+`;
+  }
+  throw new Error(`no default target spec for tool: ${tool} (add one in scaffold.ts)`);
 }
 
 // src/harness/import-claude.ts
@@ -7155,6 +7232,7 @@ function formatHarnessReport(report) {
 
 // src/commands/harness.ts
 init_types();
+init_types();
 
 // src/harness/manifest.ts
 init_fs_safe();
@@ -7337,7 +7415,7 @@ async function harnessInit(repoRoot) {
   const root = path32.join(repoRoot, ".baton", "harness");
   const written = [];
   const skippedExisting = [...result.skippedExisting];
-  for (const tool of ["claude", "codex"]) {
+  for (const tool of ALL_TARGET_TOOLS) {
     const rel = `targets/${tool}.yaml`;
     if (!await exists5(path32.join(root, rel))) {
       await mkdir10(path32.dirname(path32.join(root, rel)), { recursive: true });
@@ -7524,6 +7602,11 @@ function formatParityStatus(rows) {
   lines.push("Parity tasks: " + PARITY_TASK_IDS.join(", "));
   return lines.join("\n");
 }
+async function configuredTargets(repoRoot) {
+  const { loadCanonical: loadCanonical2 } = await Promise.resolve().then(() => (init_canonical(), canonical_exports));
+  const c = await loadCanonical2(repoRoot);
+  return c.targets && c.targets.targets.length > 0 ? [...c.targets.targets] : ["claude", "codex"];
+}
 async function harnessClean(repoRoot) {
   await requireHarnessEnabled(repoRoot);
   const manifest = await loadManifest(repoRoot);
@@ -7604,6 +7687,29 @@ function hooksApproximatedFooter(c) {
     }
   }
   return lines.join("\n");
+}
+function agentsApproximatedFooter(c) {
+  if (c.agents.length === 0) return null;
+  const lines = [];
+  lines.push("## Helper agents (carried as instructions)");
+  lines.push("");
+  lines.push("This tool has no native subagent support. When work matches one of these");
+  lines.push("agents, follow its instructions yourself \u2014 this is WEAKER than a dedicated");
+  lines.push("subagent (T3 step 2):");
+  lines.push("");
+  for (const a of c.agents) {
+    lines.push(`### ${a.name} \u2014 ${a.frontmatter.description}`);
+    lines.push("");
+    lines.push(a.body.trim());
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+function hasPermissions(c) {
+  return !!c.permissions && (Object.keys(c.permissions.defaults ?? {}).length > 0 || (c.permissions.rules?.length ?? 0) > 0);
+}
+function tomlMultiline(body) {
+  return body.replace(/\\/g, "\\\\").replace(/"""/g, '\\"""');
 }
 function mcpJson(tools) {
   if (!tools || Object.keys(tools.servers).length === 0) return null;
@@ -7879,8 +7985,149 @@ function emitCodex(c, spec) {
   }
   return { files: out, approximations };
 }
+function geminiCommandToml(skillName, body, sourceRel) {
+  const lines = [];
+  lines.push(`# Generated by Baton. Source: .baton/harness/${sourceRel}. Do not edit.`);
+  lines.push(`description = ${JSON.stringify(`Carries the ${skillName} skill workflow`)}`);
+  lines.push('prompt = """');
+  lines.push(tomlMultiline(body.trim()));
+  lines.push('"""');
+  lines.push("");
+  return lines.join("\n");
+}
+function emitGemini(c, spec) {
+  const out = [];
+  const approximations = [];
+  const hooksFooter = hooksApproximatedFooter(c);
+  if (hooksFooter) approximations.push("hooks are carried as instructions in " + spec.files.rules + " (T3 step 2 \u2014 weaker than enforcement)");
+  const agentsFooter = agentsApproximatedFooter(c);
+  if (agentsFooter) approximations.push(`${c.agents.length} helper agent(s) carried as instructions in ${spec.files.rules} \u2014 no native subagents (T3 step 2)`);
+  if (hasPermissions(c)) {
+    approximations.push("canonical permissions cannot be expressed natively for gemini \u2014 nothing is widened; the tool default (interactive approval) applies (H4)");
+  }
+  if (c.rules && c.rules.length > 0) {
+    const sections = [hooksFooter, agentsFooter].filter((s) => s !== null).join("\n\n") || void 0;
+    out.push({
+      relPath: spec.files.rules,
+      content: rulesMarkdown(c.rules, ".baton/harness/rules.md", "GEMINI.md", sections),
+      source: ".baton/harness/rules.md"
+    });
+  }
+  for (const skill of c.skills) {
+    out.push({
+      relPath: `${spec.files.skills_dir}/${skill.name}.toml`,
+      content: geminiCommandToml(skill.name, skill.body, skill.relPath),
+      source: `.baton/harness/${skill.relPath}`
+    });
+  }
+  if (spec.files.mcp) {
+    const json = mcpJson(c.tools);
+    if (json) out.push({ relPath: spec.files.mcp, content: json, source: ".baton/harness/tools.yaml" });
+  }
+  return { files: out, approximations };
+}
+function cursorRulesMdc(c, hooksFooter, agentsFooter) {
+  const lines = [];
+  lines.push("---");
+  lines.push("description: Baton project rules (generated \u2014 do not edit)");
+  lines.push("alwaysApply: true");
+  lines.push("---");
+  lines.push("");
+  lines.push("<!-- Generated by Baton. Source: .baton/harness/rules.md. Do not edit. -->");
+  lines.push("");
+  lines.push("# Project rules (baton.mdc)");
+  lines.push("");
+  for (const r of c.rules ?? []) {
+    lines.push(`- ${r.text}${r.tagged ? ` [#${r.severity}]` : ""}`);
+  }
+  for (const s of [hooksFooter, agentsFooter]) {
+    if (s) {
+      lines.push("");
+      lines.push(s.trimEnd());
+    }
+  }
+  lines.push(GENERATED_RULES_FOOTER);
+  return lines.join("\n");
+}
+function emitCursor(c, spec) {
+  const out = [];
+  const approximations = [];
+  const hooksFooter = hooksApproximatedFooter(c);
+  if (hooksFooter) approximations.push("hooks are carried as instructions in " + spec.files.rules + " (T3 step 2 \u2014 weaker than enforcement)");
+  const agentsFooter = agentsApproximatedFooter(c);
+  if (agentsFooter) approximations.push(`${c.agents.length} helper agent(s) carried as instructions in ${spec.files.rules} \u2014 no native subagents (T3 step 2)`);
+  if (hasPermissions(c)) {
+    approximations.push("canonical permissions cannot be expressed in project files for cursor \u2014 nothing is widened; workspace approval settings still apply (H4)");
+  }
+  if (c.rules && c.rules.length > 0) {
+    out.push({
+      relPath: spec.files.rules,
+      content: cursorRulesMdc(c, hooksFooter, agentsFooter),
+      source: ".baton/harness/rules.md"
+    });
+  }
+  for (const skill of c.skills) {
+    out.push({
+      relPath: `${spec.files.skills_dir}/${skill.name}.md`,
+      content: [
+        `<!-- Generated by Baton. Source: .baton/harness/${skill.relPath}. Do not edit. -->`,
+        "",
+        skill.body.trimEnd(),
+        ""
+      ].join("\n"),
+      source: `.baton/harness/${skill.relPath}`
+    });
+  }
+  if (spec.files.mcp) {
+    const json = mcpJson(c.tools);
+    if (json) out.push({ relPath: spec.files.mcp, content: json, source: ".baton/harness/tools.yaml" });
+  }
+  return { files: out, approximations };
+}
+function emitGlm(c, spec) {
+  const out = [];
+  const approximations = [];
+  const hooksFooter = hooksApproximatedFooter(c);
+  if (hooksFooter) approximations.push("hooks are carried as instructions in " + spec.files.rules + " (T3 step 2 \u2014 weaker than enforcement)");
+  const agentsFooter = agentsApproximatedFooter(c);
+  if (agentsFooter) approximations.push(`${c.agents.length} helper agent(s) carried as instructions in ${spec.files.rules} \u2014 no native subagents (T3 step 2)`);
+  if (hasPermissions(c)) {
+    approximations.push("canonical permissions cannot be expressed natively for glm \u2014 nothing is widened; the adapter default applies (H4)");
+  }
+  if (c.rules && c.rules.length > 0) {
+    const sections = [hooksFooter, agentsFooter].filter((s) => s !== null).join("\n\n") || void 0;
+    out.push({
+      relPath: spec.files.rules,
+      content: rulesMarkdown(c.rules, ".baton/harness/rules.md", "AGENTS.md", sections),
+      source: ".baton/harness/rules.md"
+    });
+  }
+  for (const skill of c.skills) {
+    out.push({
+      relPath: `${spec.files.skills_dir}/${skill.name}/SKILL.md`,
+      content: skill.body,
+      source: `.baton/harness/${skill.relPath}`
+    });
+  }
+  if (spec.files.mcp) {
+    const json = mcpJson(c.tools);
+    if (json) out.push({ relPath: spec.files.mcp, content: json, source: ".baton/harness/tools.yaml" });
+  }
+  return { files: out, approximations };
+}
 function emitFor(tool, c, spec) {
-  return tool === "claude" ? emitClaude(c, spec) : emitCodex(c, spec);
+  switch (tool) {
+    case "claude":
+      return emitClaude(c, spec);
+    case "codex":
+      return emitCodex(c, spec);
+    case "gemini":
+      return emitGemini(c, spec);
+    case "cursor":
+      return emitCursor(c, spec);
+    case "glm":
+      return emitGlm(c, spec);
+  }
 }
 
 // src/harness/severity.ts
@@ -7992,7 +8239,7 @@ async function harnessBuild(repoRoot, opts = {}) {
   } else if (canonical.targets && canonical.targets.targets.length > 0) {
     targets = canonical.targets.targets;
   } else {
-    return emptyResult(opts, { problems: ["targets.yaml lists no targets \u2014 add one (claude, codex)"] });
+    return emptyResult(opts, { problems: ["targets.yaml lists no targets \u2014 add one (claude, codex, gemini, cursor, glm)"] });
   }
   for (const t of targets) {
     if (!canonical.targetSpecs[t]) {
@@ -8047,14 +8294,23 @@ async function harnessBuild(repoRoot, opts = {}) {
   if (unresolvedCritical.length > 0) {
     return emptyResult(opts, { targets, unresolvedCritical, resolvedCritical, fallback, parity });
   }
-  const seen = /* @__PURE__ */ new Set();
-  const unique = [];
+  const byPath = /* @__PURE__ */ new Map();
   for (const f of planned) {
-    if (!seen.has(f.relPath)) {
-      seen.add(f.relPath);
-      unique.push(f);
+    const existing = byPath.get(f.relPath);
+    if (!existing) {
+      byPath.set(f.relPath, f);
+      continue;
+    }
+    if (existing.content !== f.content) {
+      problems.push(
+        `cross-target collision: ${f.relPath} is emitted by both ${existing.target} and ${f.target} with different content \u2014 point one of the target specs at a different path (.baton/harness/targets/<tool>.yaml) or drop one of the targets`
+      );
     }
   }
+  if (problems.length > 0) {
+    return emptyResult(opts, { targets, resolvedCritical, fallback, parity, problems });
+  }
+  const unique = [...byPath.values()];
   const secretFindings = [];
   for (const f of unique) {
     for (const finding of scanGenerated(f.content)) {
@@ -8138,6 +8394,15 @@ function buildTrustSteps(targets, actions, dryRun) {
   }
   if (targets.includes("codex")) {
     steps.push("TRUST REQUIRED (codex): review AGENTS.md and .codex/config.toml; Codex loads project-local config only when the session is trusted. Baton never edits trust settings.");
+  }
+  if (targets.includes("gemini")) {
+    steps.push("TRUST REQUIRED (gemini): review GEMINI.md, .gemini/** (commands, settings.json) before running Gemini CLI in this repo. Baton never edits trust settings.");
+  }
+  if (targets.includes("cursor")) {
+    steps.push("TRUST REQUIRED (cursor): review .cursor/** (rules, commands, mcp.json) before opening the repo in Cursor. Baton never edits trust settings.");
+  }
+  if (targets.includes("glm")) {
+    steps.push("TRUST REQUIRED (glm): review AGENTS.md, .agents/** and .mcp.json as consumed by your GLM harness adapter. Baton never edits trust settings.");
   }
   return steps;
 }
@@ -8693,7 +8958,7 @@ harness.command("report").description("show the last translation report (from .b
     process.exit(e.exitCode ?? 1);
   }
 });
-harness.command("build").description("compile the canonical harness into target tool files (T2)").option("--target <tool>", "claude | codex | all (default: targets.yaml)").option("--dry-run", "plan and validate, write nothing").option("--ack-critical <id>", "record a written owner acknowledgement for an unresolved critical item (T4)", (v, prev) => [...prev ?? [], v]).action(async (opts) => {
+harness.command("build").description("compile the canonical harness into target tool files (T2)").option("--target <tool>", "claude | codex | gemini | cursor | glm | all (default: targets.yaml)").option("--dry-run", "plan and validate, write nothing").option("--ack-critical <id>", "record a written owner acknowledgement for an unresolved critical item (T4)", (v, prev) => [...prev ?? [], v]).action(async (opts) => {
   try {
     await requireHarnessEnabled(process.cwd());
     const result = await harnessBuild(process.cwd(), { dryRun: opts.dryRun, target: opts.target, ackCritical: opts.ackCritical });
@@ -8707,7 +8972,7 @@ harness.command("build").description("compile the canonical harness into target 
     process.exit(e.exitCode ?? 1);
   }
 });
-harness.command("diff").description("show what build would change, without writing anything").option("--target <tool>", "claude | codex | all (default: targets.yaml)").action(async (opts) => {
+harness.command("diff").description("show what build would change, without writing anything").option("--target <tool>", "claude | codex | gemini | cursor | glm | all (default: targets.yaml)").action(async (opts) => {
   try {
     await requireHarnessEnabled(process.cwd());
     const result = await harnessBuild(process.cwd(), { dryRun: true, target: opts.target });
@@ -8743,7 +9008,7 @@ harness.command("clean").description("remove ONLY Baton-generated files (manifes
     process.exit(e.exitCode ?? 1);
   }
 });
-harness.command("verify").description("record parity-suite results per target; verified only after all five pass (H7)").option("--target <tool>", "claude | codex (required when recording)").option("--p1 <outcome>", "P1 outcome: pass | fail | skipped").option("--p2 <outcome>", "P2 outcome: pass | fail | skipped").option("--p3 <outcome>", "P3 outcome: pass | fail | skipped").option("--p4 <outcome>", "P4 outcome: pass | fail | skipped").option("--p5 <outcome>", "P5 outcome: pass | fail | skipped").option("--docs-verified <date>", "stamp docs_verified in the target spec (owner checked vendor docs today)").action(async (opts) => {
+harness.command("verify").description("record parity-suite results per target; verified only after all five pass (H7)").option("--target <tool>", "claude | codex | gemini | cursor | glm (required when recording)").option("--p1 <outcome>", "P1 outcome: pass | fail | skipped").option("--p2 <outcome>", "P2 outcome: pass | fail | skipped").option("--p3 <outcome>", "P3 outcome: pass | fail | skipped").option("--p4 <outcome>", "P4 outcome: pass | fail | skipped").option("--p5 <outcome>", "P5 outcome: pass | fail | skipped").option("--docs-verified <date>", "stamp docs_verified in the target spec (owner checked vendor docs today)").action(async (opts) => {
   try {
     await requireHarnessEnabled(process.cwd());
     const outcomes = {};
@@ -8766,7 +9031,7 @@ harness.command("verify").description("record parity-suite results per target; v
       if (outcome.status !== "verified") process.exit(1);
       return;
     }
-    const statusTargets = opts.target ? [opts.target] : ["claude", "codex"];
+    const statusTargets = opts.target ? [opts.target] : await configuredTargets(process.cwd());
     const rows = await harnessParityStatus(process.cwd(), statusTargets);
     console.log(formatParityStatus(rows));
     if (rows.some((r) => r.status !== "verified")) process.exit(1);

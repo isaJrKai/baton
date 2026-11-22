@@ -129,7 +129,18 @@ describe('harness canonical schemas', () => {
       docs_verified: 'never',
     });
     expect(ok.success).toBe(true);
-    expect(TargetSpecSchema.safeParse({ baton_version: 1, tool: 'gemini', files: { rules: 'x' }, native: { hooks: false, agents: false, permissions: 'unsupported', mcp: false }, docs_url: 'x', docs_verified: 'never' }).success).toBe(false);
+    // H6: the extended targets parse like any other target (paths stay data).
+    for (const tool of ['gemini', 'cursor', 'glm'] as const) {
+      const spec = TargetSpecSchema.safeParse({
+        baton_version: 1, tool,
+        files: { rules: 'x', skills_dir: 'y' },
+        native: { hooks: false, agents: false, permissions: 'unsupported', mcp: true },
+        docs_url: 'x', docs_verified: 'never',
+      });
+      expect(spec.success).toBe(true);
+    }
+    // Unknown tools are still rejected.
+    expect(TargetSpecSchema.safeParse({ baton_version: 1, tool: 'warp', files: { rules: 'x', skills_dir: 'y' }, native: { hooks: false, agents: false, permissions: 'unsupported', mcp: false }, docs_url: 'x', docs_verified: 'never' }).success).toBe(false);
   });
 
   it('agent frontmatter enforces neutral capabilities and tiers', () => {
@@ -144,9 +155,10 @@ describe('harness canonical schemas', () => {
     }).success).toBe(false);
   });
 
-  it('targets config only accepts built targets (H6 gates extras)', () => {
+  it('targets config accepts the built + extended target set (H6)', () => {
     expect(TargetsConfigSchema.safeParse({ baton_version: 1, targets: ['claude', 'codex'], require_parity: true }).success).toBe(true);
-    expect(TargetsConfigSchema.safeParse({ baton_version: 1, targets: ['cursor'] }).success).toBe(false);
+    expect(TargetsConfigSchema.safeParse({ baton_version: 1, targets: ['claude', 'codex', 'gemini', 'cursor', 'glm'], require_parity: true }).success).toBe(true);
+    expect(TargetsConfigSchema.safeParse({ baton_version: 1, targets: ['warp'] }).success).toBe(false);
   });
 });
 

@@ -20,6 +20,7 @@ import {
   countItems, formatHarnessReport,
 } from '../harness/report.js';
 import { HarnessReportSchema, type HarnessReport } from '../harness/types.js';
+import { ALL_TARGET_TOOLS, type TargetTool } from '../harness/types.js';
 import {
   HARNESS_README, DEFAULT_RULES_MD, DEFAULT_HOOKS_YAML, DEFAULT_TOOLS_YAML,
   DEFAULT_PERMISSIONS_YAML, DEFAULT_MODELS_YAML, DEFAULT_TARGETS_YAML,
@@ -96,7 +97,9 @@ export async function harnessInit(repoRoot: string): Promise<HarnessInitResult> 
   const skippedExisting: string[] = [...result.skippedExisting];
 
   // Target specs are data files (per-tool), scaffolded when missing.
-  for (const tool of ['claude', 'codex'] as const) {
+  // H6: every built target gets a spec (docs_verified "never" → experimental
+  // until the owner checks the vendor docs, H7).
+  for (const tool of ALL_TARGET_TOOLS) {
     const rel = `targets/${tool}.yaml`;
     if (!(await exists(path.join(root, rel)))) {
       await mkdir(path.dirname(path.join(root, rel)), { recursive: true });
@@ -265,7 +268,7 @@ export interface VerifyDisplay {
  */
 export async function harnessVerify(
   repoRoot: string,
-  opts: { target: 'claude' | 'codex'; outcomes?: Partial<Record<ParityTaskId, ParityOutcome>>; docsVerified?: string },
+  opts: { target: TargetTool; outcomes?: Partial<Record<ParityTaskId, ParityOutcome>>; docsVerified?: string },
 ): Promise<VerifyOutcome | null> {
   await requireHarnessEnabled(repoRoot);
   const hash = await currentHarnessHash(repoRoot);
@@ -287,7 +290,7 @@ export async function harnessVerify(
 }
 
 /** Status of every requested target (display + build output). */
-export async function harnessParityStatus(repoRoot: string, targets: Array<'claude' | 'codex'>): Promise<VerifyDisplay[]> {
+export async function harnessParityStatus(repoRoot: string, targets: readonly TargetTool[]): Promise<VerifyDisplay[]> {
   await requireHarnessEnabled(repoRoot);
   const hash = await currentHarnessHash(repoRoot);
   const out: VerifyDisplay[] = [];
@@ -329,6 +332,16 @@ export function formatParityStatus(rows: VerifyDisplay[]): string {
   }
   lines.push('Parity tasks: ' + PARITY_TASK_IDS.join(', '));
   return lines.join('\n');
+}
+
+/**
+ * Display targets when no --target is given: every targets.yaml entry (H6),
+ * falling back to the parity-covered pair when no targets.yaml exists.
+ */
+export async function configuredTargets(repoRoot: string): Promise<TargetTool[]> {
+  const { loadCanonical } = await import('../harness/canonical.js');
+  const c = await loadCanonical(repoRoot);
+  return c.targets && c.targets.targets.length > 0 ? [...c.targets.targets] : ['claude', 'codex'];
 }
 
 /** Clean: remove only manifest-tracked, unmodified generated files (H8). */

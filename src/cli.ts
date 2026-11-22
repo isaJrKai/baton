@@ -24,10 +24,11 @@ import { workers, formatWorkersOutput } from './commands/workers.js';
 import { leaseTake, leaseRelease, leaseList, formatLeaseTable } from './commands/lease.js';
 import { gate, formatGateOutput, gateInit } from './commands/gate.js';
 import { runMcpServer } from './mcp/server.js';
-import { harnessEnable, harnessInit, loadHarnessReport, harnessClean, formatBuildResult, harnessVerify, harnessParityStatus, formatVerifyOutcome, formatParityStatus } from './commands/harness.js';
+import { harnessEnable, harnessInit, loadHarnessReport, harnessClean, formatBuildResult, harnessVerify, harnessParityStatus, formatVerifyOutcome, formatParityStatus, configuredTargets } from './commands/harness.js';
 import { requireHarnessEnabled } from './harness/flag.js';
 import { formatHarnessReport } from './harness/report.js';
 import { harnessBuild } from './harness/build.js';
+import type { TargetTool } from './harness/types.js';
 
 const program = new Command();
 program
@@ -820,10 +821,10 @@ harness
 harness
   .command('build')
   .description('compile the canonical harness into target tool files (T2)')
-  .option('--target <tool>', 'claude | codex | all (default: targets.yaml)')
+  .option('--target <tool>', 'claude | codex | gemini | cursor | glm | all (default: targets.yaml)')
   .option('--dry-run', 'plan and validate, write nothing')
   .option('--ack-critical <id>', 'record a written owner acknowledgement for an unresolved critical item (T4)', (v: string, prev: string[]) => [...(prev ?? []), v])
-  .action(async (opts: { target?: 'claude' | 'codex' | 'all'; dryRun?: boolean; ackCritical?: string[] }) => {
+  .action(async (opts: { target?: TargetTool | 'all'; dryRun?: boolean; ackCritical?: string[] }) => {
     try {
       await requireHarnessEnabled(process.cwd());
       const result = await harnessBuild(process.cwd(), { dryRun: opts.dryRun, target: opts.target, ackCritical: opts.ackCritical });
@@ -841,8 +842,8 @@ harness
 harness
   .command('diff')
   .description('show what build would change, without writing anything')
-  .option('--target <tool>', 'claude | codex | all (default: targets.yaml)')
-  .action(async (opts: { target?: 'claude' | 'codex' | 'all' }) => {
+  .option('--target <tool>', 'claude | codex | gemini | cursor | glm | all (default: targets.yaml)')
+  .action(async (opts: { target?: TargetTool | 'all' }) => {
     try {
       await requireHarnessEnabled(process.cwd());
       const result = await harnessBuild(process.cwd(), { dryRun: true, target: opts.target });
@@ -886,7 +887,7 @@ harness
 harness
   .command('verify')
   .description('record parity-suite results per target; verified only after all five pass (H7)')
-  .option('--target <tool>', 'claude | codex (required when recording)')
+  .option('--target <tool>', 'claude | codex | gemini | cursor | glm (required when recording)')
   .option('--p1 <outcome>', 'P1 outcome: pass | fail | skipped')
   .option('--p2 <outcome>', 'P2 outcome: pass | fail | skipped')
   .option('--p3 <outcome>', 'P3 outcome: pass | fail | skipped')
@@ -894,7 +895,7 @@ harness
   .option('--p5 <outcome>', 'P5 outcome: pass | fail | skipped')
   .option('--docs-verified <date>', 'stamp docs_verified in the target spec (owner checked vendor docs today)')
   .action(async (opts: {
-    target?: 'claude' | 'codex';
+    target?: TargetTool;
     p1?: string; p2?: string; p3?: string; p4?: string; p5?: string;
     docsVerified?: string;
   }) => {
@@ -920,8 +921,8 @@ harness
         if (outcome!.status !== 'verified') process.exit(1);
         return;
       }
-      // Display-only: status of every configured target.
-      const statusTargets: Array<'claude' | 'codex'> = opts.target ? [opts.target] : ['claude', 'codex'];
+      // Display-only: status of every configured target (targets.yaml, H6).
+      const statusTargets: TargetTool[] = opts.target ? [opts.target] : await configuredTargets(process.cwd());
       const rows = await harnessParityStatus(process.cwd(), statusTargets);
       console.log(formatParityStatus(rows));
       if (rows.some(r => r.status !== 'verified')) process.exit(1);

@@ -92,7 +92,7 @@ function stateHash(contents: Record<string, string>): string {
  */
 export async function harnessBuild(
   repoRoot: string,
-  opts: { dryRun?: boolean; target?: 'claude' | 'codex' | 'all'; ackCritical?: string[] } = {},
+  opts: { dryRun?: boolean; target?: TargetTool | 'all'; ackCritical?: string[] } = {},
 ): Promise<BuildResult> {
   const problems: string[] = [];
   const canonical = await loadCanonical(repoRoot);
@@ -110,7 +110,7 @@ export async function harnessBuild(
   } else if (canonical.targets && canonical.targets.targets.length > 0) {
     targets = canonical.targets.targets;
   } else {
-    return emptyResult(opts, { problems: ['targets.yaml lists no targets — add one (claude, codex)'] });
+    return emptyResult(opts, { problems: ['targets.yaml lists no targets — add one (claude, codex, gemini, cursor, glm)'] });
   }
 
   // Specs must exist for every requested target (S8: never emit guesses).
@@ -177,15 +177,28 @@ export async function harnessBuild(
     return emptyResult(opts, { targets, unresolvedCritical, resolvedCritical, fallback, parity });
   }
 
-  // Deduplicate planned writes (same path planned twice → keep first).
-  const seen = new Set<string>();
-  const unique: Planned[] = [];
+  // Deduplicate planned writes (H6): the same path planned by two targets
+  // with IDENTICAL content is written once (no duplicate); with different
+  // content the build aborts loudly — silently picking one target's file
+  // would drop the other's rules (H2/H10).
+  const byPath = new Map<string, Planned>();
   for (const f of planned) {
-    if (!seen.has(f.relPath)) {
-      seen.add(f.relPath);
-      unique.push(f);
+    const existing = byPath.get(f.relPath);
+    if (!existing) {
+      byPath.set(f.relPath, f);
+      continue;
+    }
+    if (existing.content !== f.content) {
+      problems.push(
+        `cross-target collision: ${f.relPath} is emitted by both ${existing.target} and ${f.target} with different content — ` +
+        `point one of the target specs at a different path (.baton/harness/targets/<tool>.yaml) or drop one of the targets`,
+      );
     }
   }
+  if (problems.length > 0) {
+    return emptyResult(opts, { targets, resolvedCritical, fallback, parity, problems });
+  }
+  const unique: Planned[] = [...byPath.values()];
 
   // T6 secret scan: fail the build before anything is written (S5).
   const secretFindings: string[] = [];
@@ -270,6 +283,15 @@ function buildTrustSteps(targets: TargetTool[], actions: FileAction[], dryRun: b
   }
   if (targets.includes('codex')) {
     steps.push('TRUST REQUIRED (codex): review AGENTS.md and .codex/config.toml; Codex loads project-local config only when the session is trusted. Baton never edits trust settings.');
+  }
+  if (targets.includes('gemini')) {
+    steps.push('TRUST REQUIRED (gemini): review GEMINI.md, .gemini/** (commands, settings.json) before running Gemini CLI in this repo. Baton never edits trust settings.');
+  }
+  if (targets.includes('cursor')) {
+    steps.push('TRUST REQUIRED (cursor): review .cursor/** (rules, commands, mcp.json) before opening the repo in Cursor. Baton never edits trust settings.');
+  }
+  if (targets.includes('glm')) {
+    steps.push('TRUST REQUIRED (glm): review AGENTS.md, .agents/** and .mcp.json as consumed by your GLM harness adapter. Baton never edits trust settings.');
   }
   return steps;
 }

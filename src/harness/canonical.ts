@@ -11,6 +11,7 @@ import { readText } from '../io/fs-safe.js';
 import {
   HooksSchema, ToolsSchema, PermissionsSchema, ModelsSchema,
   TargetsConfigSchema, TargetSpecSchema, AgentFrontmatterSchema,
+  ALL_TARGET_TOOLS,
   type HooksConfig, type ToolsConfig, type PermissionsConfig,
   type ModelsConfig, type TargetsConfig, type TargetSpec, type AgentFrontmatter,
   type TargetTool,
@@ -129,8 +130,9 @@ export async function loadCanonical(repoRoot: string): Promise<CanonicalHarness>
   result.models = await loadYaml(abs('models.yaml'), '.baton/harness/models.yaml', ModelsSchema, result.problems);
   result.targets = await loadYaml(abs('targets.yaml'), '.baton/harness/targets.yaml', TargetsConfigSchema, result.problems);
 
-  // Target specs
-  for (const tool of ['claude', 'codex'] as const) {
+  // Target specs (H6: every built target; specs are data files, presence is
+  // optional — build refuses targets without a spec).
+  for (const tool of ALL_TARGET_TOOLS) {
     const spec = await loadYaml(
       abs(path.join('targets', `${tool}.yaml`)),
       `.baton/harness/targets/${tool}.yaml`,
