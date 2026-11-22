@@ -49,6 +49,34 @@ describe('run() environment sandbox (v1.3.2 P1)', () => {
     expect(r.stdout.trim()).not.toBe(process.env.HOME);
   });
 
+  // v1.3.4 regression (CI-only failure): a bare opts.env used to REPLACE the
+  // sanitized base environment, stripping PATH — on runners where node is not
+  // on the execvp fallback path the child could not even spawn. The base
+  // (PATH/LANG/LC_ALL/CI + passthrough, secret-like dropped) must always flow.
+  it('opts.env keeps the sanitized PATH base — the child can still spawn', async () => {
+    const r = await run(['node', '-e', 'process.stdout.write(String(!!process.env.PATH))'], {
+      cwd: os.tmpdir(), timeoutMs: 15000, env: { BATON_TEST_VAR: 'x' },
+    });
+    expect(r.code).toBe(0);
+    expect(r.stdout.trim()).toBe('true');
+  });
+
+  it('opts.env entries reach the child (explicit caller vars are deliberate)', async () => {
+    const r = await run(['node', '-e', 'process.stdout.write(String(process.env.BATON_TEST_VAR))'], {
+      cwd: os.tmpdir(), timeoutMs: 15000, env: { BATON_TEST_VAR: 'deliberate' },
+    });
+    expect(r.code).toBe(0);
+    expect(r.stdout.trim()).toBe('deliberate');
+  });
+
+  it('secret-like vars are dropped even when passed via opts.env', async () => {
+    const r = await run(['node', '-e', 'process.stdout.write(String(process.env.BATON_TEST_SECRET === undefined))'], {
+      cwd: os.tmpdir(), timeoutMs: 15000, env: { BATON_TEST_SECRET: 'nope' },
+    });
+    expect(r.code).toBe(0);
+    expect(r.stdout.trim()).toBe('true');
+  });
+
   it('the per-run home dir is cleaned up after the run', async () => {
     const r = await run(['node', '-e', 'process.stdout.write(process.env.HOME)'], {
       cwd: os.tmpdir(), timeoutMs: 15000,
