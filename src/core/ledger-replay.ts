@@ -16,6 +16,7 @@ export interface ReplayState {
     baseCommit?: string;
     priorStatus?: TaskStatus;  // for blocked -> unblocked
     latestVerifyHead?: string;
+    latestVerifyVerdict?: 'all_pass' | 'has_failures' | 'incomplete';  // E2E fix: accept binds to a passing run
     followUpTask?: string;     // P0-11
     escalated?: boolean;       // v1.3: 2+ rejections
     rejectCount?: number;      // v1.3: total rejections seen
@@ -95,13 +96,17 @@ export function replay(events: LedgerEvent[]): ReplayState {
       if (t) {
         state.lastVerifyBase.set(e.task, e.base_commit);  // P0-4
         t.latestVerifyHead = e.head_commit;
+        t.latestVerifyVerdict = e.verdict as 'all_pass' | 'has_failures' | 'incomplete';
         // Per spec TABLE 3: verify_run all_pass transitions assigned → in_review.
         // Allow also from 'ready' (if packet was issued by hand without ledger event)
         // and from 'needs_work' (re-verify after fix).
         if (e.verdict === 'all_pass' && (t.status === 'assigned' || t.status === 'in_review' || t.status === 'needs_work' || t.status === 'ready')) {
           t.status = 'in_review';
         } else if (e.verdict === 'has_failures' || e.verdict === 'incomplete') {
-          if (t.status !== 'in_review') t.status = 'needs_work';
+          // E2E red-team finding: a failed re-verify while 'in_review' (from an
+          // earlier passing run) used to keep the task in_review, letting accept
+          // bind a FAILED head. A failed verdict ALWAYS demotes to needs_work.
+          t.status = 'needs_work';
         }
       }
     } else if (e.type === 'accepted') {

@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased — fix: accept can no longer bind a failed verify verdict (E2E red-team finding)
+
+Found by running the whole CLI end to end in a sandbox repo, not by the unit
+suite: verify ALL_PASS (task → in_review), a rework commit then fails a
+re-verify (HAS_FAILURES), and `baton accept` still exited 0 — the accepted
+event recorded the head of the FAILED run. Root cause: the replay treated
+verify_run `has_failures` as a no-op while the task was already `in_review`
+(`if (t.status !== 'in_review')` guard, from v1.3.0), so the status gate saw
+in_review. No test pinned that guard.
+
+Fix (test-first, defense in depth): (1) replay — a `has_failures`/`incomplete`
+verify_run ALWAYS demotes the task to `needs_work`, including from in_review
+(spec TABLE 3); (2) accept — additionally refuses when the latest verify_run
+verdict is not `all_pass`, even if replay state or `--override` would allow
+the status through; the only honest escape is re-verify. 2 new integration
+tests (accept-after-fail.test.ts) reproduce the exploit on the old binary and
+pin both gates. Suite at 310 (from 308), typecheck + eslint clean.
+
 ## Unreleased — fix: run() environment base survives opts.env
 
 CI-only failure caught on every matrix (run-process.test.ts > "opts.env cannot

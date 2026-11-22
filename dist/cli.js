@@ -507,10 +507,11 @@ function replay(events) {
       if (t) {
         state.lastVerifyBase.set(e.task, e.base_commit);
         t.latestVerifyHead = e.head_commit;
+        t.latestVerifyVerdict = e.verdict;
         if (e.verdict === "all_pass" && (t.status === "assigned" || t.status === "in_review" || t.status === "needs_work" || t.status === "ready")) {
           t.status = "in_review";
         } else if (e.verdict === "has_failures" || e.verdict === "incomplete") {
-          if (t.status !== "in_review") t.status = "needs_work";
+          t.status = "needs_work";
         }
       }
     } else if (e.type === "accepted") {
@@ -5077,6 +5078,13 @@ async function accept(repoRoot, taskId, opts = {}) {
     }
     if (!t.latestVerifyHead) {
       const err = new Error(`no verify_run for ${taskId}. Run: baton verify ${taskId}`);
+      err.exitCode = 4;
+      throw err;
+    }
+    if (t.latestVerifyVerdict && t.latestVerifyVerdict !== "all_pass") {
+      const err = new Error(
+        `latest verify for ${taskId} did not pass (verdict: ${t.latestVerifyVerdict}). Accept binds only to a verified head. Re-verify first: baton verify ${taskId}`
+      );
       err.exitCode = 4;
       throw err;
     }

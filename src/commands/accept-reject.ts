@@ -99,6 +99,20 @@ export async function accept(
       throw err;
     }
 
+    // E2E red-team finding: status alone is not enough — the LATEST verify_run
+    // verdict must be all_pass. The replay used to keep 'in_review' when a
+    // failed re-verify arrived after an earlier passing run, so accept bound
+    // the head of a FAILED run. Defense in depth: refuse here regardless of
+    // what replay computed. (The only honest escape is re-verify.)
+    if (t.latestVerifyVerdict && t.latestVerifyVerdict !== 'all_pass') {
+      const err = new Error(
+        `latest verify for ${taskId} did not pass (verdict: ${t.latestVerifyVerdict}). ` +
+        `Accept binds only to a verified head. Re-verify first: baton verify ${taskId}`,
+      );
+      (err as Error & { exitCode?: number }).exitCode = 4;
+      throw err;
+    }
+
     // Get current branch tip (assume worker branch is checked out, or use latest verify head)
     // For Stage 2 we accept the latest verify_run head as the current tip
     let commit = t.latestVerifyHead;
