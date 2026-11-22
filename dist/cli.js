@@ -4602,7 +4602,7 @@ function parseFrontMatter4(text) {
 async function reportCheck(repoRoot, reportPath, opts = {}) {
   await assertOnBaseBranch(repoRoot, opts.baseBranch ?? "main", { allowBranch: opts.allowBranch });
   const absPath = path13.resolve(repoRoot, reportPath);
-  const relPath = path13.relative(repoRoot, absPath);
+  const relPath = path13.relative(repoRoot, absPath).split(path13.sep).join("/");
   const match = relPath.match(/^project-memory\/reports\/R-(\d{4})\.md$/);
   if (!match) {
     const err = new Error(`report path must be project-memory/reports/R-XXXX.md, got: ${relPath}`);
