@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { cliRunner, cliRunnerArgv } from '../helpers.js';
+import { cliRunner } from '../helpers.js';
 const CLI_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function runBaton(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
@@ -268,10 +268,7 @@ describe('v1.3.0: baton mcp (lease/gate tools over stdio)', () => {
   afterEach(async () => { await rm(repoDir, { recursive: true, force: true }); });
 
   function callMcp(input: string, cwd: string): { stdout: string; code: number } {
-    // cliRunnerArgv (node + dist/cli.js) — spawning bare `npx` needs a shell on
-    // Windows (npx.cmd), which produced an empty stdout and JSON parse errors.
-    const argv = cliRunnerArgv();
-    const res = spawnSync(argv[0]!, [...argv.slice(1), 'mcp'], {
+    const res = spawnSync('npx', ['tsx', path.join(CLI_DIR, 'src/cli.ts'), 'mcp'], {
       cwd, input, encoding: 'utf8', timeout: 60000,
     });
     return { stdout: res.stdout ?? '', code: res.status ?? 1 };
