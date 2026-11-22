@@ -70,19 +70,31 @@ export function run(
     'PATH', 'LANG', 'LC_ALL', 'CI',
     ...(opts.envPassthrough ?? []),
   ]);
+  // Build sanitized environment. The filtered base ALWAYS comes from
+  // process.env (PATH/LANG/LC_ALL/CI + policy passthrough; secret-like and
+  // everything else dropped). opts.env, when given, layers the caller's
+  // explicit entries on top of that base — it replaces nothing. v1.3.4 fix:
+  // a bare opts.env used to replace the base entirely, stripping PATH, so on
+  // runners where the interpreter is not on the execvp fallback path the
+  // child could not even spawn (CI: run-process.test.ts, all 6 matrices).
+  // The profile/tmp sandbox below always wins over both layers.
   const childEnv: NodeJS.ProcessEnv = {};
-  for (const [k, v] of Object.entries(opts.env ?? process.env)) {
-    if (v === undefined) continue;
-    if (passthrough.has(k)) {
-      childEnv[k] = v;
-      continue;
+  const applyEnv = (src: Record<string, string | undefined>, explicit: boolean): void => {
+    for (const [k, v] of Object.entries(src)) {
+      if (v === undefined) continue;
+      if (passthrough.has(k)) {
+        childEnv[k] = v;
+        continue;
+      }
+      // Drop secret-like env vars
+      if (/TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL/i.test(k)) {
+        continue;
+      }
+      if (explicit) childEnv[k] = v;
     }
-    // Drop secret-like env vars
-    if (/TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL/i.test(k)) {
-      continue;
-    }
-    // Drop non-passthrough vars (minimal environment)
-  }
+  };
+  applyEnv(process.env, false);
+  if (opts.env) applyEnv(opts.env, true);
   // v1.3.2 P1: profile/tmp isolation always wins over passthrough or opts.env.
   childEnv['HOME'] = sandboxHome;
   childEnv['USERPROFILE'] = sandboxHome;
