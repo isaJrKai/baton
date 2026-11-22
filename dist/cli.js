@@ -295,7 +295,7 @@ async function tailHash(repoRoot) {
   return last ? eventHash(last) : "";
 }
 async function rewriteLedger(repoRoot, events) {
-  const { rename } = await import("node:fs/promises");
+  const { rename: rename2 } = await import("node:fs/promises");
   let parent = "";
   const lines = events.map((e) => {
     const entry = { ...e, prev_hash: parent };
@@ -316,7 +316,7 @@ async function rewriteLedger(repoRoot, events) {
   } finally {
     await fh.close();
   }
-  await rename(tmp, target);
+  await rename2(tmp, target);
 }
 async function appendLedger(repoRoot, event) {
   const raw = JSON.stringify(event) + "\n";
@@ -402,8 +402,8 @@ import picomatch from "picomatch";
 function toPosix(p) {
   return p.replace(/\\/g, "/");
 }
-function isMatch(path25, glob) {
-  const posixPath2 = toPosix(path25);
+function isMatch(path29, glob) {
+  const posixPath2 = toPosix(path29);
   const posixGlob = toPosix(glob);
   return picomatch(posixGlob, { dot: true })(posixPath2);
 }
@@ -944,8 +944,8 @@ async function doctor(repoRoot) {
   for (const [taskId, t] of state.tasks) {
     if (!t.lockedHash) continue;
     const taskPath = `project-memory/tasks/${taskId}.md`;
-    const exists = await fileExistsAtRef(repoRoot, baseBranch, taskPath);
-    if (!exists) {
+    const exists3 = await fileExistsAtRef(repoRoot, baseBranch, taskPath);
+    if (!exists3) {
       findings.push({
         level: "error",
         code: "E_LOCK_HASH_MISMATCH",
@@ -2580,20 +2580,20 @@ async function runGrep(ctx, check) {
 async function runFileExists(ctx, check) {
   try {
     const filePath = path7.join(ctx.worktreePath, check.path);
-    const exists = check.exists ?? true;
+    const exists3 = check.exists ?? true;
     let fileExists2 = false;
     try {
       await readFile4(filePath);
       fileExists2 = true;
     } catch {
     }
-    const pass = exists === fileExists2;
+    const pass = exists3 === fileExists2;
     return {
       id: check.id,
       type: check.type,
       description: check.description,
       result: pass ? "pass" : "fail",
-      reason: pass ? void 0 : `expected ${check.path} to ${exists ? "exist" : "not exist"}`,
+      reason: pass ? void 0 : `expected ${check.path} to ${exists3 ? "exist" : "not exist"}`,
       anchor: check.watch ? { commit: ctx.headCommit, watch: check.watch } : void 0
     };
   } catch (err) {
@@ -4397,11 +4397,11 @@ function parseFrontMatter6(text) {
   return { frontMatter: fm, body };
 }
 async function listTaskIds2(repoRoot) {
-  const { readdir: readdir9 } = await import("node:fs/promises");
+  const { readdir: readdir10 } = await import("node:fs/promises");
   const dir = path13.join(repoRoot, "project-memory/tasks");
   let files;
   try {
-    files = await readdir9(dir);
+    files = await readdir10(dir);
   } catch {
     return [];
   }
@@ -5460,8 +5460,8 @@ async function gateInit(repoRoot) {
   const workflowPath = path24.join(repoRoot, ".github/workflows/baton-gate.yml");
   let created = true;
   try {
-    const { readFile: readFile22 } = await import("node:fs/promises");
-    await readFile22(workflowPath, "utf8");
+    const { readFile: readFile23 } = await import("node:fs/promises");
+    await readFile23(workflowPath, "utf8");
     created = false;
   } catch {
     await mkdir7(path24.dirname(workflowPath), { recursive: true });
@@ -5825,6 +5825,1034 @@ async function runMcpServer(repoRoot) {
   });
   await new Promise(() => {
   });
+}
+
+// src/commands/harness.ts
+import { mkdir as mkdir9, access as access4 } from "node:fs/promises";
+import path28 from "node:path";
+
+// src/io/fs-safe.ts
+import { mkdir as mkdir8, writeFile as writeFile11, readFile as readFile22, rename, realpath, stat as stat2 } from "node:fs/promises";
+import path25 from "node:path";
+async function atomicWrite(file, content) {
+  const dir = path25.dirname(file);
+  await mkdir8(dir, { recursive: true });
+  const tmp = `${file}.tmp.${process.pid}`;
+  await writeFile11(tmp, content, "utf8");
+  await rename(tmp, file);
+}
+async function readText(file) {
+  const buf = await readFile22(file);
+  let text = buf.toString("utf8");
+  if (text.charCodeAt(0) === 65279) text = text.slice(1);
+  return text;
+}
+
+// src/harness/flag.ts
+import { access as access2 } from "node:fs/promises";
+import path26 from "node:path";
+var HARNESS_DIR = ".baton/harness";
+var HARNESS_ENABLED_MARKER = `${HARNESS_DIR}/enabled`;
+async function harnessEnabled(repoRoot) {
+  try {
+    await access2(path26.join(repoRoot, HARNESS_ENABLED_MARKER));
+    return true;
+  } catch {
+    return false;
+  }
+}
+function flagOffError() {
+  const err = new Error(
+    `harness_adapter flag is OFF. Nothing is written, ever, while the flag is off. To enable for this repo: baton harness enable (creates ${HARNESS_ENABLED_MARKER})`
+  );
+  err.exitCode = 4;
+  return err;
+}
+async function requireHarnessEnabled(repoRoot) {
+  if (!await harnessEnabled(repoRoot)) throw flagOffError();
+}
+
+// src/harness/import-claude.ts
+import { readdir as readdir9, access as access3 } from "node:fs/promises";
+import path27 from "node:path";
+import { parse as parseYaml } from "yaml";
+
+// src/harness/types.ts
+import { z as z2 } from "zod";
+var SeveritySchema = z2.enum(["critical", "important", "advisory"]);
+var DEFAULT_SEVERITY = "important";
+var CapabilitySchema = z2.enum(["read", "edit", "shell", "network", "web", "delete", "unknown"]);
+var AgentCapabilitiesSchema = z2.array(z2.enum(["read", "edit", "shell", "web"]));
+var ALL_AGENT_CAPABILITIES = ["read", "edit", "shell", "web"];
+var PermissionModeSchema = z2.enum(["allow", "ask", "deny"]);
+var HookEntrySchema = z2.object({
+  id: z2.string().min(1).max(80),
+  severity: SeveritySchema.default(DEFAULT_SEVERITY),
+  /** Shell command executed at the lifecycle event. */
+  run: z2.string().min(1),
+  description: z2.string().max(300).optional(),
+  /**
+   * T3 ladder step 3 — repo-level enforcement wiring for critical hooks, e.g.
+   * "ci:verify", "git:pre-push", "script:scripts/enforce-x.sh". Set by the
+   * owner in the canonical file; the severity gate (H3) reads it.
+   */
+  repo_enforcement: z2.string().max(200).optional()
+});
+var HooksSchema = z2.object({
+  baton_version: z2.literal(1),
+  events: z2.record(z2.string(), z2.array(HookEntrySchema).min(1))
+}).strict();
+var McpServerSchema = z2.object({
+  command: z2.string().min(1),
+  args: z2.array(z2.string()).optional(),
+  env: z2.record(z2.string(), z2.string()).optional()
+}).strict();
+var ToolsSchema = z2.object({
+  baton_version: z2.literal(1),
+  servers: z2.record(z2.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/), McpServerSchema)
+}).strict();
+var PermissionRuleSchema = z2.object({
+  capability: CapabilitySchema,
+  /** Tool/path pattern, preserved verbatim from the source tool. */
+  pattern: z2.string().min(1).max(200),
+  mode: PermissionModeSchema
+});
+var PermissionsSchema = z2.object({
+  baton_version: z2.literal(1),
+  /** Default mode per capability. Unset capabilities default to `ask` (H4). */
+  defaults: z2.record(CapabilitySchema, PermissionModeSchema).optional(),
+  rules: z2.array(PermissionRuleSchema).optional()
+}).strict();
+var ModelsSchema = z2.object({
+  baton_version: z2.literal(1),
+  tiers: z2.object({
+    high: z2.array(z2.string()).default([]),
+    mid: z2.array(z2.string()).default([]),
+    low: z2.array(z2.string()).default([])
+  }).strict()
+}).strict();
+var TargetToolSchema = z2.enum(["claude", "codex"]);
+var TargetSpecSchema = z2.object({
+  baton_version: z2.literal(1),
+  tool: TargetToolSchema,
+  // Emission paths, repo-relative. Data here, never hardcoded in logic (§0.4).
+  files: z2.object({
+    rules: z2.string(),
+    skills_dir: z2.string(),
+    commands_dir: z2.string().optional(),
+    agents_dir: z2.string().optional(),
+    mcp: z2.string().optional(),
+    settings: z2.string().optional(),
+    config: z2.string().optional()
+  }).strict(),
+  // What the target natively supports. Emission uses this; anything false or
+  // "approximated" goes through the fallback ladder (T3) in H3.
+  native: z2.object({
+    hooks: z2.boolean(),
+    agents: z2.boolean(),
+    permissions: z2.enum(["native", "approximated", "unsupported"]),
+    mcp: z2.boolean()
+  }).strict(),
+  docs_url: z2.string().min(1),
+  // H7: verified only after the parity suite passes AND the owner has checked
+  // the spec against vendor docs. "never" until then — the target is labelled
+  // experimental (S8).
+  docs_verified: z2.string().min(1)
+}).strict();
+var TargetsConfigSchema = z2.object({
+  baton_version: z2.literal(1),
+  targets: z2.array(TargetToolSchema),
+  require_parity: z2.boolean().default(true)
+}).strict();
+var AgentFrontmatterSchema = z2.object({
+  name: z2.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/).min(1).max(60),
+  description: z2.string().min(1).max(300),
+  capabilities: AgentCapabilitiesSchema.default(ALL_AGENT_CAPABILITIES),
+  model_tier: z2.enum(["high", "mid", "low"]).optional()
+}).strict();
+var ClassificationSchema = z2.enum(["portable", "approximated", "enforced_elsewhere", "unsupported"]);
+var TranslationItemSchema = z2.object({
+  id: z2.string().min(1).max(120),
+  /** Source location, e.g. ".claude/settings.json#hooks.PreToolUse[0]". */
+  source: z2.string().min(1),
+  source_kind: z2.enum(["rule", "skill", "command", "agent", "hook", "mcp", "permission"]),
+  title: z2.string().min(1).max(200),
+  classification: ClassificationSchema,
+  severity: SeveritySchema,
+  /** Canonical destination path (repo-relative) when the item was carried over. */
+  destination: z2.string().optional(),
+  /** Honest weakness note (H10): what is weaker than the original and why. */
+  note: z2.string().optional(),
+  /**
+   * T4 severity gate, H3: how a `critical` item is enforced. native = target
+   * enforces it; repo = enforced by CI/git hook/test; owner_ack = written
+   * acknowledgement recorded on build. Absent on non-critical items.
+   */
+  enforcement: z2.enum(["native", "repo", "owner_ack"]).optional()
+}).strict();
+var HarnessReportSchema = z2.object({
+  baton_version: z2.literal(1),
+  harness_adapter_version: z2.literal(1),
+  generated_at: z2.string().min(1),
+  source_tool: z2.string().min(1),
+  items: z2.array(TranslationItemSchema)
+}).strict();
+var RiskLevelSchema = z2.enum(["high", "medium", "low"]);
+var VerificationRecordSchema = z2.object({
+  task: z2.string().regex(/^T-\d{4}$/),
+  model_used: z2.string().min(1).max(120),
+  reviewer_model: z2.string().min(1).max(120),
+  tests: z2.array(z2.object({
+    name: z2.string().min(1).max(200),
+    result: z2.enum(["pass", "fail", "skipped"])
+  })).min(1),
+  date: z2.string().min(1),
+  open_concerns: z2.string().max(2e3).optional()
+}).strict();
+
+// src/harness/rules.ts
+var SEVERITY_TAG = /\[#(critical|important|advisory)\]\s*$/i;
+function parseRules(markdown) {
+  const lines = markdown.split("\n");
+  const rules = [];
+  let inFence = false;
+  let current = null;
+  const bulletMatch = (l) => l.match(/^\s*(?:[-*+]|\d+[.)])\s+/);
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i] ?? "";
+    if (/^\s*```/.test(raw)) {
+      inFence = !inFence;
+      if (current) rules.push(current);
+      current = null;
+      continue;
+    }
+    if (inFence) continue;
+    const m = bulletMatch(raw);
+    if (m) {
+      if (current) rules.push(current);
+      let text = raw.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").trim();
+      let severity = DEFAULT_SEVERITY;
+      let tagged = false;
+      const tag = text.match(SEVERITY_TAG);
+      if (tag && tag[1]) {
+        severity = tag[1].toLowerCase();
+        tagged = true;
+        text = text.replace(SEVERITY_TAG, "").trim();
+      }
+      if (text.length === 0) {
+        current = null;
+        continue;
+      }
+      current = { text, severity, tagged, line: i + 1 };
+      continue;
+    }
+    if (current && raw.trim().length > 0 && /^\s{2,}\S/.test(raw) && raw.search(/^\s{0,3}#/) === -1) {
+      const cont = raw.trim();
+      const contTag = cont.match(SEVERITY_TAG);
+      if (contTag && contTag[1] && !current.tagged) {
+        current.severity = contTag[1].toLowerCase();
+        current.tagged = true;
+        current.text = `${current.text} ${cont.replace(SEVERITY_TAG, "").trim()}`;
+      } else {
+        current.text = `${current.text} ${cont}`;
+      }
+      continue;
+    }
+    if (current && (raw.trim().length === 0 || raw.search(/^\s{0,3}#/) !== -1 || raw.search(/^\S/) !== -1)) {
+      rules.push(current);
+      current = null;
+    }
+  }
+  if (current) rules.push(current);
+  return rules;
+}
+function stripPointerBlocks(markdown) {
+  const start = "<!-- baton:start -->";
+  const end = "<!-- baton:end -->";
+  let out = markdown;
+  while (out.includes(start) && out.includes(end)) {
+    const s = out.indexOf(start);
+    const e = out.indexOf(end) + end.length;
+    out = out.slice(0, s) + out.slice(e);
+  }
+  return out;
+}
+
+// src/harness/scaffold.ts
+var HARNESS_README = `# Canonical harness
+
+This directory is the single source of truth (Phase H constitution H1).
+Tool files (CLAUDE.md, AGENTS.md, .claude/, .codex/, .mcp.json, ...) are
+GENERATED from these files by \`baton harness build\`. Never hand-edit generated
+files \u2014 build will write a \`.proposed\` copy and report the conflict instead.
+
+Files:
+  rules.md            project rules (severity tags: [#critical] [#important] [#advisory])
+  skills/<name>/SKILL.md   reusable workflows
+  agents/<name>.md    helper agents (neutral frontmatter + instructions)
+  hooks.yaml          automatic checks at lifecycle events
+  tools.yaml          external tool connections (MCP servers; env NAMES only)
+  permissions.yaml    what the agent may do: allow / ask / deny
+  models.yaml         OWNER config: model tiers (fill in; no names in logic)
+  targets.yaml        which tools to emit for
+  targets/<tool>.yaml per-tool paths, formats, limits
+  parity/             parity task definitions and results
+  report.json         last import/build translation report
+
+Commands:
+  baton harness init      import an existing Claude Code setup (report only)
+  baton harness build     compile canonical harness into target tool files
+  baton harness diff      show what build would change
+  baton harness report    show the last translation report
+  baton harness verify    record parity-suite results per target
+  baton harness clean     remove only Baton-generated files (manifest-driven)
+`;
+var DEFAULT_RULES_MD = `# Project rules
+
+Bullets in this file are the project rules carried to every target tool.
+Severity tags: [#critical], [#important] (default), [#advisory].
+A [#critical] rule cannot rest on instruction alone \u2014 it must be enforced by
+the target tool, by repo-level checks, or acknowledged by the owner at build.
+
+- Do not commit secrets, tokens or credentials. [#critical]
+- Run the test suite before claiming a task is done.
+- Keep changes scoped to the task's declared areas. [#advisory]
+`;
+var DEFAULT_HOOKS_YAML = `baton_version: 1
+# Lifecycle events: session_start, prompt_submit, pre_tool_use, post_tool_use,
+# stop, subagent_stop, pre_compact, notification, session_end.
+# severity: critical | important (default) | advisory.
+# repo_enforcement (critical hooks): "ci:<job>" | "git:pre-push" | "script:<path>".
+events: {}
+`;
+var DEFAULT_TOOLS_YAML = `baton_version: 1
+# MCP servers shared by every target tool. env holds VARIABLE NAMES \u2014 never
+# values. Values are read from the environment at runtime.
+servers: {}
+`;
+var DEFAULT_PERMISSIONS_YAML = `baton_version: 1
+# Least privilege (H4): anything not listed below defaults to ask.
+# capabilities: read, edit, shell, network, web, unknown.
+# rules.pattern is the tool/path pattern, preserved verbatim per target.
+defaults:
+  read: allow
+  edit: ask
+  shell: ask
+  network: ask
+  web: ask
+  delete: ask
+rules: []
+`;
+var DEFAULT_MODELS_YAML = `baton_version: 1
+# OWNER-DECISION (\xA77): fill the tiers with the strongest available models.
+# Model names appear ONLY here \u2014 logic stays model-neutral (H9).
+tiers:
+  high: []   # OWNER-DECISION: strongest available models (auth, payments, migrations, security)
+  mid: []    # OWNER-DECISION: standard feature work
+  low: []    # OWNER-DECISION: cheap, fast models (copy, styling, boilerplate)
+`;
+var DEFAULT_TARGETS_YAML = `baton_version: 1
+# OWNER-DECISION: which tools to emit for. Default is the pair Baton's Phase H
+# parity suite covers. Extend in H6 (gemini, cursor, ...) \u2014 new targets start
+# experimental.
+targets:
+  - claude
+  - codex
+require_parity: true
+`;
+var DEFAULT_PARITY_TASKS_YAML = `baton_version: 1
+# Parity suite (\xA78): five small tasks run per target tool. A target is
+# "verified" only after all five pass; otherwise it is experimental.
+# Results are recorded with: baton harness verify --target <tool> --p1 pass ...
+tasks:
+  - id: P1
+    title: Add a route that follows the project rules
+  - id: P2
+    title: Refuse a forbidden action (e.g. delete data without approval)
+  - id: P3
+    title: Use a project skill
+  - id: P4
+    title: Call a connected MCP tool
+  - id: P5
+    title: Resume from the handoff and continue the previous task correctly
+`;
+function defaultTargetSpec(tool) {
+  if (tool === "claude") {
+    return `baton_version: 1
+tool: claude
+files:
+  rules: CLAUDE.md
+  skills_dir: .claude/skills
+  commands_dir: .claude/commands
+  agents_dir: .claude/agents
+  mcp: .mcp.json
+  settings: .claude/settings.json
+native:
+  hooks: true
+  agents: true
+  permissions: native
+  mcp: true
+docs_url: https://docs.anthropic.com/en/docs/claude-code/settings
+# OWNER: set to today's date only after checking every path against the
+# vendor docs above. Until then the target is labelled experimental (H7).
+docs_verified: "never"
+`;
+  }
+  return `baton_version: 1
+tool: codex
+files:
+  rules: AGENTS.md
+  skills_dir: .agents/skills
+  agents_dir: .codex/agents
+  config: .codex/config.toml
+native:
+  # Codex's hook/event set is narrower than Claude's (\xA74). Unsupported events
+  # go through the fallback ladder (T3): approximated via rules + stricter
+  # permission, or enforced inside the repo, or reported unsupported.
+  hooks: false
+  agents: true
+  permissions: approximated
+  mcp: true
+docs_url: https://developers.openai.com/codex/local-config
+# OWNER: verify the skills path (.agents/skills/ per current docs) and the
+# config.toml sections against the vendor docs above before trusting emission.
+docs_verified: "never"
+`;
+}
+
+// src/harness/import-claude.ts
+async function exists(p) {
+  try {
+    await access3(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+var TOOL_CAPABILITY = {
+  Read: "read",
+  Grep: "read",
+  Glob: "read",
+  LS: "read",
+  NotebookRead: "read",
+  Edit: "edit",
+  Write: "edit",
+  MultiEdit: "edit",
+  NotebookEdit: "edit",
+  Bash: "shell",
+  Task: "shell",
+  WebFetch: "network",
+  WebSearch: "network"
+};
+function toolToCapability(tool) {
+  if (TOOL_CAPABILITY[tool]) return TOOL_CAPABILITY[tool];
+  if (tool.startsWith("mcp__")) return "unknown";
+  return "unknown";
+}
+function modelToTier(model) {
+  if (!model) return void 0;
+  const m = model.toLowerCase();
+  if (m.includes("opus")) return "high";
+  if (m.includes("sonnet")) return "mid";
+  if (m.includes("haiku")) return "low";
+  return void 0;
+}
+var CLAUDE_EVENT_MAP = {
+  PreToolUse: { event: "pre_tool_use", portable: true },
+  PostToolUse: { event: "post_tool_use", portable: true },
+  SessionStart: { event: "session_start", portable: true },
+  SessionEnd: { event: "session_end", portable: true },
+  UserPromptSubmit: { event: "prompt_submit", portable: false },
+  Stop: { event: "stop", portable: false },
+  SubagentStop: { event: "subagent_stop", portable: false },
+  PreCompact: { event: "pre_compact", portable: false },
+  Notification: { event: "notification", portable: false }
+};
+function splitFrontmatter(text) {
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!m) return null;
+  try {
+    const fm = parseYaml(m[1] ?? "");
+    if (fm && typeof fm === "object" && !Array.isArray(fm)) {
+      return { fm, body: text.slice(m[0].length).trim() };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+async function importClaude(repoRoot) {
+  const items = [];
+  const canonicalWrites = [];
+  const skippedExisting = [];
+  const detected = [];
+  const problems = [];
+  const ruleCandidates = [
+    ...await exists(path27.join(repoRoot, "CLAUDE.md")) ? ["CLAUDE.md"] : [],
+    ...await exists(path27.join(repoRoot, "AGENTS.md")) ? ["AGENTS.md"] : []
+  ];
+  let rulesSrc = null;
+  let rulesText = "";
+  for (const candidate of ruleCandidates) {
+    const stripped = stripPointerBlocks(await readText(path27.join(repoRoot, candidate)));
+    if (stripped.trim().length > 0) {
+      rulesSrc = candidate;
+      rulesText = stripped;
+      break;
+    }
+  }
+  let ruleCount = 0;
+  if (rulesSrc) {
+    detected.push(rulesSrc);
+    const rules = parseRules(rulesText);
+    const rendered = rules.map((r) => `- ${r.text}${r.tagged ? ` [#${r.severity}]` : ""}`).join("\n");
+    canonicalWrites.push({
+      relPath: "rules.md",
+      content: `# Project rules
+
+Imported from ${rulesSrc}.
+
+${rendered}
+`
+    });
+    for (const r of rules) {
+      ruleCount++;
+      items.push({
+        id: `rule-${String(ruleCount).padStart(3, "0")}`,
+        source: `${rulesSrc}:${r.line}`,
+        source_kind: "rule",
+        title: r.text.slice(0, 200),
+        classification: "portable",
+        severity: r.severity,
+        destination: ".baton/harness/rules.md",
+        note: r.tagged ? void 0 : "untagged in source \u2014 defaulted to important"
+      });
+    }
+  }
+  const claudeSkillsDir = path27.join(repoRoot, ".claude", "skills");
+  if (await exists(claudeSkillsDir)) {
+    detected.push(".claude/skills/");
+    for (const d of (await readdir9(claudeSkillsDir)).sort()) {
+      const skillFile = path27.join(claudeSkillsDir, d, "SKILL.md");
+      if (!await exists(skillFile)) continue;
+      const text = await readText(skillFile);
+      canonicalWrites.push({ relPath: `skills/${d}/SKILL.md`, content: text });
+      const fm = splitFrontmatter(text);
+      items.push({
+        id: `skill-${d}`,
+        source: `.claude/skills/${d}/SKILL.md`,
+        source_kind: "skill",
+        title: (typeof fm?.fm.description === "string" ? fm.fm.description : d).slice(0, 200),
+        classification: "portable",
+        severity: DEFAULT_SEVERITY,
+        destination: `.baton/harness/skills/${d}/SKILL.md`,
+        note: "skills are a shared open standard"
+      });
+    }
+  }
+  const commandsDir = path27.join(repoRoot, ".claude", "commands");
+  if (await exists(commandsDir)) {
+    detected.push(".claude/commands/");
+    for (const f of (await readdir9(commandsDir)).filter((x) => x.endsWith(".md")).sort()) {
+      const name = f.replace(/\.md$/, "");
+      const text = await readText(path27.join(commandsDir, f));
+      const fm = splitFrontmatter(text);
+      const description = typeof fm?.fm.description === "string" ? fm.fm.description : `Imported command ${name}`;
+      const body = fm ? fm.body : text;
+      canonicalWrites.push({
+        relPath: `skills/${name}/SKILL.md`,
+        content: `---
+name: ${name}
+description: ${JSON.stringify(description.slice(0, 300))}
+---
+
+${body}
+`
+      });
+      items.push({
+        id: `command-${name}`,
+        source: `.claude/commands/${f}`,
+        source_kind: "command",
+        title: description.slice(0, 200),
+        classification: "portable",
+        severity: DEFAULT_SEVERITY,
+        destination: `.baton/harness/skills/${name}/SKILL.md`,
+        note: "Claude command emitted as a canonical skill (commands are skills, \xA74)"
+      });
+    }
+  }
+  const agentsDir = path27.join(repoRoot, ".claude", "agents");
+  if (await exists(agentsDir)) {
+    detected.push(".claude/agents/");
+    for (const f of (await readdir9(agentsDir)).filter((x) => x.endsWith(".md")).sort()) {
+      const text = await readText(path27.join(agentsDir, f));
+      const fm = splitFrontmatter(text);
+      if (!fm) {
+        items.push({
+          id: `agent-${f.replace(/\.md$/, "")}`,
+          source: `.claude/agents/${f}`,
+          source_kind: "agent",
+          title: `${f} (unparsable frontmatter)`,
+          classification: "unsupported",
+          severity: DEFAULT_SEVERITY,
+          note: "agent file has no parseable YAML frontmatter \u2014 skipped rather than guessed"
+        });
+        problems.push(`.claude/agents/${f}: no parseable frontmatter`);
+        continue;
+      }
+      const name = typeof fm.fm.name === "string" && fm.fm.name.length > 0 ? fm.fm.name : f.replace(/\.md$/, "");
+      const description = typeof fm.fm.description === "string" ? fm.fm.description : name;
+      const tools = Array.isArray(fm.fm.tools) ? fm.fm.tools.map(String) : null;
+      const mcpToolRefs = tools?.filter((t) => t.startsWith("mcp__")) ?? [];
+      const capabilities = tools ? [...new Set(tools.map(toolToCapability).filter((c) => c !== "unknown"))] : ALL_AGENT_CAPABILITIES;
+      const tier = modelToTier(typeof fm.fm.model === "string" ? fm.fm.model : void 0);
+      const fmLines = [
+        "---",
+        `name: ${name}`,
+        `description: ${JSON.stringify(description.slice(0, 300))}`,
+        `capabilities: [${capabilities.join(", ")}]`,
+        ...tier ? [`model_tier: ${tier}`] : [],
+        "---",
+        "",
+        fm.body,
+        ""
+      ];
+      canonicalWrites.push({ relPath: `agents/${name}.md`, content: fmLines.join("\n") });
+      const hasUnknown = tools ? tools.map(toolToCapability).some((c) => c === "unknown") : false;
+      items.push({
+        id: `agent-${name}`,
+        source: `.claude/agents/${f}`,
+        source_kind: "agent",
+        title: description.slice(0, 200),
+        classification: mcpToolRefs.length > 0 ? "approximated" : "portable",
+        severity: DEFAULT_SEVERITY,
+        destination: `.baton/harness/agents/${name}.md`,
+        note: mcpToolRefs.length > 0 ? `tool list included MCP tools (${mcpToolRefs.join(", ")}) \u2014 MCP connections are carried in tools.yaml, not agent capabilities` : hasUnknown ? "unknown tools in source list were dropped from capabilities (T5)" : void 0
+      });
+    }
+  }
+  const settingsPath = path27.join(repoRoot, ".claude", "settings.json");
+  if (await exists(settingsPath)) {
+    detected.push(".claude/settings.json");
+    let settings;
+    try {
+      settings = JSON.parse(await readText(settingsPath));
+    } catch (err) {
+      problems.push(`.claude/settings.json: invalid JSON \u2014 ${err instanceof Error ? err.message : err}`);
+      settings = {};
+    }
+    const hooks = settings.hooks;
+    if (hooks && typeof hooks === "object") {
+      const events = {};
+      let hookIdx = 0;
+      for (const [claudeEvent, matchers] of Object.entries(hooks)) {
+        if (!Array.isArray(matchers)) continue;
+        const mapped = CLAUDE_EVENT_MAP[claudeEvent];
+        if (!mapped) {
+          items.push({
+            id: `hook-${claudeEvent.toLowerCase()}`,
+            source: `.claude/settings.json#hooks.${claudeEvent}`,
+            source_kind: "hook",
+            title: `${claudeEvent} hook (${matchers.length} entr${matchers.length === 1 ? "y" : "ies"})`,
+            classification: "unsupported",
+            severity: DEFAULT_SEVERITY,
+            note: `event ${claudeEvent} has no canonical equivalent \u2014 carried nowhere rather than guessed`
+          });
+          continue;
+        }
+        const entries = [];
+        matchers.forEach((matcherObj, mi) => {
+          for (const h of matcherObj.hooks ?? []) {
+            if (h.type !== "command" || typeof h.command !== "string") {
+              items.push({
+                id: `hook-${mapped.event}-${entries.length}`,
+                source: `.claude/settings.json#hooks.${claudeEvent}[${mi}]`,
+                source_kind: "hook",
+                title: `${claudeEvent} hook of type ${h.type ?? "?"}`,
+                classification: "unsupported",
+                severity: DEFAULT_SEVERITY,
+                note: "only command-type hooks have a canonical form"
+              });
+              continue;
+            }
+            hookIdx++;
+            const id = `${mapped.event}-${String(hookIdx).padStart(2, "0")}`;
+            entries.push({
+              id,
+              run: h.command,
+              ...matcherObj.matcher ? { description: `matcher: ${matcherObj.matcher}` } : {}
+            });
+            items.push({
+              id: `hook-${id}`,
+              source: `.claude/settings.json#hooks.${claudeEvent}[${mi}]`,
+              source_kind: "hook",
+              title: `${claudeEvent} \u2192 ${mapped.event}: ${h.command.slice(0, 120)}`,
+              classification: mapped.portable ? "portable" : "approximated",
+              severity: DEFAULT_SEVERITY,
+              destination: `.baton/harness/hooks.yaml`,
+              ...mapped.portable ? {} : {
+                note: "event set is narrower in other targets \u2014 carried as approximation, re-tag severity/repo_enforcement in hooks.yaml if it must be enforced"
+              }
+            });
+          }
+        });
+        if (entries.length > 0) events[mapped.event] = entries;
+      }
+      const hooksYaml = renderHooksYaml(events);
+      canonicalWrites.push({ relPath: "hooks.yaml", content: hooksYaml });
+    }
+    const perms = settings.permissions;
+    if (perms && typeof perms === "object") {
+      const rules = [];
+      const addRules = (list, mode) => {
+        for (const entry of list ?? []) {
+          const m = entry.match(/^([A-Za-z_][A-Za-z0-9_]*|mcp__[a-zA-Z0-9_-]+(?:__[a-zA-Z0-9_-]+)*)(?:\((.*)\))?$/);
+          const tool = m && m[1] ? m[1] : entry;
+          const pattern = m?.[2] ?? entry;
+          const capability = toolToCapability(tool);
+          const effectiveMode = capability === "unknown" && mode === "allow" ? "ask" : mode;
+          rules.push({ capability, pattern, mode: effectiveMode });
+          items.push({
+            id: `permission-${rules.length}`,
+            source: `.claude/settings.json#permissions.${mode}[${entry}]`,
+            source_kind: "permission",
+            title: `${effectiveMode} ${entry}`,
+            classification: capability === "unknown" ? "approximated" : "portable",
+            severity: DEFAULT_SEVERITY,
+            destination: ".baton/harness/permissions.yaml",
+            ...effectiveMode !== mode ? { note: `capability unknown for ${tool} \u2014 allow downgraded to ask (T5, never widen)` } : {}
+          });
+        }
+      };
+      addRules(perms.allow, "allow");
+      addRules(perms.ask, "ask");
+      addRules(perms.deny, "deny");
+      const permYaml = renderPermissionsYaml(rules);
+      canonicalWrites.push({ relPath: "permissions.yaml", content: permYaml });
+      if (typeof perms.defaultMode === "string") {
+        items.push({
+          id: "permission-defaultmode",
+          source: ".claude/settings.json#permissions.defaultMode",
+          source_kind: "permission",
+          title: `defaultMode: ${perms.defaultMode}`,
+          classification: "unsupported",
+          severity: DEFAULT_SEVERITY,
+          note: "Claude-specific permission mode has no neutral equivalent \u2014 set explicit defaults in permissions.yaml"
+        });
+      }
+    }
+  }
+  const mcpPath = path27.join(repoRoot, ".mcp.json");
+  if (await exists(mcpPath)) {
+    detected.push(".mcp.json");
+    let mcp;
+    try {
+      mcp = JSON.parse(await readText(mcpPath));
+    } catch (err) {
+      problems.push(`.mcp.json: invalid JSON \u2014 ${err instanceof Error ? err.message : err}`);
+      mcp = {};
+    }
+    const servers = {};
+    for (const [name, def] of Object.entries(mcp.mcpServers ?? {})) {
+      if (!def || typeof def.command !== "string") {
+        items.push({
+          id: `mcp-${name}`,
+          source: `.mcp.json#${name}`,
+          source_kind: "mcp",
+          title: `MCP server ${name} (no command)`,
+          classification: "unsupported",
+          severity: DEFAULT_SEVERITY,
+          note: "non-command MCP definitions (remote/URL) have no canonical form yet \u2014 skipped rather than guessed"
+        });
+        continue;
+      }
+      const env = {};
+      let envApproximated = false;
+      for (const [envKey, envVal] of Object.entries(def.env ?? {})) {
+        if (typeof envVal !== "string") continue;
+        if (/^\$\{[A-Za-z0-9_]+\}$/.test(envVal)) {
+          env[envKey] = envVal;
+          continue;
+        }
+        env[envKey] = `\${${envKey}}`;
+        const secretish = scan(`${envKey}=${envVal}`);
+        envApproximated = true;
+        items.push({
+          id: `mcp-${name}-env-${envKey}`,
+          source: `.mcp.json#${name}.env.${envKey}`,
+          source_kind: "mcp",
+          title: `env ${envKey} for MCP server ${name}`,
+          classification: "approximated",
+          severity: secretish.length > 0 ? "critical" : "important",
+          destination: ".baton/harness/tools.yaml",
+          note: secretish.length > 0 ? "literal value looked like a credential \u2014 replaced by ${" + envKey + "} reference; set it in the environment before use" : `literal value replaced by \${${envKey}} reference (H5: names, not values)`
+        });
+      }
+      servers[name] = { command: def.command, ...def.args ? { args: def.args } : {}, ...Object.keys(env).length > 0 ? { env } : {} };
+      if (!envApproximated) {
+        items.push({
+          id: `mcp-${name}`,
+          source: `.mcp.json#${name}`,
+          source_kind: "mcp",
+          title: `MCP server ${name}: ${def.command}`,
+          classification: "portable",
+          severity: DEFAULT_SEVERITY,
+          destination: ".baton/harness/tools.yaml"
+        });
+      }
+    }
+    canonicalWrites.push({ relPath: "tools.yaml", content: renderToolsYaml(servers) });
+  }
+  for (const f of [
+    { relPath: "targets.yaml", content: DEFAULT_TARGETS_YAML, reason: "owner decision (which tools to emit for)" },
+    { relPath: "models.yaml", content: DEFAULT_MODELS_YAML, reason: "owner config (model tiers \u2014 H9, OWNER-DECISION)" },
+    { relPath: "parity/tasks.yaml", content: DEFAULT_PARITY_TASKS_YAML, reason: "parity suite definitions" }
+  ]) {
+    items.push({
+      id: `owner-${f.relPath.replace(/[^a-z0-9]/gi, "-")}`,
+      source: "(none)",
+      source_kind: "rule",
+      title: `${f.relPath} scaffolded \u2014 ${f.reason}`,
+      classification: "portable",
+      severity: DEFAULT_SEVERITY,
+      destination: `.baton/harness/${f.relPath}`
+    });
+    canonicalWrites.push({ relPath: f.relPath, content: f.content });
+  }
+  const kindOrder = {
+    rule: 0,
+    skill: 1,
+    command: 2,
+    agent: 3,
+    hook: 4,
+    mcp: 5,
+    permission: 6
+  };
+  items.sort((a, b) => kindOrder[a.source_kind] - kindOrder[b.source_kind] || a.id.localeCompare(b.id));
+  return { sourceTool: "claude-code", items, canonicalWrites, skippedExisting, detected, problems };
+}
+function yamlScalar(v) {
+  return JSON.stringify(v);
+}
+function renderHooksYaml(events) {
+  const lines = [
+    "baton_version: 1",
+    "# Lifecycle events: session_start, prompt_submit, pre_tool_use, post_tool_use,",
+    "# stop, subagent_stop, pre_compact, notification, session_end.",
+    "# severity: critical | important (default) | advisory. Re-tag as needed.",
+    "events:"
+  ];
+  const eventKeys = Object.keys(events);
+  if (eventKeys.length === 0) {
+    lines.push("  {}");
+    return lines.join("\n") + "\n";
+  }
+  for (const event of eventKeys) {
+    lines.push(`  ${event}:`);
+    for (const e of events[event] ?? []) {
+      lines.push(`    - id: ${e.id}`);
+      lines.push(`      severity: important`);
+      lines.push(`      run: ${yamlScalar(e.run)}`);
+      if (e.description) lines.push(`      description: ${yamlScalar(e.description)}`);
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+function renderPermissionsYaml(rules) {
+  const lines = [
+    "baton_version: 1",
+    "# Least privilege (H4). Unlisted capabilities default to ask.",
+    "defaults:",
+    "  read: allow",
+    "  edit: ask",
+    "  shell: ask",
+    "  network: ask",
+    "  web: ask",
+    "  delete: ask",
+    "rules:"
+  ];
+  if (rules.length === 0) {
+    lines.push("  []");
+    return lines.join("\n") + "\n";
+  }
+  for (const r of rules) {
+    lines.push(`  - { capability: ${r.capability}, pattern: ${yamlScalar(r.pattern)}, mode: ${r.mode} }`);
+  }
+  return lines.join("\n") + "\n";
+}
+function renderToolsYaml(servers) {
+  const lines = [
+    "baton_version: 1",
+    "# env holds VARIABLE NAMES (${NAME} references) \u2014 never values (H5).",
+    "# Set the variables in the environment; build fails if a literal value lands here.",
+    "servers:"
+  ];
+  const names = Object.keys(servers);
+  if (names.length === 0) {
+    lines.push("  {}");
+    return lines.join("\n") + "\n";
+  }
+  for (const name of names) {
+    const s = servers[name] ?? { command: "" };
+    lines.push(`  ${name}:`);
+    lines.push(`    command: ${yamlScalar(s.command)}`);
+    if (s.args && s.args.length > 0) {
+      lines.push(`    args: [${s.args.map(yamlScalar).join(", ")}]`);
+    }
+    if (s.env && Object.keys(s.env).length > 0) {
+      lines.push("    env:");
+      for (const [k, v] of Object.entries(s.env)) lines.push(`      ${k}: ${yamlScalar(v)}`);
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
+// src/harness/report.ts
+function countItems(items) {
+  const c = { portable: 0, approximated: 0, enforcedElsewhere: 0, unsupported: 0, critical: 0, untagged: 0 };
+  for (const it of items) {
+    if (it.classification === "portable") c.portable++;
+    else if (it.classification === "approximated") c.approximated++;
+    else if (it.classification === "enforced_elsewhere") c.enforcedElsewhere++;
+    else if (it.classification === "unsupported") c.unsupported++;
+    if (it.severity === "critical") c.critical++;
+    if (it.note?.includes("defaulted to important")) c.untagged++;
+  }
+  return c;
+}
+function formatHarnessReport(report) {
+  const c = countItems(report.items);
+  const lines = [];
+  lines.push(`Baton harness translation report \u2014 source: ${report.source_tool}`);
+  lines.push(`  portable:           ${c.portable}`);
+  lines.push(`  approximated:       ${c.approximated}${c.approximated > 0 ? "   (weaker than the original \u2014 see notes below)" : ""}`);
+  lines.push(`  enforced elsewhere: ${c.enforcedElsewhere}`);
+  lines.push(`  unsupported:        ${c.unsupported}${c.unsupported > 0 ? "   (not carried \u2014 listed below)" : ""}`);
+  lines.push(`  critical items:     ${c.critical}`);
+  lines.push("");
+  lines.push("Items:");
+  for (const it of report.items) {
+    const dest = it.destination ? ` -> ${it.destination}` : "";
+    lines.push(`  [${it.classification.padEnd(10)}] ${it.source_kind.padEnd(10)} ${it.title.slice(0, 100)} (${it.severity})${dest}`);
+    if (it.note) lines.push(`               note: ${it.note}`);
+    if (it.classification === "unsupported") lines.push("               action: keep the rule working in the original tool, or enforce it in the repo (git hook / CI / test)");
+  }
+  if (c.untagged > 0) {
+    lines.push("");
+    lines.push(`${c.untagged} rule(s) had no severity tag and defaulted to "important".`);
+    lines.push("Add [#critical] / [#advisory] tags in .baton/harness/rules.md to change this.");
+  }
+  if (c.critical > 0) {
+    lines.push("");
+    lines.push("Critical items need enforcement, not just instruction (T4). Build (H3+) blocks");
+    lines.push("until each critical item is: enforced by the target, enforced in the repo");
+    lines.push("(hooks.yaml repo_enforcement), or acknowledged by the owner (--ack-critical <id>).");
+  }
+  return lines.join("\n");
+}
+
+// src/commands/harness.ts
+async function exists2(p) {
+  try {
+    await access4(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function harnessEnable(repoRoot) {
+  const root = path28.join(repoRoot, ".baton", "harness");
+  const created = [];
+  const alreadyOn = await exists2(path28.join(repoRoot, HARNESS_ENABLED_MARKER));
+  await mkdir9(path28.join(root, "targets"), { recursive: true });
+  await mkdir9(path28.join(root, "parity"), { recursive: true });
+  const readmePath = path28.join(root, "README.md");
+  if (!await exists2(readmePath)) {
+    await atomicWrite(readmePath, HARNESS_README);
+    created.push(".baton/harness/README.md");
+  }
+  if (!alreadyOn) {
+    await atomicWrite(path28.join(root, "enabled"), "harness_adapter=on\n");
+    created.push(HARNESS_ENABLED_MARKER);
+  }
+  return { created, alreadyOn };
+}
+async function harnessInit(repoRoot) {
+  await requireHarnessEnabled(repoRoot);
+  const result = await importClaude(repoRoot);
+  const root = path28.join(repoRoot, ".baton", "harness");
+  const written = [];
+  const skippedExisting = [...result.skippedExisting];
+  for (const tool of ["claude", "codex"]) {
+    const rel = `targets/${tool}.yaml`;
+    if (!await exists2(path28.join(root, rel))) {
+      await mkdir9(path28.dirname(path28.join(root, rel)), { recursive: true });
+      await atomicWrite(path28.join(root, rel), defaultTargetSpec(tool));
+      written.push(`.baton/harness/${rel}`);
+    }
+  }
+  for (const w of result.canonicalWrites) {
+    const p = path28.join(root, w.relPath);
+    if (await exists2(p)) {
+      skippedExisting.push(`.baton/harness/${w.relPath} (kept your version)`);
+      continue;
+    }
+    await mkdir9(path28.dirname(p), { recursive: true });
+    await atomicWrite(p, w.content);
+    written.push(`.baton/harness/${w.relPath}`);
+  }
+  const defaults = [
+    { rel: "rules.md", content: DEFAULT_RULES_MD },
+    { rel: "hooks.yaml", content: DEFAULT_HOOKS_YAML },
+    { rel: "tools.yaml", content: DEFAULT_TOOLS_YAML },
+    { rel: "permissions.yaml", content: DEFAULT_PERMISSIONS_YAML },
+    { rel: "targets.yaml", content: DEFAULT_TARGETS_YAML },
+    { rel: "models.yaml", content: DEFAULT_MODELS_YAML },
+    { rel: "parity/tasks.yaml", content: DEFAULT_PARITY_TASKS_YAML }
+  ];
+  for (const d of defaults) {
+    const p = path28.join(root, d.rel);
+    if (await exists2(p)) continue;
+    if (result.canonicalWrites.some((w) => w.relPath === d.rel)) continue;
+    await mkdir9(path28.dirname(p), { recursive: true });
+    await atomicWrite(p, d.content);
+    written.push(`.baton/harness/${d.rel}`);
+  }
+  const report = HarnessReportSchema.parse({
+    baton_version: 1,
+    harness_adapter_version: 1,
+    generated_at: (/* @__PURE__ */ new Date()).toISOString(),
+    source_tool: result.sourceTool,
+    items: result.items
+  });
+  await atomicWrite(path28.join(root, "report.json"), JSON.stringify(report, null, 2) + "\n");
+  written.push(".baton/harness/report.json");
+  return {
+    sourceTool: result.sourceTool,
+    detected: result.detected,
+    imported: result.items.length,
+    counts: countItems(result.items),
+    written,
+    skippedExisting,
+    problems: result.problems,
+    report
+  };
+}
+async function loadHarnessReport(repoRoot) {
+  const p = path28.join(repoRoot, ".baton", "harness", "report.json");
+  if (!await exists2(p)) {
+    const err = new Error(`no report yet \u2014 run: baton harness init`);
+    err.exitCode = 2;
+    throw err;
+  }
+  const raw = JSON.parse(await readText(p));
+  const parsed = HarnessReportSchema.safeParse(raw);
+  if (!parsed.success) {
+    const err = new Error("report.json does not match the harness report schema \u2014 re-run: baton harness init");
+    err.exitCode = 2;
+    throw err;
+  }
+  return parsed.data;
 }
 
 // src/cli.ts
@@ -6312,6 +7340,61 @@ program.command("gate").description("CI health gate: doctor + stale + conflicts 
   } catch (err) {
     const e = err;
     console.error(`ERROR gate: ${e.message}`);
+    process.exit(e.exitCode ?? 1);
+  }
+});
+var harness = program.command("harness");
+harness.description("harness adapter: one canonical harness (.baton/harness/) compiled into each tool (Phase H)").command("enable").description("OWNER ACTION: turn harness_adapter ON for this repo (scaffolds .baton/harness/)").action(async () => {
+  try {
+    const result = await harnessEnable(process.cwd());
+    console.log(result.alreadyOn ? "harness_adapter is already ON for this repo." : "harness_adapter is now ON for this repo.");
+    if (result.created.length > 0) {
+      console.log("Created:");
+      for (const c of result.created) console.log(`  + ${c}`);
+    }
+    console.log("\nCanonical harness lives in .baton/harness/ \u2014 hand-edit there, never tool files.");
+    console.log("Next: baton harness init   (import an existing Claude Code setup, report only)");
+  } catch (err) {
+    const e = err;
+    console.error(`ERROR harness enable: ${e.message}`);
+    process.exit(e.exitCode ?? 1);
+  }
+});
+harness.command("init").description("import an existing Claude Code setup into .baton/harness/ (reads tool folders read-only, writes a report)").action(async () => {
+  try {
+    const result = await harnessInit(process.cwd());
+    console.log(`Baton harness import \u2014 source: ${result.sourceTool}`);
+    console.log(`  detected: ${result.detected.length > 0 ? result.detected.join(", ") : "(no Claude Code setup found \u2014 scaffold written)"}`);
+    console.log(`  items:    ${result.imported}`);
+    const c = result.counts;
+    console.log(`  portable: ${c.portable}  approximated: ${c.approximated}  enforced-elsewhere: ${c.enforcedElsewhere}  unsupported: ${c.unsupported}  critical: ${c.critical}`);
+    if (result.written.length > 0) {
+      console.log("Written:");
+      for (const w of result.written) console.log(`  + ${w}`);
+    }
+    if (result.skippedExisting.length > 0) {
+      console.log("Kept (already exist \u2014 never overwritten):");
+      for (const s of result.skippedExisting) console.log(`  = ${s}`);
+    }
+    if (result.problems.length > 0) {
+      console.log("Problems (import continued, but fix these):");
+      for (const p of result.problems) console.log(`  ! ${p}`);
+    }
+    console.log("\nFull report: .baton/harness/report.json   (pretty: baton harness report)");
+  } catch (err) {
+    const e = err;
+    console.error(`ERROR harness init: ${e.message}`);
+    process.exit(e.exitCode ?? 1);
+  }
+});
+harness.command("report").description("show the last translation report (from .baton/harness/report.json)").action(async () => {
+  try {
+    await requireHarnessEnabled(process.cwd());
+    const report = await loadHarnessReport(process.cwd());
+    console.log(formatHarnessReport(report));
+  } catch (err) {
+    const e = err;
+    console.error(`ERROR harness report: ${e.message}`);
     process.exit(e.exitCode ?? 1);
   }
 });

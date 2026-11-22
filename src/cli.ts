@@ -24,6 +24,9 @@ import { workers, formatWorkersOutput } from './commands/workers.js';
 import { leaseTake, leaseRelease, leaseList, formatLeaseTable } from './commands/lease.js';
 import { gate, formatGateOutput, gateInit } from './commands/gate.js';
 import { runMcpServer } from './mcp/server.js';
+import { harnessEnable, harnessInit, loadHarnessReport } from './commands/harness.js';
+import { requireHarnessEnabled } from './harness/flag.js';
+import { formatHarnessReport } from './harness/report.js';
 
 const program = new Command();
 program
@@ -728,6 +731,78 @@ program
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR gate: ${e.message}`);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+// baton harness — Phase H (Harness Adapter). The whole phase sits behind the
+// harness_adapter flag: default OFF, enabled per-repo by `baton harness enable`.
+const harness = program.command('harness');
+harness
+  .description('harness adapter: one canonical harness (.baton/harness/) compiled into each tool (Phase H)')
+  .command('enable')
+  .description('OWNER ACTION: turn harness_adapter ON for this repo (scaffolds .baton/harness/)')
+  .action(async () => {
+    try {
+      const result = await harnessEnable(process.cwd());
+      console.log(result.alreadyOn
+        ? 'harness_adapter is already ON for this repo.'
+        : 'harness_adapter is now ON for this repo.');
+      if (result.created.length > 0) {
+        console.log('Created:');
+        for (const c of result.created) console.log(`  + ${c}`);
+      }
+      console.log('\nCanonical harness lives in .baton/harness/ — hand-edit there, never tool files.');
+      console.log('Next: baton harness init   (import an existing Claude Code setup, report only)');
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error(`ERROR harness enable: ${e.message}`);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+harness
+  .command('init')
+  .description('import an existing Claude Code setup into .baton/harness/ (reads tool folders read-only, writes a report)')
+  .action(async () => {
+    try {
+      const result = await harnessInit(process.cwd());
+      console.log(`Baton harness import — source: ${result.sourceTool}`);
+      console.log(`  detected: ${result.detected.length > 0 ? result.detected.join(', ') : '(no Claude Code setup found — scaffold written)'}`);
+      console.log(`  items:    ${result.imported}`);
+      const c = result.counts;
+      console.log(`  portable: ${c.portable}  approximated: ${c.approximated}  enforced-elsewhere: ${c.enforcedElsewhere}  unsupported: ${c.unsupported}  critical: ${c.critical}`);
+      if (result.written.length > 0) {
+        console.log('Written:');
+        for (const w of result.written) console.log(`  + ${w}`);
+      }
+      if (result.skippedExisting.length > 0) {
+        console.log('Kept (already exist — never overwritten):');
+        for (const s of result.skippedExisting) console.log(`  = ${s}`);
+      }
+      if (result.problems.length > 0) {
+        console.log('Problems (import continued, but fix these):');
+        for (const p of result.problems) console.log(`  ! ${p}`);
+      }
+      console.log('\nFull report: .baton/harness/report.json   (pretty: baton harness report)');
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error(`ERROR harness init: ${e.message}`);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+harness
+  .command('report')
+  .description('show the last translation report (from .baton/harness/report.json)')
+  .action(async () => {
+    try {
+      await requireHarnessEnabled(process.cwd());
+      const report = await loadHarnessReport(process.cwd());
+      console.log(formatHarnessReport(report));
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error(`ERROR harness report: ${e.message}`);
       process.exit(e.exitCode ?? 1);
     }
   });
