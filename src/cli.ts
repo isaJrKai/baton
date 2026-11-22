@@ -24,9 +24,10 @@ import { workers, formatWorkersOutput } from './commands/workers.js';
 import { leaseTake, leaseRelease, leaseList, formatLeaseTable } from './commands/lease.js';
 import { gate, formatGateOutput, gateInit } from './commands/gate.js';
 import { runMcpServer } from './mcp/server.js';
-import { harnessEnable, harnessInit, loadHarnessReport } from './commands/harness.js';
+import { harnessEnable, harnessInit, loadHarnessReport, harnessClean, formatBuildResult } from './commands/harness.js';
 import { requireHarnessEnabled } from './harness/flag.js';
 import { formatHarnessReport } from './harness/report.js';
+import { harnessBuild } from './harness/build.js';
 
 const program = new Command();
 program
@@ -803,6 +804,70 @@ harness
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR harness report: ${e.message}`);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+harness
+  .command('build')
+  .description('compile the canonical harness into target tool files (T2)')
+  .option('--target <tool>', 'claude | codex | all (default: targets.yaml)')
+  .option('--dry-run', 'plan and validate, write nothing')
+  .action(async (opts: { target?: 'claude' | 'codex' | 'all'; dryRun?: boolean }) => {
+    try {
+      await requireHarnessEnabled(process.cwd());
+      const result = await harnessBuild(process.cwd(), { dryRun: opts.dryRun, target: opts.target });
+      console.log(formatBuildResult(result, 'build'));
+      const blocked = result.secretFindings.length > 0 || result.problems.length > 0;
+      if (blocked) process.exit(result.secretFindings.length > 0 ? 5 : 2);
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error(`ERROR harness build: ${e.message}`);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+harness
+  .command('diff')
+  .description('show what build would change, without writing anything')
+  .option('--target <tool>', 'claude | codex | all (default: targets.yaml)')
+  .action(async (opts: { target?: 'claude' | 'codex' | 'all' }) => {
+    try {
+      await requireHarnessEnabled(process.cwd());
+      const result = await harnessBuild(process.cwd(), { dryRun: true, target: opts.target });
+      console.log(formatBuildResult(result, 'diff'));
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error(`ERROR harness diff: ${e.message}`);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+harness
+  .command('clean')
+  .description('remove ONLY Baton-generated files (manifest-driven); hand-edited files are kept and reported')
+  .action(async () => {
+    try {
+      await requireHarnessEnabled(process.cwd());
+      const result = await harnessClean(process.cwd());
+      if (result.removed.length > 0) {
+        console.log('Removed (Baton-generated):');
+        for (const f of result.removed) console.log(`  - ${f}`);
+      }
+      if (result.kept.length > 0) {
+        console.log('KEPT (hand-edited since generation — remove manually if intended):');
+        for (const f of result.kept) console.log(`  ! ${f}`);
+      }
+      if (result.proposals.length > 0) {
+        console.log('.proposed leftovers (not Baton-generated — manual):');
+        for (const f of result.proposals) console.log(`  ? ${f}`);
+      }
+      if (result.removed.length === 0 && result.kept.length === 0 && result.proposals.length === 0 && result.absent.length === 0) {
+        console.log('Nothing to clean — no manifest-tracked files.');
+      }
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error(`ERROR harness clean: ${e.message}`);
       process.exit(e.exitCode ?? 1);
     }
   });

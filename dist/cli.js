@@ -402,8 +402,8 @@ import picomatch from "picomatch";
 function toPosix(p) {
   return p.replace(/\\/g, "/");
 }
-function isMatch(path29, glob) {
-  const posixPath2 = toPosix(path29);
+function isMatch(path32, glob) {
+  const posixPath2 = toPosix(path32);
   const posixGlob = toPosix(glob);
   return picomatch(posixGlob, { dot: true })(posixPath2);
 }
@@ -944,8 +944,8 @@ async function doctor(repoRoot) {
   for (const [taskId, t] of state.tasks) {
     if (!t.lockedHash) continue;
     const taskPath = `project-memory/tasks/${taskId}.md`;
-    const exists3 = await fileExistsAtRef(repoRoot, baseBranch, taskPath);
-    if (!exists3) {
+    const exists4 = await fileExistsAtRef(repoRoot, baseBranch, taskPath);
+    if (!exists4) {
       findings.push({
         level: "error",
         code: "E_LOCK_HASH_MISMATCH",
@@ -2580,20 +2580,20 @@ async function runGrep(ctx, check) {
 async function runFileExists(ctx, check) {
   try {
     const filePath = path7.join(ctx.worktreePath, check.path);
-    const exists3 = check.exists ?? true;
+    const exists4 = check.exists ?? true;
     let fileExists2 = false;
     try {
       await readFile4(filePath);
       fileExists2 = true;
     } catch {
     }
-    const pass = exists3 === fileExists2;
+    const pass = exists4 === fileExists2;
     return {
       id: check.id,
       type: check.type,
       description: check.description,
       result: pass ? "pass" : "fail",
-      reason: pass ? void 0 : `expected ${check.path} to ${exists3 ? "exist" : "not exist"}`,
+      reason: pass ? void 0 : `expected ${check.path} to ${exists4 ? "exist" : "not exist"}`,
       anchor: check.watch ? { commit: ctx.headCommit, watch: check.watch } : void 0
     };
   } catch (err) {
@@ -4397,11 +4397,11 @@ function parseFrontMatter6(text) {
   return { frontMatter: fm, body };
 }
 async function listTaskIds2(repoRoot) {
-  const { readdir: readdir10 } = await import("node:fs/promises");
+  const { readdir: readdir11 } = await import("node:fs/promises");
   const dir = path13.join(repoRoot, "project-memory/tasks");
   let files;
   try {
-    files = await readdir10(dir);
+    files = await readdir11(dir);
   } catch {
     return [];
   }
@@ -5460,8 +5460,8 @@ async function gateInit(repoRoot) {
   const workflowPath = path24.join(repoRoot, ".github/workflows/baton-gate.yml");
   let created = true;
   try {
-    const { readFile: readFile23 } = await import("node:fs/promises");
-    await readFile23(workflowPath, "utf8");
+    const { readFile: readFile25 } = await import("node:fs/promises");
+    await readFile25(workflowPath, "utf8");
     created = false;
   } catch {
     await mkdir7(path24.dirname(workflowPath), { recursive: true });
@@ -5828,8 +5828,8 @@ async function runMcpServer(repoRoot) {
 }
 
 // src/commands/harness.ts
-import { mkdir as mkdir9, access as access4 } from "node:fs/promises";
-import path28 from "node:path";
+import { mkdir as mkdir9, access as access5 } from "node:fs/promises";
+import path29 from "node:path";
 
 // src/io/fs-safe.ts
 import { mkdir as mkdir8, writeFile as writeFile11, readFile as readFile22, rename, realpath, stat as stat2 } from "node:fs/promises";
@@ -6751,28 +6751,82 @@ function formatHarnessReport(report) {
   return lines.join("\n");
 }
 
+// src/harness/manifest.ts
+import { readFile as readFile23, access as access4, unlink as unlink2 } from "node:fs/promises";
+import path28 from "node:path";
+init_hash();
+var MANIFEST_REL = ".baton/harness/.generated.json";
+function emptyManifest() {
+  return { baton_version: 1, generated_at: (/* @__PURE__ */ new Date()).toISOString(), files: {} };
+}
+async function manifestPath(repoRoot) {
+  return path28.join(repoRoot, MANIFEST_REL);
+}
+async function loadManifest(repoRoot) {
+  try {
+    const raw = JSON.parse(await readFile23(await manifestPath(repoRoot), "utf8"));
+    if (raw && raw.baton_version === 1 && typeof raw.files === "object" && raw.files !== null) {
+      return raw;
+    }
+  } catch {
+  }
+  return emptyManifest();
+}
+async function saveManifest(repoRoot, manifest) {
+  manifest.generated_at = (/* @__PURE__ */ new Date()).toISOString();
+  await atomicWrite(await manifestPath(repoRoot), JSON.stringify(manifest, null, 2) + "\n");
+}
+async function diskHash(repoRoot, relPath) {
+  try {
+    const buf = await readFile23(path28.join(repoRoot, relPath));
+    return sha256Sync(buf);
+  } catch {
+    return null;
+  }
+}
+async function classifyWrite(repoRoot, relPath, manifest) {
+  const onDisk = await diskHash(repoRoot, relPath);
+  if (onDisk === null) return "write";
+  const recorded = manifest.files[relPath];
+  if (!recorded) return "conflict";
+  return recorded.sha256 === onDisk ? "write" : "conflict";
+}
+async function cleanOne(repoRoot, relPath, manifest) {
+  const onDisk = await diskHash(repoRoot, relPath);
+  if (onDisk === null) return "already_absent";
+  const recorded = manifest.files[relPath];
+  if (recorded && recorded.sha256 !== onDisk) return "kept_hand_edited";
+  const p = path28.join(repoRoot, relPath);
+  try {
+    await unlink2(p);
+    return "removed";
+  } catch {
+    return "kept_hand_edited";
+  }
+}
+
 // src/commands/harness.ts
 async function exists2(p) {
   try {
-    await access4(p);
+    await access5(p);
     return true;
   } catch {
     return false;
   }
 }
 async function harnessEnable(repoRoot) {
-  const root = path28.join(repoRoot, ".baton", "harness");
+  const root = path29.join(repoRoot, ".baton", "harness");
   const created = [];
-  const alreadyOn = await exists2(path28.join(repoRoot, HARNESS_ENABLED_MARKER));
-  await mkdir9(path28.join(root, "targets"), { recursive: true });
-  await mkdir9(path28.join(root, "parity"), { recursive: true });
-  const readmePath = path28.join(root, "README.md");
+  const alreadyOn = await exists2(path29.join(repoRoot, HARNESS_ENABLED_MARKER));
+  await mkdir9(path29.join(root, "targets"), { recursive: true });
+  await mkdir9(path29.join(root, "parity"), { recursive: true });
+  const readmePath = path29.join(root, "README.md");
   if (!await exists2(readmePath)) {
     await atomicWrite(readmePath, HARNESS_README);
     created.push(".baton/harness/README.md");
   }
   if (!alreadyOn) {
-    await atomicWrite(path28.join(root, "enabled"), "harness_adapter=on\n");
+    await atomicWrite(path29.join(root, "enabled"), "harness_adapter=on\n");
     created.push(HARNESS_ENABLED_MARKER);
   }
   return { created, alreadyOn };
@@ -6780,24 +6834,24 @@ async function harnessEnable(repoRoot) {
 async function harnessInit(repoRoot) {
   await requireHarnessEnabled(repoRoot);
   const result = await importClaude(repoRoot);
-  const root = path28.join(repoRoot, ".baton", "harness");
+  const root = path29.join(repoRoot, ".baton", "harness");
   const written = [];
   const skippedExisting = [...result.skippedExisting];
   for (const tool of ["claude", "codex"]) {
     const rel = `targets/${tool}.yaml`;
-    if (!await exists2(path28.join(root, rel))) {
-      await mkdir9(path28.dirname(path28.join(root, rel)), { recursive: true });
-      await atomicWrite(path28.join(root, rel), defaultTargetSpec(tool));
+    if (!await exists2(path29.join(root, rel))) {
+      await mkdir9(path29.dirname(path29.join(root, rel)), { recursive: true });
+      await atomicWrite(path29.join(root, rel), defaultTargetSpec(tool));
       written.push(`.baton/harness/${rel}`);
     }
   }
   for (const w of result.canonicalWrites) {
-    const p = path28.join(root, w.relPath);
+    const p = path29.join(root, w.relPath);
     if (await exists2(p)) {
       skippedExisting.push(`.baton/harness/${w.relPath} (kept your version)`);
       continue;
     }
-    await mkdir9(path28.dirname(p), { recursive: true });
+    await mkdir9(path29.dirname(p), { recursive: true });
     await atomicWrite(p, w.content);
     written.push(`.baton/harness/${w.relPath}`);
   }
@@ -6811,10 +6865,10 @@ async function harnessInit(repoRoot) {
     { rel: "parity/tasks.yaml", content: DEFAULT_PARITY_TASKS_YAML }
   ];
   for (const d of defaults) {
-    const p = path28.join(root, d.rel);
+    const p = path29.join(root, d.rel);
     if (await exists2(p)) continue;
     if (result.canonicalWrites.some((w) => w.relPath === d.rel)) continue;
-    await mkdir9(path28.dirname(p), { recursive: true });
+    await mkdir9(path29.dirname(p), { recursive: true });
     await atomicWrite(p, d.content);
     written.push(`.baton/harness/${d.rel}`);
   }
@@ -6825,7 +6879,7 @@ async function harnessInit(repoRoot) {
     source_tool: result.sourceTool,
     items: result.items
   });
-  await atomicWrite(path28.join(root, "report.json"), JSON.stringify(report, null, 2) + "\n");
+  await atomicWrite(path29.join(root, "report.json"), JSON.stringify(report, null, 2) + "\n");
   written.push(".baton/harness/report.json");
   return {
     sourceTool: result.sourceTool,
@@ -6839,7 +6893,7 @@ async function harnessInit(repoRoot) {
   };
 }
 async function loadHarnessReport(repoRoot) {
-  const p = path28.join(repoRoot, ".baton", "harness", "report.json");
+  const p = path29.join(repoRoot, ".baton", "harness", "report.json");
   if (!await exists2(p)) {
     const err = new Error(`no report yet \u2014 run: baton harness init`);
     err.exitCode = 2;
@@ -6853,6 +6907,492 @@ async function loadHarnessReport(repoRoot) {
     throw err;
   }
   return parsed.data;
+}
+function formatBuildResult(r, verb) {
+  const lines = [];
+  lines.push(`Baton harness ${verb}${r.dryRun ? " (dry-run \u2014 nothing written)" : ""} \u2014 targets: ${r.targets.join(", ") || "(none)"}`);
+  const writes = r.actions.filter((a) => a.action === "write");
+  const unchanged = r.actions.filter((a) => a.action === "unchanged");
+  if (writes.length > 0) {
+    lines.push(r.dryRun ? "Would write:" : "Written:");
+    for (const w of writes) lines.push(`  + ${w.relPath}   (source: ${w.source})`);
+  }
+  if (unchanged.length > 0) {
+    lines.push("Unchanged (already up to date):");
+    for (const u of unchanged) lines.push(`  = ${u.relPath}`);
+  }
+  if (r.conflicts.length > 0) {
+    lines.push("CONFLICTS (hand-edited or pre-existing \u2014 original untouched, proposal saved as .proposed):");
+    for (const c of r.conflicts) lines.push(`  ! ${c.relPath} -> ${c.proposedPath}`);
+  }
+  if (r.secretFindings.length > 0) {
+    lines.push("SECRET SCAN FAILED \u2014 build aborted, nothing was written (T6):");
+    for (const s of r.secretFindings) lines.push(`  ! ${s}`);
+    lines.push("  Secrets must live in the environment. tools.yaml carries variable NAMES only.");
+  }
+  if (r.problems.length > 0) {
+    lines.push("Problems (build aborted):");
+    for (const p of r.problems) lines.push(`  ! ${p}`);
+  }
+  for (const t of r.trustSteps) lines.push(t);
+  return lines.join("\n");
+}
+async function harnessClean(repoRoot) {
+  await requireHarnessEnabled(repoRoot);
+  const manifest = await loadManifest(repoRoot);
+  const removed = [];
+  const kept = [];
+  const absent = [];
+  const rels = Object.keys(manifest.files).sort();
+  for (const rel of rels) {
+    const res = await cleanOne(repoRoot, rel, manifest);
+    if (res === "removed") removed.push(rel);
+    else if (res === "kept_hand_edited") kept.push(rel);
+    else absent.push(rel);
+  }
+  const proposals = [];
+  for (const rel of rels) {
+    const p = path29.join(repoRoot, `${rel}.proposed`);
+    if (await exists2(p)) proposals.push(`${rel}.proposed`);
+  }
+  if (removed.length > 0 || absent.length > 0) {
+    for (const rel of removed) delete manifest.files[rel];
+    for (const rel of absent) delete manifest.files[rel];
+    await saveManifest(repoRoot, manifest);
+  } else if (rels.length === 0) {
+  }
+  return { removed, kept, absent, proposals };
+}
+
+// src/harness/build.ts
+import path31 from "node:path";
+import { mkdir as mkdir10 } from "node:fs/promises";
+init_hash();
+
+// src/harness/canonical.ts
+import { readdir as readdir10, access as access6 } from "node:fs/promises";
+import path30 from "node:path";
+import { parse as parseYaml2 } from "yaml";
+async function exists3(p) {
+  try {
+    await access6(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function yamlProblem(file, err) {
+  const msg = err instanceof Error ? err.message : String(err);
+  return `${file}: invalid \u2014 ${msg}`;
+}
+async function loadYaml(abs, rel, schema, problems) {
+  if (!await exists3(abs)) return void 0;
+  let raw;
+  try {
+    raw = parseYaml2(await readText(abs));
+  } catch (err) {
+    problems.push(yamlProblem(rel, err));
+    return void 0;
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    const detail = (parsed.error?.issues ?? []).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
+    problems.push(`${rel}: schema invalid \u2014 ${detail}`);
+    return void 0;
+  }
+  return parsed.data ?? void 0;
+}
+async function loadCanonical(repoRoot) {
+  const root = path30.join(repoRoot, ".baton", "harness");
+  const result = {
+    root,
+    filesPresent: [],
+    targetSpecs: {},
+    agents: [],
+    skills: [],
+    problems: []
+  };
+  if (!await exists3(root)) {
+    result.problems.push(".baton/harness/ does not exist \u2014 run: baton harness enable");
+    return result;
+  }
+  const walk = async (dir, prefix) => {
+    let entries;
+    try {
+      entries = await readdir10(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      const rel = prefix ? `${prefix}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        await walk(path30.join(dir, e.name), rel);
+      } else {
+        result.filesPresent.push(rel);
+      }
+    }
+  };
+  await walk(root, "");
+  const abs = (rel) => path30.join(repoRoot, ".baton", "harness", rel);
+  if (await exists3(abs("rules.md"))) {
+    try {
+      result.rules = parseRules(await readText(abs("rules.md")));
+    } catch (err) {
+      result.problems.push(yamlProblem("rules.md", err));
+    }
+  }
+  result.hooks = await loadYaml(abs("hooks.yaml"), ".baton/harness/hooks.yaml", HooksSchema, result.problems);
+  result.tools = await loadYaml(abs("tools.yaml"), ".baton/harness/tools.yaml", ToolsSchema, result.problems);
+  result.permissions = await loadYaml(abs("permissions.yaml"), ".baton/harness/permissions.yaml", PermissionsSchema, result.problems);
+  result.models = await loadYaml(abs("models.yaml"), ".baton/harness/models.yaml", ModelsSchema, result.problems);
+  result.targets = await loadYaml(abs("targets.yaml"), ".baton/harness/targets.yaml", TargetsConfigSchema, result.problems);
+  for (const tool of ["claude", "codex"]) {
+    const spec = await loadYaml(
+      abs(path30.join("targets", `${tool}.yaml`)),
+      `.baton/harness/targets/${tool}.yaml`,
+      TargetSpecSchema,
+      result.problems
+    );
+    if (spec) result.targetSpecs[tool] = spec;
+  }
+  const agentsDir = abs("agents");
+  if (await exists3(agentsDir)) {
+    const entries = (await readdir10(agentsDir)).filter((f) => f.endsWith(".md")).sort();
+    for (const f of entries) {
+      const rel = `agents/${f}`;
+      try {
+        const text = await readText(path30.join(agentsDir, f));
+        const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+        if (!m) {
+          result.problems.push(`.baton/harness/${rel}: missing frontmatter block`);
+          continue;
+        }
+        let fmRaw;
+        try {
+          fmRaw = parseYaml2(m[1] ?? "");
+        } catch (err) {
+          result.problems.push(yamlProblem(`.baton/harness/${rel} (frontmatter)`, err));
+          continue;
+        }
+        const parsedFm = AgentFrontmatterSchema.safeParse(fmRaw);
+        if (!parsedFm.success) {
+          const detail = parsedFm.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+          result.problems.push(`.baton/harness/${rel}: frontmatter invalid \u2014 ${detail}`);
+          continue;
+        }
+        const body = text.slice(m[0].length).trim();
+        result.agents.push({ name: parsedFm.data.name, relPath: rel, frontmatter: parsedFm.data, body });
+      } catch (err) {
+        result.problems.push(yamlProblem(`.baton/harness/${rel}`, err));
+      }
+    }
+  }
+  const skillsDir = abs("skills");
+  if (await exists3(skillsDir)) {
+    const dirs = await readdir10(skillsDir);
+    for (const d of dirs.sort()) {
+      const skillDir = path30.join(skillsDir, d);
+      const skillFile = path30.join(skillDir, "SKILL.md");
+      if (!await exists3(skillFile)) {
+        result.problems.push(`.baton/harness/skills/${d}: no SKILL.md (canonical skills must live at skills/<name>/SKILL.md)`);
+        continue;
+      }
+      try {
+        const body = await readText(skillFile);
+        result.skills.push({
+          name: d,
+          relPath: `skills/${d}/SKILL.md`,
+          body,
+          hasScripts: (await readdir10(skillDir)).some((f) => f === "scripts")
+        });
+      } catch (err) {
+        result.problems.push(yamlProblem(`.baton/harness/skills/${d}/SKILL.md`, err));
+      }
+    }
+  }
+  return result;
+}
+
+// src/harness/emit.ts
+var GENERATED_RULES_FOOTER = `
+## Session protocol (Baton handoff)
+
+- Session start: read project-memory/STATE.md and project-memory/CONSTRAINTS.md,
+  then the harness translation report at .baton/harness/report.json if present.
+- While working: claims are claims \u2014 evidence (checks, tests, diffs) decides truth.
+- Session stop: update project-memory/STATE.md with what was done, what is next,
+  decisions taken, and open questions; append a dated entry to
+  project-memory/handoff-log.md. Never hand-edit project-memory/ledger.jsonl.
+`;
+function rulesMarkdown(rules, sourceRel, headerFile) {
+  const lines = [];
+  lines.push(`<!-- Generated by Baton. Source: ${sourceRel}. Do not edit. -->`);
+  lines.push("");
+  lines.push(`# Project rules (${headerFile})`);
+  lines.push("");
+  for (const r of rules) {
+    lines.push(`- ${r.text}${r.tagged ? ` [#${r.severity}]` : ""}`);
+  }
+  lines.push(GENERATED_RULES_FOOTER);
+  return lines.join("\n");
+}
+function mcpJson(tools) {
+  if (!tools || Object.keys(tools.servers).length === 0) return null;
+  const servers = {};
+  for (const [name, def] of Object.entries(tools.servers)) {
+    servers[name] = {
+      command: def.command,
+      ...def.args ? { args: def.args } : {},
+      ...def.env ? { env: def.env } : {}
+    };
+  }
+  return JSON.stringify({ mcpServers: servers }, null, 2) + "\n";
+}
+function emitClaude(c, spec) {
+  const out = [];
+  if (c.rules && c.rules.length > 0) {
+    out.push({
+      relPath: spec.files.rules,
+      content: rulesMarkdown(c.rules, ".baton/harness/rules.md", "CLAUDE.md"),
+      source: ".baton/harness/rules.md"
+    });
+  }
+  for (const skill of c.skills) {
+    out.push({
+      relPath: `${spec.files.skills_dir}/${skill.name}/SKILL.md`,
+      content: skill.body,
+      source: `.baton/harness/${skill.relPath}`
+    });
+  }
+  if (spec.files.commands_dir && c.skills.length > 0) {
+    for (const skill of c.skills) {
+      out.push({
+        relPath: `${spec.files.commands_dir}/${skill.name}.md`,
+        content: [
+          `<!-- Generated by Baton. Source: .baton/harness/${skill.relPath}. Do not edit. -->`,
+          "",
+          `Use the **${skill.name}** skill.`,
+          "",
+          "Follow .claude/skills/" + skill.name + "/SKILL.md exactly.",
+          ""
+        ].join("\n"),
+        source: `.baton/harness/${skill.relPath}`
+      });
+    }
+  }
+  if (spec.files.mcp) {
+    const json = mcpJson(c.tools);
+    if (json) out.push({ relPath: spec.files.mcp, content: json, source: ".baton/harness/tools.yaml" });
+  }
+  return out;
+}
+function mcpToml(tools) {
+  if (!tools || Object.keys(tools.servers).length === 0) return null;
+  const lines = [];
+  lines.push("# Generated by Baton. Source: .baton/harness/tools.yaml. Do not edit.");
+  lines.push("# env values are ${VAR} references \u2014 set them in your environment.");
+  lines.push("");
+  for (const [name, def] of Object.entries(tools.servers)) {
+    lines.push(`[mcp_servers.${name}]`);
+    lines.push(`command = ${JSON.stringify(def.command)}`);
+    if (def.args && def.args.length > 0) {
+      lines.push(`args = [${def.args.map((a) => JSON.stringify(a)).join(", ")}]`);
+    }
+    if (def.env && Object.keys(def.env).length > 0) {
+      lines.push("");
+      lines.push(`[mcp_servers.${name}.env]`);
+      for (const [k, v] of Object.entries(def.env)) {
+        lines.push(`${k} = ${JSON.stringify(v)}`);
+      }
+    }
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+function emitCodex(c, spec) {
+  const out = [];
+  if (c.rules && c.rules.length > 0) {
+    out.push({
+      relPath: spec.files.rules,
+      content: rulesMarkdown(c.rules, ".baton/harness/rules.md", "AGENTS.md"),
+      source: ".baton/harness/rules.md"
+    });
+  }
+  for (const skill of c.skills) {
+    out.push({
+      relPath: `${spec.files.skills_dir}/${skill.name}/SKILL.md`,
+      content: skill.body,
+      source: `.baton/harness/${skill.relPath}`
+    });
+  }
+  if (spec.files.config) {
+    const toml = mcpToml(c.tools);
+    if (toml) out.push({ relPath: spec.files.config, content: toml, source: ".baton/harness/tools.yaml" });
+  }
+  return out;
+}
+function emitFor(tool, c, spec) {
+  return tool === "claude" ? emitClaude(c, spec) : emitCodex(c, spec);
+}
+
+// src/harness/build.ts
+function scanGenerated(content) {
+  const neutralised = content.replace(/\$\{[A-Za-z_][A-Za-z0-9_]*\}/g, "ENV_REF").replace(/\$[A-Za-z_][A-Za-z0-9_]*\b/g, "ENV_REF");
+  return scan(neutralised);
+}
+function sha256Text(content) {
+  return sha256Sync(content);
+}
+async function harnessBuild(repoRoot, opts = {}) {
+  const problems = [];
+  const canonical = await loadCanonical(repoRoot);
+  problems.push(...canonical.problems);
+  if (problems.length > 0 || canonical.filesPresent.length === 0) {
+    return {
+      dryRun: !!opts.dryRun,
+      targets: [],
+      actions: [],
+      conflicts: [],
+      problems: problems.length > 0 ? problems : [".baton/harness/ is empty \u2014 run: baton harness init"],
+      secretFindings: [],
+      trustSteps: [],
+      manifestUpdated: false
+    };
+  }
+  let targets;
+  if (opts.target && opts.target !== "all") {
+    targets = [opts.target];
+  } else if (canonical.targets && canonical.targets.targets.length > 0) {
+    targets = canonical.targets.targets;
+  } else {
+    return {
+      dryRun: !!opts.dryRun,
+      targets: [],
+      actions: [],
+      conflicts: [],
+      problems: ["targets.yaml lists no targets \u2014 add one (claude, codex)"],
+      secretFindings: [],
+      trustSteps: [],
+      manifestUpdated: false
+    };
+  }
+  for (const t of targets) {
+    if (!canonical.targetSpecs[t]) {
+      problems.push(`no target spec at .baton/harness/targets/${t}.yaml \u2014 target cannot be built`);
+    }
+  }
+  if (problems.length > 0) {
+    return {
+      dryRun: !!opts.dryRun,
+      targets,
+      actions: [],
+      conflicts: [],
+      problems,
+      secretFindings: [],
+      trustSteps: [],
+      manifestUpdated: false
+    };
+  }
+  const planned = [];
+  for (const t of targets) {
+    const spec = canonical.targetSpecs[t];
+    for (const f of emitFor(t, canonical, spec)) {
+      planned.push({ ...f, target: t });
+    }
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const unique = [];
+  for (const f of planned) {
+    if (!seen.has(f.relPath)) {
+      seen.add(f.relPath);
+      unique.push(f);
+    }
+  }
+  const secretFindings = [];
+  for (const f of unique) {
+    for (const finding of scanGenerated(f.content)) {
+      secretFindings.push(`${f.relPath}:${finding.line} [${finding.name}] ${finding.masked}`);
+    }
+  }
+  if (secretFindings.length > 0) {
+    return {
+      dryRun: !!opts.dryRun,
+      targets,
+      actions: [],
+      conflicts: [],
+      problems,
+      secretFindings,
+      trustSteps: [],
+      manifestUpdated: false
+    };
+  }
+  const manifest = await loadManifest(repoRoot);
+  const actions = [];
+  const conflicts2 = [];
+  for (const f of unique) {
+    const cls = await classifyWrite(repoRoot, f.relPath, manifest);
+    if (cls === "write") {
+      const onDisk = await diskHash(repoRoot, f.relPath);
+      if (onDisk === sha256Text(f.content)) {
+        actions.push({ relPath: f.relPath, action: "unchanged", source: f.source, target: f.target });
+      } else {
+        actions.push({ relPath: f.relPath, action: "write", source: f.source, target: f.target });
+      }
+    } else {
+      conflicts2.push({
+        relPath: f.relPath,
+        action: "conflict_proposed",
+        source: f.source,
+        target: f.target,
+        proposedPath: `${f.relPath}.proposed`
+      });
+    }
+  }
+  const dryRun = !!opts.dryRun;
+  if (!dryRun) {
+    for (const a of actions.filter((x) => x.action === "write")) {
+      const f = unique.find((p) => p.relPath === a.relPath);
+      await mkdir10(path31.dirname(path31.join(repoRoot, f.relPath)), { recursive: true });
+      await atomicWrite(path31.join(repoRoot, f.relPath), f.content);
+    }
+    for (const cf of conflicts2) {
+      const f = unique.find((p) => p.relPath === cf.relPath);
+      await atomicWrite(path31.join(repoRoot, cf.proposedPath), f.content);
+    }
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    for (const a of [...actions.filter((x) => x.action !== "unchanged"), ...conflicts2]) {
+      const f = unique.find((p) => p.relPath === a.relPath);
+      manifest.files[f.relPath] = {
+        sha256: sha256Text(f.content),
+        source: f.source,
+        target: f.target,
+        at: now
+      };
+    }
+    await saveManifest(repoRoot, manifest);
+  }
+  return {
+    dryRun,
+    targets,
+    actions,
+    conflicts: conflicts2,
+    problems,
+    secretFindings,
+    trustSteps: buildTrustSteps(targets, actions, dryRun),
+    manifestUpdated: !dryRun
+  };
+}
+function buildTrustSteps(targets, actions, dryRun) {
+  if (dryRun) return [];
+  if (!actions.some((a) => a.action === "write")) return [];
+  const steps = [];
+  if (targets.includes("claude")) {
+    steps.push("TRUST REQUIRED (claude): review the generated files (CLAUDE.md, .claude/**, .mcp.json) and approve them in Claude Code if prompted. Baton never edits trust settings.");
+  }
+  if (targets.includes("codex")) {
+    steps.push("TRUST REQUIRED (codex): review AGENTS.md and .codex/config.toml; Codex loads project-local config only when the session is trusted. Baton never edits trust settings.");
+  }
+  return steps;
 }
 
 // src/cli.ts
@@ -7395,6 +7935,55 @@ harness.command("report").description("show the last translation report (from .b
   } catch (err) {
     const e = err;
     console.error(`ERROR harness report: ${e.message}`);
+    process.exit(e.exitCode ?? 1);
+  }
+});
+harness.command("build").description("compile the canonical harness into target tool files (T2)").option("--target <tool>", "claude | codex | all (default: targets.yaml)").option("--dry-run", "plan and validate, write nothing").action(async (opts) => {
+  try {
+    await requireHarnessEnabled(process.cwd());
+    const result = await harnessBuild(process.cwd(), { dryRun: opts.dryRun, target: opts.target });
+    console.log(formatBuildResult(result, "build"));
+    const blocked = result.secretFindings.length > 0 || result.problems.length > 0;
+    if (blocked) process.exit(result.secretFindings.length > 0 ? 5 : 2);
+  } catch (err) {
+    const e = err;
+    console.error(`ERROR harness build: ${e.message}`);
+    process.exit(e.exitCode ?? 1);
+  }
+});
+harness.command("diff").description("show what build would change, without writing anything").option("--target <tool>", "claude | codex | all (default: targets.yaml)").action(async (opts) => {
+  try {
+    await requireHarnessEnabled(process.cwd());
+    const result = await harnessBuild(process.cwd(), { dryRun: true, target: opts.target });
+    console.log(formatBuildResult(result, "diff"));
+  } catch (err) {
+    const e = err;
+    console.error(`ERROR harness diff: ${e.message}`);
+    process.exit(e.exitCode ?? 1);
+  }
+});
+harness.command("clean").description("remove ONLY Baton-generated files (manifest-driven); hand-edited files are kept and reported").action(async () => {
+  try {
+    await requireHarnessEnabled(process.cwd());
+    const result = await harnessClean(process.cwd());
+    if (result.removed.length > 0) {
+      console.log("Removed (Baton-generated):");
+      for (const f of result.removed) console.log(`  - ${f}`);
+    }
+    if (result.kept.length > 0) {
+      console.log("KEPT (hand-edited since generation \u2014 remove manually if intended):");
+      for (const f of result.kept) console.log(`  ! ${f}`);
+    }
+    if (result.proposals.length > 0) {
+      console.log(".proposed leftovers (not Baton-generated \u2014 manual):");
+      for (const f of result.proposals) console.log(`  ? ${f}`);
+    }
+    if (result.removed.length === 0 && result.kept.length === 0 && result.proposals.length === 0 && result.absent.length === 0) {
+      console.log("Nothing to clean \u2014 no manifest-tracked files.");
+    }
+  } catch (err) {
+    const e = err;
+    console.error(`ERROR harness clean: ${e.message}`);
     process.exit(e.exitCode ?? 1);
   }
 });

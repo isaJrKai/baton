@@ -11,7 +11,7 @@
 // Constitution refs: H1 (canonical source of truth), H6 (never auto-trust),
 // H8 (never overwrite hand-edited/canonical files), H10 (honest report).
 
-import { mkdir, writeFile, access } from 'node:fs/promises';
+import { mkdir, access } from 'node:fs/promises';
 import path from 'node:path';
 import { atomicWrite, readText } from '../io/fs-safe.js';
 import { requireHarnessEnabled, HARNESS_ENABLED_MARKER } from '../harness/flag.js';
@@ -25,6 +25,10 @@ import {
   DEFAULT_PERMISSIONS_YAML, DEFAULT_MODELS_YAML, DEFAULT_TARGETS_YAML,
   DEFAULT_PARITY_TASKS_YAML, defaultTargetSpec,
 } from '../harness/scaffold.js';
+import { harnessBuild, type BuildResult } from '../harness/build.js';
+import {
+  loadManifest, saveManifest, cleanOne,
+} from '../harness/manifest.js';
 
 async function exists(p: string): Promise<boolean> {
   try { await access(p); return true; } catch { return false; }
@@ -167,6 +171,71 @@ export async function loadHarnessReport(repoRoot: string): Promise<HarnessReport
     throw err;
   }
   return parsed.data;
+}
+
+// ---------- H2: build / diff / clean ----------
+
+export function formatBuildResult(r: BuildResult, verb: string): string {
+  const lines: string[] = [];
+  lines.push(`Baton harness ${verb}${r.dryRun ? ' (dry-run — nothing written)' : ''} — targets: ${r.targets.join(', ') || '(none)'}`);
+  const writes = r.actions.filter(a => a.action === 'write');
+  const unchanged = r.actions.filter(a => a.action === 'unchanged');
+  if (writes.length > 0) {
+    lines.push(r.dryRun ? 'Would write:' : 'Written:');
+    for (const w of writes) lines.push(`  + ${w.relPath}   (source: ${w.source})`);
+  }
+  if (unchanged.length > 0) {
+    lines.push('Unchanged (already up to date):');
+    for (const u of unchanged) lines.push(`  = ${u.relPath}`);
+  }
+  if (r.conflicts.length > 0) {
+    lines.push('CONFLICTS (hand-edited or pre-existing — original untouched, proposal saved as .proposed):');
+    for (const c of r.conflicts) lines.push(`  ! ${c.relPath} -> ${c.proposedPath}`);
+  }
+  if (r.secretFindings.length > 0) {
+    lines.push('SECRET SCAN FAILED — build aborted, nothing was written (T6):');
+    for (const s of r.secretFindings) lines.push(`  ! ${s}`);
+    lines.push('  Secrets must live in the environment. tools.yaml carries variable NAMES only.');
+  }
+  if (r.problems.length > 0) {
+    lines.push('Problems (build aborted):');
+    for (const p of r.problems) lines.push(`  ! ${p}`);
+  }
+  for (const t of r.trustSteps) lines.push(t);
+  return lines.join('\n');
+}
+
+/** Clean: remove only manifest-tracked, unmodified generated files (H8). */
+export async function harnessClean(repoRoot: string): Promise<{
+  removed: string[]; kept: string[]; absent: string[]; proposals: string[];
+}> {
+  await requireHarnessEnabled(repoRoot);
+  const manifest = await loadManifest(repoRoot);
+  const removed: string[] = [];
+  const kept: string[] = [];
+  const absent: string[] = [];
+  const rels = Object.keys(manifest.files).sort();
+  for (const rel of rels) {
+    const res = await cleanOne(repoRoot, rel, manifest);
+    if (res === 'removed') removed.push(rel);
+    else if (res === 'kept_hand_edited') kept.push(rel);
+    else absent.push(rel);
+  }
+  // .proposed leftovers are not manifest-tracked — list them for manual cleanup.
+  const proposals: string[] = [];
+  for (const rel of rels) {
+    const p = path.join(repoRoot, `${rel}.proposed`);
+    if (await exists(p)) proposals.push(`${rel}.proposed`);
+  }
+  if (removed.length > 0 || absent.length > 0) {
+    // Prune removed/absent entries from the manifest and save.
+    for (const rel of removed) delete manifest.files[rel];
+    for (const rel of absent) delete manifest.files[rel];
+    await saveManifest(repoRoot, manifest);
+  } else if (rels.length === 0) {
+    // Nothing tracked — leave manifest as-is.
+  }
+  return { removed, kept, absent, proposals };
 }
 
 export { formatHarnessReport };

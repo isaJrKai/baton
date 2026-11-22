@@ -268,3 +268,19 @@ describe('harness import (T1) — classification', () => {
     );
   });
 });
+
+describe('harness scanGenerated (T6 for emitted files)', () => {
+  it('permits ${VAR} / $VAR env-name references (H5) without tripping the scanner', async () => {
+    const { scanGenerated } = await import('../../src/harness/build.js');
+    const toml = 'FILES_TOKEN = "${FILES_TOKEN}"\nOTHER = $OTHER\n';
+    expect(scanGenerated(toml)).toHaveLength(0);
+  });
+
+  it('still catches literal credentials on the same line as a reference', async () => {
+    const { scanGenerated } = await import('../../src/harness/build.js');
+    const line = 'FILES_TOKEN = "${FILES_TOKEN}", fallback = ghp_' + 'Zx8wQ2' + 'aBcDeFgHiJkLmNoPqRsTuVwXyZ' + '0123456789';
+    const findings = scanGenerated(line);
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings[0]?.name).toBe('github');
+  });
+});
