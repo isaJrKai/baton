@@ -29,6 +29,7 @@ __export(git_exports, {
 });
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { realpath } from "node:fs/promises";
 async function getGitRoot(startDir) {
   try {
     const r = await git(["rev-parse", "--show-toplevel"], { cwd: startDir });
@@ -38,6 +39,18 @@ async function getGitRoot(startDir) {
   } catch {
   }
   return startDir;
+}
+async function canonicalAbs(p) {
+  try {
+    return await realpath(p);
+  } catch {
+    const parent = await realpath(path.dirname(p)).catch(() => path.dirname(p));
+    return path.join(parent, path.basename(p));
+  }
+}
+async function gitTreeRelative(gitRoot, absFile) {
+  const [rootN, fileN] = await Promise.all([canonicalAbs(gitRoot), canonicalAbs(absFile)]);
+  return path.relative(rootN, fileN).split(path.sep).join("/");
 }
 function relativeToGitRoot(gitRoot, absPath) {
   return path.relative(gitRoot, absPath);
@@ -124,7 +137,7 @@ async function lsFilesAtRef(repoRoot, ref, prefix) {
   const gitRoot = await getGitRoot(repoRoot);
   const args = ["ls-tree", "-r", "--name-only", ref];
   if (prefix) {
-    const gitRelativePrefix = path.relative(gitRoot, path.resolve(repoRoot, prefix));
+    const gitRelativePrefix = await gitTreeRelative(gitRoot, path.resolve(repoRoot, prefix));
     args.push("--", gitRelativePrefix);
   }
   const r = await git(args, { cwd: gitRoot });
@@ -135,7 +148,7 @@ async function lsFilesAtRef(repoRoot, ref, prefix) {
 }
 async function readFileAtRef(repoRoot, ref, filePath) {
   const gitRoot = await getGitRoot(repoRoot);
-  const gitRelativePath = path.relative(gitRoot, path.resolve(repoRoot, filePath));
+  const gitRelativePath = await gitTreeRelative(gitRoot, path.resolve(repoRoot, filePath));
   const r = await git(["show", `${ref}:${gitRelativePath}`], { cwd: gitRoot });
   if (r.exitCode !== 0) {
     throw new Error(`git show ${ref}:${gitRelativePath} failed: ${r.stderr}`);
@@ -145,7 +158,7 @@ async function readFileAtRef(repoRoot, ref, filePath) {
 async function fileExistsAtRef(repoRoot, ref, filePath) {
   try {
     const gitRoot = await getGitRoot(repoRoot);
-    const gitRelativePath = path.relative(gitRoot, path.resolve(repoRoot, filePath));
+    const gitRelativePath = await gitTreeRelative(gitRoot, path.resolve(repoRoot, filePath));
     const r = await git(["cat-file", "-e", `${ref}:${gitRelativePath}`], { cwd: gitRoot });
     return r.exitCode === 0;
   } catch {
