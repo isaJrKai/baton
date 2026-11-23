@@ -6,7 +6,11 @@ execution:
   acknowledged: false
   timeout_seconds: 300
   docker_image: ""
-allowed_commands: []
+allowed_commands:
+  - "npx vitest run test/unit/lang/lexer.test.ts"
+  - "npx tsc --noEmit"
+  - "npx eslint src --max-warnings 0"
+  - "node scripts/guard-network.js"
 env_passthrough: []
 never_include:
   - ".env*"
