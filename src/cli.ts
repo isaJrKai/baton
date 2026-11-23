@@ -4,6 +4,7 @@
 
 import { Command } from 'commander';
 import { init } from './commands/init.js';
+import { bnCheck } from './commands/bn.js';
 import { decideNew, decideAccept, decideReject } from './commands/decide.js';
 import { taskNew, taskReady, taskList, taskShow, taskLint, taskBlock, taskUnblock, taskUnlock } from './commands/task.js';
 import { packet } from './commands/packet.js';
@@ -670,6 +671,23 @@ program
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR workers: ${e.message}`);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+// baton bn (T-0013): Baton Notation. check is read-only — parse + validate
+// + lint a BN file, print plain-English errors/warnings, write nothing.
+const bn = program.command('bn');
+bn
+  .command('check <file>')
+  .description('validate a BN file against this repo (read-only)')
+  .action(async (file: string) => {
+    try {
+      const code = await bnCheck(process.cwd(), file);
+      process.exit(code);
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error(`ERROR bn check: ${e.message}`);
       process.exit(e.exitCode ?? 1);
     }
   });
