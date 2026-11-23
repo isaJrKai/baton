@@ -382,22 +382,22 @@ async function nextEventId(repoRoot) {
   const { events } = await readLedger(repoRoot);
   const existing = events.map((e) => e.id);
   const nums = existing.map((s) => parseInt(s.split("-")[1] ?? "0", 10)).filter((n) => !isNaN(n));
-  const next2 = (nums.length ? Math.max(...nums) : 0) + 1;
-  return `e-${String(next2).padStart(6, "0")}`;
+  const next3 = (nums.length ? Math.max(...nums) : 0) + 1;
+  return `e-${String(next3).padStart(6, "0")}`;
 }
 async function nextClaimId(repoRoot) {
   const { events } = await readLedger(repoRoot);
   const existing = events.filter((e) => e.type === "claim" && "claim_id" in e).map((e) => e.claim_id);
   const nums = existing.map((s) => parseInt(s.split("-")[1] ?? "0", 10)).filter((n) => !isNaN(n));
-  const next2 = (nums.length ? Math.max(...nums) : 0) + 1;
-  return `c-${String(next2).padStart(4, "0")}`;
+  const next3 = (nums.length ? Math.max(...nums) : 0) + 1;
+  return `c-${String(next3).padStart(4, "0")}`;
 }
 async function nextRunId(repoRoot) {
   const { events } = await readLedger(repoRoot);
   const existing = events.filter((e) => e.type === "verify_run" && "run_id" in e).map((e) => e.run_id);
   const nums = existing.map((s) => parseInt(s.split("-")[1] ?? "0", 10)).filter((n) => !isNaN(n));
-  const next2 = (nums.length ? Math.max(...nums) : 0) + 1;
-  return `r-${String(next2).padStart(4, "0")}`;
+  const next3 = (nums.length ? Math.max(...nums) : 0) + 1;
+  return `r-${String(next3).padStart(4, "0")}`;
 }
 function claimDedupeKey(claim) {
   return `${claim.task}|${claim.statement}|${claim.key ?? ""}`;
@@ -415,44 +415,6 @@ var init_ledger_file = __esm({
     init_hash();
     LEDGER_PATH = "project-memory/ledger.jsonl";
     MAX_LINE_BYTES = 64 * 1024;
-  }
-});
-
-// src/core/globs.ts
-import picomatch from "picomatch";
-function toPosix(p) {
-  return p.replace(/\\/g, "/");
-}
-function isMatch(path34, glob) {
-  const posixPath2 = toPosix(path34);
-  const posixGlob = toPosix(glob);
-  return picomatch(posixGlob, { dot: true })(posixPath2);
-}
-function staticPrefix(glob) {
-  const segments = toPosix(glob).split("/").filter((s) => s.length > 0);
-  const result = [];
-  for (const seg of segments) {
-    if (/[*?[\]{}()!]/.test(seg)) break;
-    result.push(seg);
-  }
-  return result.join("/");
-}
-function overlaps(a, b) {
-  const pa = staticPrefix(a);
-  const pb = staticPrefix(b);
-  if (pa === "" || pb === "") return true;
-  if (pa === pb) return true;
-  const paSegs = pa.split("/");
-  const pbSegs = pb.split("/");
-  const minLen = Math.min(paSegs.length, pbSegs.length);
-  for (let i = 0; i < minLen; i++) {
-    if (paSegs[i] !== pbSegs[i]) return false;
-  }
-  return true;
-}
-var init_globs = __esm({
-  "src/core/globs.ts"() {
-    "use strict";
   }
 });
 
@@ -572,6 +534,44 @@ var init_ledger_replay = __esm({
   "src/core/ledger-replay.ts"() {
     "use strict";
     init_ledger_file();
+  }
+});
+
+// src/core/globs.ts
+import picomatch from "picomatch";
+function toPosix(p) {
+  return p.replace(/\\/g, "/");
+}
+function isMatch(path35, glob) {
+  const posixPath2 = toPosix(path35);
+  const posixGlob = toPosix(glob);
+  return picomatch(posixGlob, { dot: true })(posixPath2);
+}
+function staticPrefix(glob) {
+  const segments = toPosix(glob).split("/").filter((s) => s.length > 0);
+  const result = [];
+  for (const seg of segments) {
+    if (/[*?[\]{}()!]/.test(seg)) break;
+    result.push(seg);
+  }
+  return result.join("/");
+}
+function overlaps(a, b) {
+  const pa = staticPrefix(a);
+  const pb = staticPrefix(b);
+  if (pa === "" || pb === "") return true;
+  if (pa === pb) return true;
+  const paSegs = pa.split("/");
+  const pbSegs = pb.split("/");
+  const minLen = Math.min(paSegs.length, pbSegs.length);
+  for (let i = 0; i < minLen; i++) {
+    if (paSegs[i] !== pbSegs[i]) return false;
+  }
+  return true;
+}
+var init_globs = __esm({
+  "src/core/globs.ts"() {
+    "use strict";
   }
 });
 
@@ -725,8 +725,8 @@ __export(verify_record_exports, {
   routingAdvice: () => routingAdvice,
   verificationPath: () => verificationPath
 });
-import { readFile as readFile5, access as access2 } from "node:fs/promises";
-import path8 from "node:path";
+import { readFile as readFile6, access as access2 } from "node:fs/promises";
+import path9 from "node:path";
 import { parse as parseYaml } from "yaml";
 async function exists(p) {
   try {
@@ -737,7 +737,7 @@ async function exists(p) {
   }
 }
 function verificationPath(repoRoot, taskId) {
-  return path8.join(repoRoot, VERIFICATIONS_DIR, `${taskId}.json`);
+  return path9.join(repoRoot, VERIFICATIONS_DIR, `${taskId}.json`);
 }
 async function checkVerificationRecord(repoRoot, taskId) {
   const p = verificationPath(repoRoot, taskId);
@@ -749,7 +749,7 @@ async function checkVerificationRecord(repoRoot, taskId) {
   }
   let raw;
   try {
-    raw = JSON.parse(await readFile5(p, "utf8"));
+    raw = JSON.parse(await readFile6(p, "utf8"));
   } catch (err) {
     return { ok: false, reason: `verification record is not valid JSON: ${err instanceof Error ? err.message : err}` };
   }
@@ -774,10 +774,10 @@ async function checkVerificationRecord(repoRoot, taskId) {
   return { ok: true, record };
 }
 async function loadModels(repoRoot) {
-  const p = path8.join(repoRoot, ".baton", "harness", "models.yaml");
+  const p = path9.join(repoRoot, ".baton", "harness", "models.yaml");
   if (!await exists(p)) return null;
   try {
-    const parsed = ModelsSchema.safeParse(parseYaml(await readFile5(p, "utf8")));
+    const parsed = ModelsSchema.safeParse(parseYaml(await readFile6(p, "utf8")));
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
@@ -823,10 +823,10 @@ __export(flag_exports, {
   requireHarnessEnabled: () => requireHarnessEnabled
 });
 import { access as access3 } from "node:fs/promises";
-import path9 from "node:path";
+import path10 from "node:path";
 async function harnessEnabled(repoRoot) {
   try {
-    await access3(path9.join(repoRoot, HARNESS_ENABLED_MARKER));
+    await access3(path10.join(repoRoot, HARNESS_ENABLED_MARKER));
     return true;
   } catch {
     return false;
@@ -853,8 +853,8 @@ var init_flag = __esm({
 
 // src/commands/stale.ts
 import * as yaml7 from "yaml";
-import { readFile as readFile12 } from "node:fs/promises";
-import path16 from "node:path";
+import { readFile as readFile13 } from "node:fs/promises";
+import path17 from "node:path";
 function nowIso7() {
   return (/* @__PURE__ */ new Date()).toISOString();
 }
@@ -880,7 +880,7 @@ async function stale(repoRoot, opts = {}) {
   const state = replay(events);
   let baseBranch = opts.baseBranch ?? "main";
   try {
-    const policyText = await readFile12(path16.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const policyText = await readFile13(path17.join(repoRoot, ".baton/policy.yml"), "utf8");
     const policyRaw = yaml7.parse(policyText);
     if (policyRaw?.default_branch) baseBranch = policyRaw.default_branch;
   } catch {
@@ -982,8 +982,8 @@ var init_stale = __esm({
 });
 
 // src/commands/conflicts.ts
-import { readFile as readFile13, readdir as readdir4 } from "node:fs/promises";
-import path17 from "node:path";
+import { readFile as readFile14, readdir as readdir5 } from "node:fs/promises";
+import path18 from "node:path";
 import * as yaml8 from "yaml";
 function nowIso8() {
   return (/* @__PURE__ */ new Date()).toISOString();
@@ -1023,17 +1023,17 @@ async function conflicts(repoRoot, opts = {}) {
     }
   }
   const decisionsByKey = /* @__PURE__ */ new Map();
-  const decisionsDir = path17.join(repoRoot, "project-memory/decisions");
+  const decisionsDir = path18.join(repoRoot, "project-memory/decisions");
   let decisionFiles;
   try {
-    decisionFiles = await readdir4(decisionsDir);
+    decisionFiles = await readdir5(decisionsDir);
   } catch {
     decisionFiles = [];
   }
   for (const f of decisionFiles) {
     if (!f.endsWith(".md")) continue;
     try {
-      const text = await readFile13(path17.join(decisionsDir, f), "utf8");
+      const text = await readFile14(path18.join(decisionsDir, f), "utf8");
       const { frontMatter } = parseFrontMatter7(text);
       const id = frontMatter.id;
       const title = frontMatter.title;
@@ -1114,8 +1114,8 @@ var init_conflicts = __esm({
 });
 
 // src/commands/doctor.ts
-import { readFile as readFile15, readdir as readdir5 } from "node:fs/promises";
-import path19 from "node:path";
+import { readFile as readFile16, readdir as readdir6 } from "node:fs/promises";
+import path20 from "node:path";
 import * as yaml10 from "yaml";
 function parseFrontMatter8(text) {
   const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -1179,10 +1179,10 @@ async function doctor(repoRoot) {
       seenHashes.add(eventHash(e));
     }
   }
-  const tasksDir = path19.join(repoRoot, "project-memory/tasks");
+  const tasksDir = path20.join(repoRoot, "project-memory/tasks");
   let taskFiles;
   try {
-    taskFiles = await readdir5(tasksDir);
+    taskFiles = await readdir6(tasksDir);
   } catch {
     taskFiles = [];
   }
@@ -1194,16 +1194,16 @@ async function doctor(repoRoot) {
       findings.push({ level: "error", code: "E_DUPLICATE_TASK_ID", message: `duplicate task ID: ${taskId}` });
     }
     taskIds.add(taskId);
-    const text = await readFile15(path19.join(tasksDir, f), "utf8").catch(() => "");
+    const text = await readFile16(path20.join(tasksDir, f), "utf8").catch(() => "");
     const parsed = parseFrontMatter8(text);
     if (!parsed) {
       findings.push({ level: "error", code: "E_UNPARSEABLE", message: `${f}: front matter parse failed` });
     }
   }
-  const decisionsDir = path19.join(repoRoot, "project-memory/decisions");
+  const decisionsDir = path20.join(repoRoot, "project-memory/decisions");
   let decisionFiles;
   try {
-    decisionFiles = await readdir5(decisionsDir);
+    decisionFiles = await readdir6(decisionsDir);
   } catch {
     decisionFiles = [];
   }
@@ -1215,7 +1215,7 @@ async function doctor(repoRoot) {
       findings.push({ level: "error", code: "E_DUPLICATE_DECISION_ID", message: `duplicate decision ID: ${decisionId}` });
     }
     decisionIds.add(decisionId);
-    const text = await readFile15(path19.join(decisionsDir, f), "utf8").catch(() => "");
+    const text = await readFile16(path20.join(decisionsDir, f), "utf8").catch(() => "");
     const parsed = parseFrontMatter8(text);
     if (!parsed) {
       findings.push({ level: "error", code: "E_UNPARSEABLE", message: `${f}: front matter parse failed` });
@@ -1225,7 +1225,7 @@ async function doctor(repoRoot) {
   let baseBranch = "main";
   let policyRaw = null;
   try {
-    const policyText = await readFile15(path19.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const policyText = await readFile16(path20.join(repoRoot, ".baton/policy.yml"), "utf8");
     policyRaw = yaml10.parse(policyText);
     if (policyRaw?.default_branch) baseBranch = policyRaw.default_branch;
   } catch {
@@ -1274,7 +1274,7 @@ async function doctor(repoRoot) {
   } catch {
   }
   try {
-    const stateText = await readFile15(path19.join(repoRoot, "project-memory/STATE.md"), "utf8");
+    const stateText = await readFile16(path20.join(repoRoot, "project-memory/STATE.md"), "utf8");
     const lineCount = stateText.split("\n").length;
     if (lineCount > 60) {
       findings.push({
@@ -1286,7 +1286,7 @@ async function doctor(repoRoot) {
   } catch {
   }
   try {
-    const gitignore = await readFile15(path19.join(repoRoot, ".gitignore"), "utf8");
+    const gitignore = await readFile16(path20.join(repoRoot, ".gitignore"), "utf8");
     const required = ["project-memory/packets/", "project-memory/sessions/", ".baton/"];
     for (const r of required) {
       if (!gitignore.includes(r)) {
@@ -1419,8 +1419,8 @@ __export(done_exports, {
   done: () => done,
   formatDoneOutput: () => formatDoneOutput
 });
-import { readFile as readFile19, readdir as readdir7 } from "node:fs/promises";
-import path23 from "node:path";
+import { readFile as readFile20, readdir as readdir8 } from "node:fs/promises";
+import path24 from "node:path";
 import * as yaml14 from "yaml";
 function parseFrontMatter10(text) {
   const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -1433,7 +1433,7 @@ async function done(repoRoot) {
   const state = replay(events);
   let taskFiles = [];
   try {
-    taskFiles = (await readdir7(path23.join(repoRoot, "project-memory/tasks"))).filter((f) => f.endsWith(".md"));
+    taskFiles = (await readdir8(path24.join(repoRoot, "project-memory/tasks"))).filter((f) => f.endsWith(".md"));
   } catch {
     taskFiles = [];
   }
@@ -1493,14 +1493,14 @@ async function done(repoRoot) {
   });
   let decisionFiles = [];
   try {
-    decisionFiles = (await readdir7(path23.join(repoRoot, "project-memory/decisions"))).filter((f) => f.endsWith(".md"));
+    decisionFiles = (await readdir8(path24.join(repoRoot, "project-memory/decisions"))).filter((f) => f.endsWith(".md"));
   } catch {
     decisionFiles = [];
   }
   const proposed = [];
   for (const f of decisionFiles) {
     try {
-      const text = await readFile19(path23.join(repoRoot, "project-memory/decisions", f), "utf8");
+      const text = await readFile20(path24.join(repoRoot, "project-memory/decisions", f), "utf8");
       const fm = parseFrontMatter10(text);
       if (fm.status === "proposed") proposed.push(String(fm.id ?? f));
     } catch {
@@ -1514,7 +1514,7 @@ async function done(repoRoot) {
   });
   let stateMd = "";
   try {
-    stateMd = await readFile19(path23.join(repoRoot, "project-memory/STATE.md"), "utf8");
+    stateMd = await readFile20(path24.join(repoRoot, "project-memory/STATE.md"), "utf8");
   } catch {
   }
   const stateLines = stateMd ? stateMd.split("\n").length : 0;
@@ -1542,7 +1542,7 @@ async function done(repoRoot) {
       let highRiskCount = 0;
       for (const f of taskFiles) {
         try {
-          const text = await readFile19(path23.join(repoRoot, "project-memory/tasks", f), "utf8");
+          const text = await readFile20(path24.join(repoRoot, "project-memory/tasks", f), "utf8");
           const fm = parseFrontMatter10(text);
           if (riskFromFrontMatter2(fm) !== "high") continue;
           highRiskCount++;
@@ -1594,17 +1594,17 @@ var init_done = __esm({
 });
 
 // src/io/fs-safe.ts
-import { mkdir as mkdir9, writeFile as writeFile11, readFile as readFile23, rename, realpath, stat as stat2 } from "node:fs/promises";
-import path27 from "node:path";
+import { mkdir as mkdir9, writeFile as writeFile11, readFile as readFile24, rename, realpath, stat as stat2 } from "node:fs/promises";
+import path28 from "node:path";
 async function atomicWrite(file, content) {
-  const dir = path27.dirname(file);
+  const dir = path28.dirname(file);
   await mkdir9(dir, { recursive: true });
   const tmp = `${file}.tmp.${process.pid}`;
   await writeFile11(tmp, content, "utf8");
   await rename(tmp, file);
 }
 async function readText(file) {
-  const buf = await readFile23(file);
+  const buf = await readFile24(file);
   let text = buf.toString("utf8");
   if (text.charCodeAt(0) === 65279) text = text.slice(1);
   return text;
@@ -1704,8 +1704,8 @@ __export(canonical_exports, {
   canonicalHookIds: () => canonicalHookIds,
   loadCanonical: () => loadCanonical
 });
-import { readdir as readdir10, access as access7 } from "node:fs/promises";
-import path31 from "node:path";
+import { readdir as readdir11, access as access7 } from "node:fs/promises";
+import path32 from "node:path";
 import { parse as parseYaml4 } from "yaml";
 async function exists4(p) {
   try {
@@ -1737,7 +1737,7 @@ async function loadYaml(abs, rel, schema, problems) {
   return parsed.data ?? void 0;
 }
 async function loadCanonical(repoRoot) {
-  const root = path31.join(repoRoot, ".baton", "harness");
+  const root = path32.join(repoRoot, ".baton", "harness");
   const result = {
     root,
     filesPresent: [],
@@ -1753,21 +1753,21 @@ async function loadCanonical(repoRoot) {
   const walk = async (dir, prefix) => {
     let entries;
     try {
-      entries = await readdir10(dir, { withFileTypes: true });
+      entries = await readdir11(dir, { withFileTypes: true });
     } catch {
       return;
     }
     for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       const rel = prefix ? `${prefix}/${e.name}` : e.name;
       if (e.isDirectory()) {
-        await walk(path31.join(dir, e.name), rel);
+        await walk(path32.join(dir, e.name), rel);
       } else {
         result.filesPresent.push(rel);
       }
     }
   };
   await walk(root, "");
-  const abs = (rel) => path31.join(repoRoot, ".baton", "harness", rel);
+  const abs = (rel) => path32.join(repoRoot, ".baton", "harness", rel);
   if (await exists4(abs("rules.md"))) {
     try {
       result.rules = parseRules(await readText(abs("rules.md")));
@@ -1782,7 +1782,7 @@ async function loadCanonical(repoRoot) {
   result.targets = await loadYaml(abs("targets.yaml"), ".baton/harness/targets.yaml", TargetsConfigSchema, result.problems);
   for (const tool of ALL_TARGET_TOOLS) {
     const spec = await loadYaml(
-      abs(path31.join("targets", `${tool}.yaml`)),
+      abs(path32.join("targets", `${tool}.yaml`)),
       `.baton/harness/targets/${tool}.yaml`,
       TargetSpecSchema,
       result.problems
@@ -1791,11 +1791,11 @@ async function loadCanonical(repoRoot) {
   }
   const agentsDir = abs("agents");
   if (await exists4(agentsDir)) {
-    const entries = (await readdir10(agentsDir)).filter((f) => f.endsWith(".md")).sort();
+    const entries = (await readdir11(agentsDir)).filter((f) => f.endsWith(".md")).sort();
     for (const f of entries) {
       const rel = `agents/${f}`;
       try {
-        const text = await readText(path31.join(agentsDir, f));
+        const text = await readText(path32.join(agentsDir, f));
         const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
         if (!m) {
           result.problems.push(`.baton/harness/${rel}: missing frontmatter block`);
@@ -1823,10 +1823,10 @@ async function loadCanonical(repoRoot) {
   }
   const skillsDir = abs("skills");
   if (await exists4(skillsDir)) {
-    const dirs = await readdir10(skillsDir);
+    const dirs = await readdir11(skillsDir);
     for (const d of dirs.sort()) {
-      const skillDir = path31.join(skillsDir, d);
-      const skillFile = path31.join(skillDir, "SKILL.md");
+      const skillDir = path32.join(skillsDir, d);
+      const skillFile = path32.join(skillDir, "SKILL.md");
       if (!await exists4(skillFile)) {
         result.problems.push(`.baton/harness/skills/${d}: no SKILL.md (canonical skills must live at skills/<name>/SKILL.md)`);
         continue;
@@ -1837,7 +1837,7 @@ async function loadCanonical(repoRoot) {
           name: d,
           relPath: `skills/${d}/SKILL.md`,
           body,
-          hasScripts: (await readdir10(skillDir)).some((f) => f === "scripts")
+          hasScripts: (await readdir11(skillDir)).some((f) => f === "scripts")
         });
       } catch (err) {
         result.problems.push(yamlProblem(`.baton/harness/skills/${d}/SKILL.md`, err));
@@ -1856,7 +1856,7 @@ async function canonicalContents(repoRoot) {
   for (const rel of c.filesPresent) {
     if (GENERATED_BOOKKEEPING.test(rel)) continue;
     try {
-      contents[rel] = await readText(path31.join(repoRoot, ".baton", "harness", rel));
+      contents[rel] = await readText(path32.join(repoRoot, ".baton", "harness", rel));
     } catch {
       contents[rel] = "";
     }
@@ -2192,10 +2192,942 @@ async function init(repoRoot, opts = {}) {
   return { created, skipped, pointers, firstRun };
 }
 
-// src/commands/decide.ts
-import { readFile as readFile3, writeFile as writeFile3, readdir } from "node:fs/promises";
+// src/commands/bn.ts
+import { readFile as readFile3, readdir } from "node:fs/promises";
 import path5 from "node:path";
-import * as yaml from "yaml";
+
+// src/lang/errors.ts
+function bnError(code, line, col, text, hint) {
+  const err = {
+    code,
+    message: `Line ${line}, column ${col}: ${text}`,
+    line,
+    col
+  };
+  if (hint !== void 0) err.hint = hint;
+  return err;
+}
+function editDistanceWithinMax(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return false;
+  const INF = max + 1;
+  let prev = new Array(b.length + 1);
+  let curr = new Array(b.length + 1);
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    curr[0] = i;
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      const up = (prev[j] ?? INF) + 1;
+      const left = (curr[j - 1] ?? INF) + 1;
+      const diag = (prev[j - 1] ?? INF) + ((a[i - 1] ?? "") === (b[j - 1] ?? "") ? 0 : 1);
+      const d = Math.min(up, left, diag);
+      curr[j] = d;
+      if (d < rowMin) rowMin = d;
+    }
+    if (rowMin > max) return false;
+    [prev, curr] = [curr, prev];
+  }
+  return (prev[b.length] ?? INF) <= max;
+}
+function suggest(word, candidates) {
+  if (candidates.includes(word)) return void 0;
+  let best;
+  for (const c of candidates) {
+    if (!editDistanceWithinMax(word, c, 2)) continue;
+    if (best === void 0 || c < best) best = c;
+  }
+  return best;
+}
+
+// src/lang/lexer.ts
+var MAX_BYTES = 262144;
+var MAX_LINE_CHARS = 2e3;
+var HIDDEN = /[\u0000-\u0008\u000B-\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\uFFFE\uFFFF]/;
+function isWordStop(c) {
+  return c === " " || c === "	" || c === "," || c === ";" || c === "[" || c === "]" || c === '"' || c === "#";
+}
+function lex(source) {
+  const tokens = [];
+  const errors = [];
+  const push = (kind, value, line, col) => {
+    tokens.push({ kind, value, line, col });
+    pending = true;
+  };
+  if (Buffer.byteLength(source, "utf8") > MAX_BYTES) {
+    return {
+      tokens: [],
+      errors: [bnError(
+        "E_TOO_LARGE",
+        1,
+        1,
+        `file is over the ${MAX_BYTES} byte limit (counted in bytes, not characters)`,
+        "split the file into smaller ones"
+      )]
+    };
+  }
+  const lines = source.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+  let pending = false;
+  let li = 0;
+  while (li < lines.length) {
+    const text = lines[li] ?? "";
+    if (text.length > MAX_LINE_CHARS) {
+      errors.push(bnError(
+        "E_LINE_TOO_LONG",
+        li + 1,
+        1,
+        `line is ${text.length} characters, the limit is ${MAX_LINE_CHARS}`
+      ));
+    }
+    const contMatch = /^\s*\+/.exec(text);
+    const isCont = contMatch !== null;
+    if (!isCont && pending) {
+      tokens.push({ kind: "newline", value: "\n", line: li + 1, col: 1 });
+      pending = false;
+    }
+    let col = 0;
+    if (isCont) {
+      if (contMatch) col = contMatch[0].length;
+    }
+    while (col < text.length) {
+      const c = text[col] ?? "";
+      if (c === " " || c === "	") {
+        col++;
+        continue;
+      }
+      if (c === "#") break;
+      if (HIDDEN.test(c)) {
+        errors.push(bnError(
+          "E_HIDDEN_CHAR",
+          li + 1,
+          col + 1,
+          "there is an invisible character here. Delete and retype it",
+          "retype the line with plain ASCII characters"
+        ));
+        col++;
+        continue;
+      }
+      if (c === ",") {
+        push("comma", ",", li + 1, col + 1);
+        col++;
+        continue;
+      }
+      if (c === ";") {
+        push("semicolon", ";", li + 1, col + 1);
+        col++;
+        continue;
+      }
+      if (c === "[") {
+        push("lbracket", "[", li + 1, col + 1);
+        col++;
+        continue;
+      }
+      if (c === "]") {
+        push("rbracket", "]", li + 1, col + 1);
+        col++;
+        continue;
+      }
+      if (c === '"') {
+        if (text.slice(col, col + 3) === '"""') {
+          const openLine = li + 1;
+          const openCol = col + 1;
+          li++;
+          const body = [];
+          let closed2 = false;
+          while (li < lines.length) {
+            const raw = lines[li] ?? "";
+            if (raw.length > MAX_LINE_CHARS) {
+              errors.push(bnError(
+                "E_LINE_TOO_LONG",
+                li + 1,
+                1,
+                `line is ${raw.length} characters, the limit is ${MAX_LINE_CHARS}`
+              ));
+            }
+            if (/^\s*"""\s*$/.test(raw)) {
+              closed2 = true;
+              break;
+            }
+            body.push(raw);
+            li++;
+          }
+          if (!closed2) {
+            errors.push(bnError(
+              "E_UNTERMINATED_TEXT",
+              openLine,
+              openCol,
+              'the """ block was never closed',
+              `end the block with a line containing only """`
+            ));
+            break;
+          }
+          let minIndent = -1;
+          for (const b of body) {
+            if (b.trim().length === 0) continue;
+            const indent = b.length - b.trimStart().length;
+            if (minIndent < 0 || indent < minIndent) minIndent = indent;
+          }
+          if (minIndent < 0) minIndent = 0;
+          const dedented = body.map((b) => b.trim().length === 0 ? "" : b.slice(minIndent)).join("\n");
+          push("text", dedented, openLine, openCol);
+          break;
+        }
+        const startCol2 = col + 1;
+        col++;
+        let value2 = "";
+        let closed = false;
+        while (col < text.length) {
+          const ch = text[col] ?? "";
+          if (HIDDEN.test(ch)) {
+            errors.push(bnError(
+              "E_HIDDEN_CHAR",
+              li + 1,
+              col + 1,
+              "there is an invisible character here. Delete and retype it",
+              "retype the line with plain ASCII characters"
+            ));
+            col++;
+            continue;
+          }
+          if (ch === "\\") {
+            const next3 = text[col + 1] ?? "";
+            if (next3 === "") break;
+            if (next3 === '"') {
+              value2 += '"';
+              col += 2;
+              continue;
+            }
+            if (next3 === "\\") {
+              value2 += "\\";
+              col += 2;
+              continue;
+            }
+            if (next3 === "n") {
+              value2 += "\n";
+              col += 2;
+              continue;
+            }
+            value2 += next3;
+            col += 2;
+            continue;
+          }
+          if (ch === '"') {
+            closed = true;
+            col++;
+            break;
+          }
+          value2 += ch;
+          col++;
+        }
+        if (!closed) {
+          errors.push(bnError(
+            "E_UNTERMINATED_STRING",
+            li + 1,
+            startCol2,
+            "the string was never closed on this line",
+            'close it with a " or use a """ block for multi-line text'
+          ));
+          break;
+        }
+        push("string", value2, li + 1, startCol2);
+        continue;
+      }
+      const startCol = col + 1;
+      let value = "";
+      while (col < text.length) {
+        const ch = text[col] ?? "";
+        if (isWordStop(ch)) break;
+        if (HIDDEN.test(ch)) {
+          errors.push(bnError(
+            "E_HIDDEN_CHAR",
+            li + 1,
+            col + 1,
+            "there is an invisible character here. Delete and retype it",
+            "retype the line with plain ASCII characters"
+          ));
+          col++;
+          continue;
+        }
+        value += ch;
+        col++;
+      }
+      push("word", value, li + 1, startCol);
+    }
+    li++;
+  }
+  if (pending) {
+    tokens.push({ kind: "newline", value: "\n", line: lines.length, col: 1 });
+    pending = false;
+  }
+  tokens.push({ kind: "eof", value: "", line: lines.length, col: 1 });
+  return { tokens, errors };
+}
+
+// src/lang/lower.ts
+function buildCheck(cid, ctype, a) {
+  const chk = { id: cid, type: ctype };
+  switch (ctype) {
+    case "cmd":
+      chk.run = a.argv !== void 0 ? a.argv : a.run ?? "";
+      break;
+    case "diff_scope":
+      chk.allow = a.allow ?? [];
+      break;
+    case "grep":
+      chk.file = a.file ?? "";
+      chk.pattern = a.pattern ?? "";
+      chk.mode = a.modeWord === "must-not" ? "must_not_match" : "must_match";
+      break;
+    case "file_exists":
+      chk.path = a.path ?? "";
+      chk.exists = a.existsWord !== "absent";
+      break;
+    case "contract":
+      chk.file = a.file ?? "";
+      chk.expect = a.expectWord === "changed" || a.expectWord === "unchanged" ? a.expectWord : "either";
+      break;
+    case "no_secrets":
+      break;
+  }
+  return chk;
+}
+function assembleTask(id, parts) {
+  const value = { baton_version: 1 };
+  if (!id.startsWith("T-next")) value.id = id;
+  value.title = parts.title;
+  if (parts.touches !== void 0) value.touches = parts.touches;
+  if (parts.reads !== void 0) value.reads = parts.reads;
+  if (parts.decisions !== void 0) value.decisions = parts.decisions;
+  if (parts.depends_on !== void 0) value.depends_on = parts.depends_on;
+  if (parts.non_goals !== void 0) value.non_goals = parts.non_goals;
+  if (parts.allow_protected === true) value.allow_protected = true;
+  if (parts.base !== void 0) value.base = parts.base;
+  if (parts.checks.length > 0) value.checks = parts.checks;
+  const body = {};
+  if (parts.objective !== void 0) body.objective = parts.objective;
+  if (parts.definition_of_done !== void 0) body.definition_of_done = parts.definition_of_done;
+  return { value, body };
+}
+function assembleDecision(id, parts) {
+  const value = { baton_version: 1 };
+  if (!id.startsWith("D-next")) value.id = id;
+  value.title = parts.title;
+  if (parts.key !== void 0) value.key = parts.key;
+  if (parts.areas !== void 0) value.areas = parts.areas;
+  if (parts.status !== void 0) value.status = parts.status;
+  if (parts.date !== void 0) value.date = parts.date;
+  if (parts.supersedes !== void 0) value.supersedes = parts.supersedes;
+  const body = {};
+  if (parts.statement !== void 0) body.decision = parts.statement;
+  if (parts.why !== void 0) body.why = parts.why;
+  if (parts.alternatives !== void 0) body.alternatives = parts.alternatives;
+  return { value, body };
+}
+function assembleReport(taskId, parts) {
+  const value = { baton_version: 1, task: taskId, worker: parts.worker };
+  if (parts.branch !== void 0) value.branch = parts.branch;
+  if (parts.base !== void 0) value.base_commit = parts.base;
+  if (parts.head !== void 0) value.head_commit = parts.head;
+  if (parts.claims.length > 0) value.claims = parts.claims;
+  if (parts.changed !== void 0) value.changed_files = parts.changed;
+  if (parts.not_done !== void 0) value.not_done = parts.not_done;
+  if (parts.questions !== void 0) value.questions = parts.questions;
+  if (parts.decisions_proposed !== void 0) value.decisions_proposed = parts.decisions_proposed;
+  const body = {};
+  if (parts.notes !== void 0) body.notes = parts.notes;
+  return { value, body };
+}
+
+// src/lang/ast.ts
+var BLOCK_KEYWORDS = ["task", "decision", "report"];
+var TASK_STATEMENTS = [
+  "touches",
+  "reads",
+  "decides",
+  "after",
+  "never",
+  "allow-protected",
+  "base",
+  "check",
+  "goal",
+  "done"
+];
+var DECISION_STATEMENTS = [
+  "key",
+  "areas",
+  "status",
+  "date",
+  "supersedes",
+  "statement",
+  "why",
+  "alternatives"
+];
+var REPORT_STATEMENTS = [
+  "branch",
+  "base",
+  "head",
+  "claim",
+  "changed",
+  "notdone",
+  "ask",
+  "proposes",
+  "notes"
+];
+var RESULT_KEYWORDS = [
+  "accepted",
+  "rejected",
+  "verdict",
+  "verified",
+  "locked",
+  "escalated",
+  "blocked",
+  "check_result",
+  "claim_status"
+];
+var RESERVED_KEYWORDS = ["risk", "review", "tier", "lease"];
+var CHECK_TYPES = [
+  "cmd",
+  "diff_scope",
+  "grep",
+  "file_exists",
+  "contract",
+  "no_secrets"
+];
+
+// src/lang/parse-tokens.ts
+var EOF = { kind: "eof", value: "", line: 1, col: 1 };
+var TID_RE = /^T-\d{4}$/;
+var DID_RE = /^D-\d{4}$/;
+function createCtx(toks, errors) {
+  return { toks, p: 0, errors };
+}
+function peek(c) {
+  return c.toks[c.p] ?? EOF;
+}
+function next(c) {
+  const t = c.toks[c.p] ?? EOF;
+  if (c.p < c.toks.length) c.p++;
+  return t;
+}
+function atEnd(c) {
+  return peek(c).kind === "eof";
+}
+function skipLine(c) {
+  while (peek(c).kind !== "newline" && peek(c).kind !== "eof") next(c);
+  if (peek(c).kind === "newline") next(c);
+}
+function skipToBlockHeader(c) {
+  while (!atEnd(c)) {
+    const t = peek(c);
+    if (t.kind === "word" && BLOCK_KEYWORDS.includes(t.value)) return;
+    skipLine(c);
+  }
+}
+function badKeyword(c, t, extraCandidates = []) {
+  if (t.kind !== "word") {
+    c.errors.push(bnError("E_SYNTAX", t.line, t.col, "a statement must start with a keyword"));
+    return;
+  }
+  const w = t.value;
+  if (RESULT_KEYWORDS.includes(w)) {
+    c.errors.push(bnError(
+      "E_OUTPUT_ONLY",
+      t.line,
+      t.col,
+      `only Baton can write results like '${w}'. Workers report claims; checks decide.`,
+      "delete the line; put the outcome in the report instead"
+    ));
+    return;
+  }
+  if (RESERVED_KEYWORDS.includes(w)) {
+    c.errors.push(bnError(
+      "E_RESERVED",
+      t.line,
+      t.col,
+      `'${w}' is reserved for a future version of the language`
+    ));
+    return;
+  }
+  const s = suggest(w, [...TASK_STATEMENTS, ...DECISION_STATEMENTS, ...REPORT_STATEMENTS, ...BLOCK_KEYWORDS, ...extraCandidates]);
+  c.errors.push(bnError(
+    "E_UNKNOWN_KEYWORD",
+    t.line,
+    t.col,
+    `I don't know '${w}'.${s !== void 0 ? ` Did you mean '${s}'?` : ""}`,
+    "check the spelling against the cheat sheet in docs/bn-language-spec.md"
+  ));
+}
+function parseList(c) {
+  const items = [];
+  for (; ; ) {
+    const t = peek(c);
+    if (t.kind !== "word" && t.kind !== "string") {
+      c.errors.push(bnError("E_SYNTAX", t.line, t.col, "expected a path, glob or id"));
+      skipLine(c);
+      return null;
+    }
+    items.push(t.value);
+    next(c);
+    const sep = peek(c);
+    if (sep.kind !== "comma") return items;
+    next(c);
+    const after = peek(c);
+    if (after.kind === "newline" || after.kind === "eof") {
+      c.errors.push(bnError(
+        "E_SYNTAX",
+        sep.line,
+        sep.col,
+        "trailing comma \u2014 a list cannot end with ','"
+      ));
+      skipLine(c);
+      return null;
+    }
+  }
+}
+function parseStringList(c) {
+  const items = [];
+  for (; ; ) {
+    const t = peek(c);
+    if (t.kind !== "string") {
+      c.errors.push(bnError("E_SYNTAX", t.line, t.col, "expected a quoted string"));
+      skipLine(c);
+      return null;
+    }
+    items.push(t.value);
+    next(c);
+    if (peek(c).kind === "semicolon") {
+      next(c);
+      continue;
+    }
+    return items;
+  }
+}
+function parseText(c) {
+  const t = peek(c);
+  if (t.kind === "string" || t.kind === "text") {
+    next(c);
+    return t.value;
+  }
+  c.errors.push(bnError("E_SYNTAX", t.line, t.col, 'expected a quoted string or a """ block'));
+  skipLine(c);
+  return null;
+}
+function expectLineEnd(c) {
+  const t = peek(c);
+  if (t.kind === "newline" || t.kind === "eof") return true;
+  c.errors.push(bnError("E_SYNTAX", t.line, t.col, `unexpected '${t.value}' after the statement`));
+  skipLine(c);
+  return false;
+}
+
+// src/lang/parse-check.ts
+function parseCheckStatement(c) {
+  const cidTok = next(c);
+  if (cidTok.kind !== "word") {
+    c.errors.push(bnError("E_SYNTAX", cidTok.line, cidTok.col, 'check needs an id, like: check types cmd "npx tsc --noEmit"'));
+    skipLine(c);
+    return { ok: false, chk: null };
+  }
+  const typeTok = next(c);
+  if (typeTok.kind !== "word" || !CHECK_TYPES.includes(typeTok.value)) {
+    const w = typeTok.kind === "word" ? typeTok.value : "";
+    const s = suggest(w, CHECK_TYPES);
+    c.errors.push(bnError(
+      "E_UNKNOWN_CHECK_TYPE",
+      typeTok.line,
+      typeTok.col,
+      `I don't know the check type '${w}'.${s !== void 0 ? ` Did you mean '${s}'?` : ""} Known types: cmd, diff_scope, grep, file_exists, contract, no_secrets`
+    ));
+    skipLine(c);
+    return { ok: false, chk: null };
+  }
+  const a = {};
+  if (typeTok.value === "cmd") {
+    const t = peek(c);
+    if (t.kind === "string") {
+      a.run = t.value;
+      next(c);
+    } else if (t.kind === "lbracket") {
+      next(c);
+      const argv = [];
+      for (; ; ) {
+        const it = peek(c);
+        if (it.kind === "rbracket") {
+          next(c);
+          break;
+        }
+        if (it.kind !== "string") {
+          c.errors.push(bnError("E_SYNTAX", it.line, it.col, 'argument vectors hold quoted strings: ["cmd", "arg"]'));
+          skipLine(c);
+          return { ok: false, chk: null };
+        }
+        argv.push(it.value);
+        next(c);
+        const sep = peek(c);
+        if (sep.kind === "comma") {
+          next(c);
+          continue;
+        }
+        if (sep.kind !== "rbracket") {
+          c.errors.push(bnError("E_SYNTAX", sep.line, sep.col, "argument vector items are separated by ','"));
+          skipLine(c);
+          return { ok: false, chk: null };
+        }
+      }
+      a.argv = argv;
+    } else {
+      c.errors.push(bnError("E_SYNTAX", t.line, t.col, 'cmd check needs a quoted command or an argument vector ["cmd", "arg"]'));
+      skipLine(c);
+      return { ok: false, chk: null };
+    }
+  } else if (typeTok.value === "diff_scope") {
+    const l = parseList(c);
+    if (l === null) return { ok: false, chk: null };
+    a.allow = l;
+  } else if (typeTok.value === "grep") {
+    const f = next(c);
+    const pat = next(c);
+    if (f.kind !== "word" || pat.kind !== "string") {
+      c.errors.push(bnError("E_SYNTAX", f.line, f.col, 'grep check needs: grep <path> "<pattern>" [must|must-not]'));
+      skipLine(c);
+      return { ok: false, chk: null };
+    }
+    a.file = f.value;
+    a.pattern = pat.value;
+    const m = peek(c);
+    if (m.kind === "word" && (m.value === "must" || m.value === "must-not")) {
+      a.modeWord = m.value;
+      next(c);
+    }
+  } else if (typeTok.value === "file_exists") {
+    const pa = next(c);
+    if (pa.kind !== "word") {
+      c.errors.push(bnError("E_SYNTAX", pa.line, pa.col, "file_exists check needs: file_exists <path> [present|absent]"));
+      skipLine(c);
+      return { ok: false, chk: null };
+    }
+    a.path = pa.value;
+    const e = peek(c);
+    if (e.kind === "word" && (e.value === "present" || e.value === "absent")) {
+      a.existsWord = e.value;
+      next(c);
+    }
+  } else if (typeTok.value === "contract") {
+    const f = next(c);
+    if (f.kind !== "word") {
+      c.errors.push(bnError("E_SYNTAX", f.line, f.col, "contract check needs: contract <path> [changed|unchanged|either]"));
+      skipLine(c);
+      return { ok: false, chk: null };
+    }
+    a.file = f.value;
+    const e = peek(c);
+    if (e.kind === "word" && (e.value === "changed" || e.value === "unchanged" || e.value === "either")) {
+      a.expectWord = e.value;
+      next(c);
+    }
+  }
+  if (!expectLineEnd(c)) return { ok: false, chk: null };
+  return { ok: true, chk: buildCheck(cidTok.value, typeTok.value, a) };
+}
+function parseClaimStatement(c) {
+  const s = peek(c);
+  if (s.kind !== "string") {
+    c.errors.push(bnError("E_SYNTAX", s.line, s.col, 'claim needs a quoted statement, like: claim "what you did"'));
+    skipLine(c);
+    return { ok: false, claim: null };
+  }
+  next(c);
+  const claim = { statement: s.value };
+  for (; ; ) {
+    const t = peek(c);
+    if (t.kind === "word" && t.value === "key" && claim.key === void 0) {
+      next(c);
+      const k = next(c);
+      if (k.kind !== "word") {
+        c.errors.push(bnError("E_SYNTAX", k.line, k.col, "claim key is a bare word like cli.task.list.limit"));
+        skipLine(c);
+        return { ok: false, claim: null };
+      }
+      claim.key = k.value;
+      continue;
+    }
+    if (t.kind === "word" && t.value === "evidence" && claim.evidence === void 0) {
+      next(c);
+      const e = next(c);
+      if (e.kind !== "string") {
+        c.errors.push(bnError("E_SYNTAX", e.line, e.col, "claim evidence is a quoted string"));
+        skipLine(c);
+        return { ok: false, claim: null };
+      }
+      claim.evidence = e.value;
+      continue;
+    }
+    break;
+  }
+  if (!expectLineEnd(c)) return { ok: false, claim: null };
+  return { ok: true, claim };
+}
+
+// src/lang/parser.ts
+var LIST_STMTS = ["touches", "reads", "decides", "after", "areas", "changed"];
+var STRINGLIST_STMTS = ["never", "notdone", "ask", "proposes"];
+var WORD_STMTS = ["base", "head", "branch", "status", "date", "supersedes", "key"];
+var TEXT_STMTS = ["goal", "done", "statement", "why", "alternatives", "notes"];
+function parseBlock(c, blocks) {
+  const head = next(c);
+  const kind = head.value;
+  let hadErrors = false;
+  let id = "";
+  const idTok = peek(c);
+  if (idTok.kind === "word") {
+    const ok = kind === "report" ? TID_RE.test(idTok.value) : kind === "task" ? idTok.value === "T-next" || TID_RE.test(idTok.value) : idTok.value === "D-next" || DID_RE.test(idTok.value);
+    if (ok) {
+      id = idTok.value;
+      next(c);
+    } else {
+      c.errors.push(bnError(
+        "E_BAD_ID",
+        idTok.line,
+        idTok.col,
+        `'${idTok.value}' is not a valid ${kind} id. Use T-0000 / T-next or D-0000 / D-next`
+      ));
+      hadErrors = true;
+      id = idTok.value;
+      next(c);
+    }
+  } else {
+    c.errors.push(bnError("E_BAD_ID", head.line, head.col, `${kind} block needs an id`));
+    hadErrors = true;
+  }
+  let title = "";
+  let worker = "";
+  if (kind === "report") {
+    const by = peek(c);
+    if (by.kind === "word" && by.value === "by") {
+      next(c);
+      const w = next(c);
+      if (w.kind === "word") worker = w.value;
+      else {
+        c.errors.push(bnError("E_SYNTAX", by.line, by.col, "report needs: report T-0000 by <worker>"));
+        hadErrors = true;
+      }
+    } else {
+      c.errors.push(bnError("E_SYNTAX", head.line, head.col, "report needs: report T-0000 by <worker>"));
+      hadErrors = true;
+    }
+  } else {
+    const s = peek(c);
+    if (s.kind === "string") {
+      title = s.value;
+      next(c);
+    } else {
+      c.errors.push(bnError("E_SYNTAX", head.line, head.col, `${kind} needs a quoted title`));
+      hadErrors = true;
+    }
+  }
+  const parts = {};
+  const checks = [];
+  const claims = [];
+  const stmts = kind === "task" ? TASK_STATEMENTS : kind === "decision" ? DECISION_STATEMENTS : REPORT_STATEMENTS;
+  const seen = /* @__PURE__ */ new Set();
+  let openCheck = null;
+  let openClaim = null;
+  while (!atEnd(c)) {
+    const st = peek(c);
+    if (st.kind === "newline") {
+      next(c);
+      continue;
+    }
+    if (st.kind === "eof") break;
+    if (st.kind === "word" && BLOCK_KEYWORDS.includes(st.value)) break;
+    if (st.kind !== "word") {
+      c.errors.push(bnError("E_SYNTAX", st.line, st.col, "a statement must start with a keyword"));
+      hadErrors = true;
+      skipLine(c);
+      continue;
+    }
+    const w = st.value;
+    if (openCheck !== null && (w === "covers" || w === "watch" || w === "note")) {
+      const chk = openCheck;
+      next(c);
+      if (w === "note") {
+        const tx = parseText(c);
+        if (tx !== null && expectLineEnd(c)) chk.description = tx;
+      } else {
+        const l = parseList(c);
+        if (l !== null && expectLineEnd(c)) {
+          const field = w === "covers" ? "covers" : "watch";
+          const prev = Array.isArray(chk[field]) ? chk[field] : [];
+          chk[field] = [...prev, ...l];
+        }
+      }
+      continue;
+    }
+    if (openClaim !== null && (w === "key" || w === "evidence")) {
+      const claim = openClaim;
+      next(c);
+      const v = next(c);
+      const okKind = w === "key" ? v.kind === "word" : v.kind === "string";
+      if (!okKind) {
+        c.errors.push(bnError("E_SYNTAX", v.line, v.col, w === "key" ? "claim key is a bare word like cli.task.list.limit" : "claim evidence is a quoted string"));
+        hadErrors = true;
+        skipLine(c);
+        continue;
+      }
+      if (w === "key") claim.key = v.value;
+      else claim.evidence = v.value;
+      if (!expectLineEnd(c)) hadErrors = true;
+      continue;
+    }
+    openCheck = null;
+    openClaim = null;
+    if (RESULT_KEYWORDS.includes(w) || RESERVED_KEYWORDS.includes(w) || !stmts.includes(w)) {
+      badKeyword(c, st, kind === "task" ? ["cmd", "diff_scope", "grep", "file_exists", "contract", "no_secrets"] : []);
+      hadErrors = true;
+      skipLine(c);
+      continue;
+    }
+    if (seen.has(w) && w !== "check" && w !== "claim") {
+      c.errors.push(bnError("E_DUPLICATE", st.line, st.col, `duplicate '${w}' statement in this ${kind} block`));
+      hadErrors = true;
+      skipLine(c);
+      continue;
+    }
+    seen.add(w);
+    next(c);
+    if (LIST_STMTS.includes(w)) {
+      const l = parseList(c);
+      if (l !== null && expectLineEnd(c)) parts[w] = l;
+      else hadErrors = true;
+    } else if (STRINGLIST_STMTS.includes(w)) {
+      const l = parseStringList(c);
+      if (l !== null && expectLineEnd(c)) parts[w] = l;
+      else hadErrors = true;
+    } else if (w === "allow-protected") {
+      if (expectLineEnd(c)) parts.allow_protected = true;
+      else hadErrors = true;
+    } else if (WORD_STMTS.includes(w)) {
+      const v = peek(c);
+      if (v.kind !== "word") {
+        c.errors.push(bnError("E_SYNTAX", v.line, v.col, w === "key" ? "key is a bare dotted word like core.commands.pattern" : `'${w}' needs a bare value`));
+        hadErrors = true;
+        skipLine(c);
+      } else {
+        next(c);
+        if (expectLineEnd(c)) parts[w] = v.value;
+        else hadErrors = true;
+      }
+    } else if (TEXT_STMTS.includes(w)) {
+      const tx = parseText(c);
+      if (tx !== null && expectLineEnd(c)) parts[w] = tx;
+      else hadErrors = true;
+    } else if (w === "check") {
+      const r = parseCheckStatement(c);
+      if (!r.ok || r.chk === null) hadErrors = true;
+      else {
+        checks.push(r.chk);
+        openCheck = r.chk;
+      }
+    } else if (w === "claim") {
+      const r = parseClaimStatement(c);
+      if (!r.ok || r.claim === null) hadErrors = true;
+      else {
+        claims.push(r.claim);
+        openClaim = r.claim;
+      }
+    }
+  }
+  if (hadErrors) return;
+  let value;
+  let body;
+  if (kind === "task") {
+    ({ value, body } = assembleTask(id, {
+      title,
+      touches: parts.touches,
+      reads: parts.reads,
+      decisions: parts.decides,
+      depends_on: parts.after,
+      non_goals: parts.never,
+      allow_protected: parts.allow_protected,
+      base: parts.base,
+      checks,
+      objective: parts.goal,
+      definition_of_done: parts.done
+    }));
+  } else if (kind === "decision") {
+    ({ value, body } = assembleDecision(id, {
+      title,
+      key: parts.key,
+      areas: parts.areas,
+      status: parts.status,
+      date: parts.date,
+      supersedes: parts.supersedes,
+      statement: parts.statement,
+      why: parts.why,
+      alternatives: parts.alternatives
+    }));
+  } else {
+    ({ value, body } = assembleReport(id, {
+      worker,
+      branch: parts.branch,
+      base: parts.base,
+      head: parts.head,
+      claims,
+      changed: parts.changed,
+      not_done: parts.notdone,
+      questions: parts.ask,
+      decisions_proposed: parts.proposes,
+      notes: parts.notes
+    }));
+  }
+  blocks.push({ kind, id, line: head.line, value, body });
+}
+function parse(source) {
+  const lexed = lex(source);
+  const errors = [...lexed.errors];
+  const blocks = [];
+  const c = createCtx(lexed.tokens, errors);
+  const first = peek(c);
+  if (first.kind === "word" && first.value === "bn") {
+    next(c);
+    const num = next(c);
+    if (!(num.kind === "word" && num.value === "1")) {
+      c.errors.push(bnError(
+        "E_VERSION",
+        first.line,
+        first.col,
+        "the first statement must be 'bn 1'",
+        "start the file with 'bn 1'"
+      ));
+    }
+    while (peek(c).kind !== "newline" && peek(c).kind !== "eof") next(c);
+    if (peek(c).kind === "newline") next(c);
+  } else {
+    const at = first.kind === "eof" ? { line: 1, col: 1 } : { line: first.line, col: first.col };
+    c.errors.push(bnError(
+      "E_VERSION",
+      at.line,
+      at.col,
+      "the first statement must be 'bn 1'",
+      "start the file with 'bn 1'"
+    ));
+    if (first.kind === "eof") return { blocks, errors };
+    skipToBlockHeader(c);
+  }
+  while (!atEnd(c)) {
+    const t = peek(c);
+    if (t.kind === "newline") {
+      next(c);
+      continue;
+    }
+    if (t.kind === "word" && BLOCK_KEYWORDS.includes(t.value)) {
+      parseBlock(c, blocks);
+      continue;
+    }
+    badKeyword(c, t);
+    skipLine(c);
+  }
+  return { blocks, errors };
+}
 
 // src/core/schemas.ts
 import { z } from "zod";
@@ -2545,7 +3477,223 @@ var LedgerEventSchema = z.discriminatedUnion("type", [
   })
 ]);
 
+// src/core/verdicts.ts
+function strengthOf(type) {
+  switch (type) {
+    case "cmd":
+      return "behavior";
+    case "contract":
+      return "interface";
+    case "grep":
+    case "file_exists":
+      return "artifact";
+    case "diff_scope":
+    case "no_secrets":
+    case "protected_paths":
+      return "hygiene";
+    default:
+      return "hygiene";
+  }
+}
+function verdict(results) {
+  if (results.some((r) => r.result === "fail")) return "has_failures";
+  if (results.some((r) => r.result === "skip")) return "incomplete";
+  return "all_pass";
+}
+
+// src/lang/validate.ts
+var PLACEHOLDER_TASK_ID = "T-0000";
+var PLACEHOLDER_DECISION_ID = "D-0000";
+function schemaFor(kind) {
+  if (kind === "task") return TaskSchema;
+  if (kind === "decision") return DecisionSchema;
+  return ReportSchema;
+}
+function valueForSchema(block) {
+  const v = { ...block.value };
+  if (block.kind === "task" && v.id === void 0) v.id = PLACEHOLDER_TASK_ID;
+  if (block.kind === "decision" && v.id === void 0) v.id = PLACEHOLDER_DECISION_ID;
+  return v;
+}
+function issueToError(kind, line, issue) {
+  const field = issue.path.filter((p) => typeof p === "string").join(".");
+  const msg = issue.message;
+  if (msg.includes("POSIX repo-relative") || msg.includes("must use / not")) {
+    return bnError(
+      "E_BAD_PATH",
+      line,
+      1,
+      `the '${field}' entry ${msg}`,
+      "paths must be repo-relative with / and no .."
+    );
+  }
+  if (msg.startsWith("cmd run contains forbidden characters")) {
+    return bnError(
+      "E_FORBIDDEN_CHAR",
+      line,
+      1,
+      `a command can't contain ; & | < > \` $ ( ) or newlines \u2014 ${field} was: ${msg.replace("cmd run contains forbidden characters: ", "")}`,
+      'use the list form: ["npx", "tsc"]'
+    );
+  }
+  if (issue.code === "invalid_type" && msg.toLowerCase().includes("required")) {
+    if (field === "touches") {
+      return bnError("E_MISSING", line, 1, `${kind} needs at least one 'touches'`);
+    }
+    if (field === "checks") {
+      return bnError("E_MISSING", line, 1, `${kind} needs at least one 'check'`);
+    }
+    return bnError("E_MISSING", line, 1, `the '${field}' field is missing`);
+  }
+  const what = msg === "Invalid" ? "does not match the expected format" : msg;
+  return bnError(
+    "E_SCHEMA",
+    line,
+    1,
+    `the '${field || "value"}' field ${what}`
+  );
+}
+function validate(result, ctx) {
+  const errors = [...result.errors];
+  const warnings = [];
+  const seenTaskIds = /* @__PURE__ */ new Set();
+  for (const block of result.blocks) {
+    const v = block.value;
+    if (block.kind === "task" && typeof v.id === "string") {
+      if (ctx.lockedTaskIds?.includes(v.id)) {
+        errors.push(bnError(
+          "E_LOCKED",
+          block.line,
+          1,
+          `${v.id} is locked. Unlock it first with 'baton task unlock ${v.id} --reason ...'`
+        ));
+      } else if (ctx.taskIds.includes(v.id) || seenTaskIds.has(v.id)) {
+        errors.push(bnError(
+          "E_ID_IN_USE",
+          block.line,
+          1,
+          `${v.id} is already used by another task`
+        ));
+      }
+      seenTaskIds.add(v.id);
+    }
+    for (const d of v.decisions ?? []) {
+      if (!ctx.decisionIds.includes(d)) {
+        errors.push(bnError(
+          "E_DANGLING_REF",
+          block.line,
+          1,
+          `${d} doesn't exist. Existing decisions: ${ctx.decisionIds.join(", ") || "none"}`
+        ));
+      }
+    }
+    for (const t of v.depends_on ?? []) {
+      if (!ctx.taskIds.includes(t)) {
+        errors.push(bnError(
+          "E_DANGLING_REF",
+          block.line,
+          1,
+          `${t} doesn't exist. Existing tasks: ${ctx.taskIds.join(", ") || "none"}`
+        ));
+      }
+    }
+    if (block.kind === "report" && typeof v.task === "string" && !ctx.taskIds.includes(v.task)) {
+      errors.push(bnError(
+        "E_DANGLING_REF",
+        block.line,
+        1,
+        `${v.task} doesn't exist. Existing tasks: ${ctx.taskIds.join(", ") || "none"}`
+      ));
+    }
+    const parsed = schemaFor(block.kind).safeParse(valueForSchema(block));
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        errors.push(issueToError(block.kind, block.line, issue));
+      }
+    }
+    if (block.kind === "task") {
+      const checks = v.checks ?? [];
+      if (!checks.some((c) => strengthOf(c.type) === "behavior")) {
+        warnings.push({
+          code: "W_NO_BEHAVIOR_CHECK",
+          message: `${typeof v.id === "string" ? v.id : "this task"} has no behaviour check \u2014 every check is artifact or hygiene strength; add a cmd check that exercises the behaviour`,
+          line: block.line,
+          col: 1
+        });
+      }
+      if (!checks.some((c) => c.type === "no_secrets")) {
+        warnings.push({
+          code: "W_NO_SECRETS",
+          message: `${typeof v.id === "string" ? v.id : "this task"} has no no_secrets check`,
+          line: block.line,
+          col: 1
+        });
+      }
+    }
+  }
+  errors.sort((a, b) => a.line - b.line || a.col - b.col);
+  warnings.sort((a, b) => a.line - b.line || a.col - b.col);
+  return { errors, warnings };
+}
+
+// src/commands/bn.ts
+init_ledger_file();
+init_ledger_replay();
+var TASK_FILE_RE = /^T-\d{4}\.md$/;
+var DECISION_FILE_RE = /^D-\d{4}\.md$/;
+async function listIds(repoRoot, dir, re) {
+  let files = [];
+  try {
+    files = await readdir(path5.join(repoRoot, dir));
+  } catch {
+    return [];
+  }
+  return files.filter((f) => re.test(f)).map((f) => f.replace(/\.md$/, ""));
+}
+async function bnCheck(repoRoot, fileArg) {
+  const filePath = path5.resolve(repoRoot, fileArg);
+  let source;
+  try {
+    source = await readFile3(filePath, "utf8");
+  } catch {
+    console.error(`ERROR: cannot read '${fileArg}' \u2014 file not found`);
+    return 2;
+  }
+  const [taskFiles, decisionFiles, ledger] = await Promise.all([
+    listIds(repoRoot, "project-memory/tasks", TASK_FILE_RE),
+    listIds(repoRoot, "project-memory/decisions", DECISION_FILE_RE),
+    readLedger(repoRoot)
+  ]);
+  const state = replay(ledger.events);
+  const taskIds = [.../* @__PURE__ */ new Set([...taskFiles, ...state.tasks.keys()])];
+  const lockedTaskIds = [...state.tasks.entries()].filter(([, t]) => t.status !== "draft").map(([id]) => id);
+  const parsed = parse(source);
+  const result = validate(parsed, {
+    decisionIds: decisionFiles,
+    taskIds,
+    lockedTaskIds
+  });
+  for (const e of result.errors) {
+    console.log(`ERROR ${e.code} ${e.message}`);
+    if (e.hint) console.log(`  hint: ${e.hint}`);
+  }
+  for (const w of result.warnings) {
+    console.log(`WARN ${w.code} ${w.message}`);
+  }
+  if (result.errors.length > 0) {
+    console.log(`FAILED: ${result.errors.length} error(s)`);
+    return 1;
+  }
+  const counts = { task: 0, decision: 0, report: 0 };
+  for (const b of parsed.blocks) counts[b.kind]++;
+  console.log(`OK ${fileArg}: ${counts.task} task(s), ${counts.decision} decision(s), ${counts.report} report(s)`);
+  return 0;
+}
+
 // src/commands/decide.ts
+import { readFile as readFile4, writeFile as writeFile3, readdir as readdir2 } from "node:fs/promises";
+import path6 from "node:path";
+import * as yaml from "yaml";
 init_lock();
 init_hash();
 init_ledger_file();
@@ -2597,10 +3745,10 @@ ${fmText}
 ${body}`;
 }
 async function listDecisionIds(repoRoot) {
-  const dir = path5.join(repoRoot, "project-memory/decisions");
+  const dir = path6.join(repoRoot, "project-memory/decisions");
   let files;
   try {
-    files = await readdir(dir);
+    files = await readdir2(dir);
   } catch {
     return [];
   }
@@ -2611,8 +3759,8 @@ async function decideNew(repoRoot, opts) {
   return withLock(repoRoot, async () => {
     const existing = await listDecisionIds(repoRoot);
     const nums = existing.map((s) => parseInt(s.split("-")[1] ?? "0", 10)).filter((n) => !isNaN(n));
-    const next2 = (nums.length ? Math.max(...nums) : 0) + 1;
-    const id = `D-${String(next2).padStart(4, "0")}`;
+    const next3 = (nums.length ? Math.max(...nums) : 0) + 1;
+    const id = `D-${String(next3).padStart(4, "0")}`;
     const fm = {
       baton_version: 1,
       id,
@@ -2634,7 +3782,7 @@ ${opts.why ?? ""}
 ${opts.alternatives ?? ""}
 `;
     const content = stringifyFrontMatter(fm, body);
-    const filePath = path5.join(repoRoot, "project-memory/decisions", `${id}.md`);
+    const filePath = path6.join(repoRoot, "project-memory/decisions", `${id}.md`);
     await writeFile3(filePath, content, "utf8");
     const hash = sha256Sync(content);
     const eventId = await nextEventId(repoRoot);
@@ -2654,10 +3802,10 @@ ${opts.alternatives ?? ""}
 async function decideAccept(repoRoot, decisionId, opts = {}) {
   await assertOnBaseBranch(repoRoot, opts.baseBranch ?? "main", { allowBranch: opts.allowBranch });
   return withLock(repoRoot, async () => {
-    const filePath = path5.join(repoRoot, "project-memory/decisions", `${decisionId}.md`);
+    const filePath = path6.join(repoRoot, "project-memory/decisions", `${decisionId}.md`);
     let text;
     try {
-      text = await readFile3(filePath, "utf8");
+      text = await readFile4(filePath, "utf8");
     } catch {
       const err = new Error(`decision not found: ${decisionId}`);
       err.exitCode = 3;
@@ -2701,9 +3849,9 @@ async function decideAccept(repoRoot, decisionId, opts = {}) {
       hash: newHash
     });
     if (opts.supersedes) {
-      const oldFilePath = path5.join(repoRoot, "project-memory/decisions", `${opts.supersedes}.md`);
+      const oldFilePath = path6.join(repoRoot, "project-memory/decisions", `${opts.supersedes}.md`);
       try {
-        const oldText = await readFile3(oldFilePath, "utf8");
+        const oldText = await readFile4(oldFilePath, "utf8");
         const { frontMatter: oldFm, body: oldBody } = parseFrontMatter(oldText);
         const updatedOldFm = { ...oldFm, status: "superseded", supersedes: void 0 };
         const updatedOldText = stringifyFrontMatter(updatedOldFm, oldBody);
@@ -2728,10 +3876,10 @@ async function decideAccept(repoRoot, decisionId, opts = {}) {
 async function decideReject(repoRoot, decisionId, opts = {}) {
   await assertOnBaseBranch(repoRoot, opts.baseBranch ?? "main", { allowBranch: opts.allowBranch });
   return withLock(repoRoot, async () => {
-    const filePath = path5.join(repoRoot, "project-memory/decisions", `${decisionId}.md`);
+    const filePath = path6.join(repoRoot, "project-memory/decisions", `${decisionId}.md`);
     let text;
     try {
-      text = await readFile3(filePath, "utf8");
+      text = await readFile4(filePath, "utf8");
     } catch {
       const err = new Error(`decision not found: ${decisionId}`);
       err.exitCode = 3;
@@ -2757,13 +3905,13 @@ async function decideReject(repoRoot, decisionId, opts = {}) {
 }
 
 // src/commands/task.ts
-import { readFile as readFile6, writeFile as writeFile5, readdir as readdir2, mkdir as mkdir4 } from "node:fs/promises";
-import path10 from "node:path";
+import { readFile as readFile7, writeFile as writeFile5, readdir as readdir3, mkdir as mkdir4 } from "node:fs/promises";
+import path11 from "node:path";
 import * as yaml2 from "yaml";
 
 // src/core/check-engine.ts
-import { readFile as readFile4, writeFile as writeFile4, mkdir as mkdir3, rm } from "node:fs/promises";
-import path7 from "node:path";
+import { readFile as readFile5, writeFile as writeFile4, mkdir as mkdir3, rm } from "node:fs/promises";
+import path8 from "node:path";
 
 // src/core/secrets.ts
 var SECRET_PATTERNS = [
@@ -2832,7 +3980,7 @@ init_globs();
 import { spawn as spawn2, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import path6 from "node:path";
+import path7 from "node:path";
 var MAX_OUTPUT = 10 * 1024 * 1024;
 function killProcessTree(pid) {
   if (process.platform === "win32") {
@@ -2855,7 +4003,7 @@ function run(argv, opts) {
   const timeoutMs = opts.timeoutMs ?? 3e5;
   const timeoutSeconds = Math.round(timeoutMs / 1e3);
   const start = Date.now();
-  const sandboxHome = mkdtempSync(path6.join(tmpdir(), "baton-run-"));
+  const sandboxHome = mkdtempSync(path7.join(tmpdir(), "baton-run-"));
   const passthrough = /* @__PURE__ */ new Set([
     "PATH",
     "LANG",
@@ -3105,9 +4253,9 @@ async function runCmd(ctx, check) {
     timeoutMs: ctx.policy.execution.timeout_seconds * 1e3,
     envPassthrough: ctx.policy.env_passthrough
   });
-  const logDir = path7.join(ctx.repoRoot, ".baton", "runs", ctx.runId);
+  const logDir = path8.join(ctx.repoRoot, ".baton", "runs", ctx.runId);
   await mkdir3(logDir, { recursive: true });
-  const logPath = path7.join(logDir, `${check.id}.log`);
+  const logPath = path8.join(logDir, `${check.id}.log`);
   const logContent = `=== CMD: ${runLabel} ===
 === EXIT: ${result.code} ===
 === TIMEOUT: ${result.timedOut} ===
@@ -3154,8 +4302,8 @@ ${lastNLines(result.stderr || result.stdout, 20)}`,
 }
 async function runGrep(ctx, check) {
   try {
-    const filePath = path7.join(ctx.worktreePath, check.file);
-    const content = await readFile4(filePath, "utf8").catch(() => null);
+    const filePath = path8.join(ctx.worktreePath, check.file);
+    const content = await readFile5(filePath, "utf8").catch(() => null);
     if (content === null) {
       return {
         id: check.id,
@@ -3198,11 +4346,11 @@ async function runGrep(ctx, check) {
 }
 async function runFileExists(ctx, check) {
   try {
-    const filePath = path7.join(ctx.worktreePath, check.path);
+    const filePath = path8.join(ctx.worktreePath, check.path);
     const exists6 = check.exists ?? true;
     let fileExists2 = false;
     try {
-      await readFile4(filePath);
+      await readFile5(filePath);
       fileExists2 = true;
     } catch {
     }
@@ -3227,8 +4375,8 @@ async function runFileExists(ctx, check) {
 }
 async function runContract(ctx, check) {
   try {
-    const filePath = path7.join(ctx.worktreePath, check.file);
-    const content = await readFile4(filePath, "utf8").catch(() => null);
+    const filePath = path8.join(ctx.worktreePath, check.file);
+    const content = await readFile5(filePath, "utf8").catch(() => null);
     if (content === null) {
       return {
         id: check.id,
@@ -3238,7 +4386,7 @@ async function runContract(ctx, check) {
         reason: `contract file not found: ${check.file}`
       };
     }
-    const ext = path7.extname(check.file).toLowerCase();
+    const ext = path8.extname(check.file).toLowerCase();
     try {
       if (ext === ".json") JSON.parse(content);
       else if (ext === ".yaml" || ext === ".yml") {
@@ -3297,7 +4445,7 @@ async function runNoSecrets(ctx) {
   try {
     const nameStatus = await diffNameStatus(ctx.repoRoot, ctx.baseCommit, ctx.headCommit);
     const envFiles = nameStatus.filter(
-      (c) => (c.status === "A" || c.status === "R") && isMatch(path7.posix.basename(c.path), ".env*")
+      (c) => (c.status === "A" || c.status === "R") && isMatch(path8.posix.basename(c.path), ".env*")
     );
     if (envFiles.length > 0) {
       const listed = envFiles.slice(0, 5).map((c) => c.path).join(", ") + (envFiles.length > 5 ? ", ..." : "");
@@ -3398,7 +4546,7 @@ async function enforceProtectedPaths(ctx, allowProtected) {
   if (globs.length === 0) return { row: null, restored: [] };
   const changed = await diffNameOnly(ctx.repoRoot, ctx.baseCommit, ctx.headCommit);
   let hits = changed.filter((p) => globs.some((g) => isMatch(p, g)));
-  const pkgHits = hits.filter((p) => path7.posix.basename(p) === "package.json");
+  const pkgHits = hits.filter((p) => path8.posix.basename(p) === "package.json");
   if (pkgHits.length > 0) {
     const stillChanged = [];
     for (const p of pkgHits) {
@@ -3428,10 +4576,10 @@ async function enforceProtectedPaths(ctx, allowProtected) {
   }
   const restored = [];
   for (const p of hits) {
-    const abs = path7.join(ctx.worktreePath, p);
+    const abs = path8.join(ctx.worktreePath, p);
     try {
       const baseContent = await readFileAtRef(ctx.repoRoot, ctx.baseCommit, p);
-      await mkdir3(path7.dirname(abs), { recursive: true });
+      await mkdir3(path8.dirname(abs), { recursive: true });
       await writeFile4(abs, baseContent, "utf8");
     } catch {
       await rm(abs, { force: true }).catch(() => {
@@ -3495,32 +4643,6 @@ init_lock();
 init_hash();
 init_ledger_file();
 init_git();
-
-// src/core/verdicts.ts
-function strengthOf(type) {
-  switch (type) {
-    case "cmd":
-      return "behavior";
-    case "contract":
-      return "interface";
-    case "grep":
-    case "file_exists":
-      return "artifact";
-    case "diff_scope":
-    case "no_secrets":
-    case "protected_paths":
-      return "hygiene";
-    default:
-      return "hygiene";
-  }
-}
-function verdict(results) {
-  if (results.some((r) => r.result === "fail")) return "has_failures";
-  if (results.some((r) => r.result === "skip")) return "incomplete";
-  return "all_pass";
-}
-
-// src/commands/task.ts
 init_ledger_replay();
 init_verify_record();
 function nowIso2() {
@@ -3565,10 +4687,10 @@ ${fmText}
 ${body}`;
 }
 async function listTaskIds(repoRoot) {
-  const dir = path10.join(repoRoot, "project-memory/tasks");
+  const dir = path11.join(repoRoot, "project-memory/tasks");
   let files;
   try {
-    files = await readdir2(dir);
+    files = await readdir3(dir);
   } catch {
     return [];
   }
@@ -3578,8 +4700,8 @@ async function taskNew(repoRoot, opts) {
   return withLock(repoRoot, async () => {
     const existing = await listTaskIds(repoRoot);
     const nums = existing.map((s) => parseInt(s.split("-")[1] ?? "0", 10)).filter((n) => !isNaN(n));
-    const next2 = (nums.length ? Math.max(...nums) : 0) + 1;
-    const id = `T-${String(next2).padStart(4, "0")}`;
+    const next3 = (nums.length ? Math.max(...nums) : 0) + 1;
+    const id = `T-${String(next3).padStart(4, "0")}`;
     const content = taskTemplate(id, opts.title, opts.touches);
     let fm = {
       baton_version: 1,
@@ -3604,8 +4726,8 @@ async function taskNew(repoRoot, opts) {
       fm.risk = opts.risk;
     }
     TaskSchema.parse(fm);
-    const filePath = path10.join(repoRoot, "project-memory/tasks", `${id}.md`);
-    await mkdir4(path10.dirname(filePath), { recursive: true });
+    const filePath = path11.join(repoRoot, "project-memory/tasks", `${id}.md`);
+    await mkdir4(path11.dirname(filePath), { recursive: true });
     const body = "\n## Objective\n\n## Definition of done\n";
     const finalText = stringifyFrontMatter2(fm, body);
     await writeFile5(filePath, finalText, "utf8");
@@ -3615,10 +4737,10 @@ async function taskNew(repoRoot, opts) {
 async function taskReady(repoRoot, taskId, baseBranch = "main", opts = {}) {
   await assertOnBaseBranch(repoRoot, baseBranch, { allowBranch: opts.allowBranch });
   return withLock(repoRoot, async () => {
-    const filePath = path10.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+    const filePath = path11.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
     let text;
     try {
-      text = await readFile6(filePath, "utf8");
+      text = await readFile7(filePath, "utf8");
     } catch {
       const err = new Error(`task not found: ${taskId}`);
       err.exitCode = 3;
@@ -3661,8 +4783,8 @@ async function taskReady(repoRoot, taskId, baseBranch = "main", opts = {}) {
         }
       }
     }
-    const policyPath = path10.join(repoRoot, ".baton/policy.yml");
-    const policyText = await readFile6(policyPath, "utf8").catch(() => "");
+    const policyPath = path11.join(repoRoot, ".baton/policy.yml");
+    const policyText = await readFile7(policyPath, "utf8").catch(() => "");
     const policyRaw = yaml2.parse(policyText);
     const allowedCommands = policyRaw?.allowed_commands ?? [];
     const missingCommands = [];
@@ -3693,7 +4815,7 @@ async function taskReady(repoRoot, taskId, baseBranch = "main", opts = {}) {
         for (const e of arrayCmdEntries) if (!toAdd.includes(e)) toAdd.push(e);
         const updatedPolicyText = addCommandsToPolicy(policyText, toAdd);
         await writeFile5(policyPath, updatedPolicyText, "utf8");
-        const verifyText = await readFile6(policyPath, "utf8");
+        const verifyText = await readFile7(policyPath, "utf8");
         const verifyRaw = yaml2.parse(verifyText);
         const updatedAllowed = verifyRaw?.allowed_commands ?? [];
         const stillMissing = task2.checks.filter((c) => c.type === "cmd").filter((c) => {
@@ -3771,10 +4893,10 @@ async function taskList(repoRoot, statusFilter) {
   const state = replay(events);
   const result = [];
   for (const id of ids) {
-    const filePath = path10.join(repoRoot, "project-memory/tasks", `${id}.md`);
+    const filePath = path11.join(repoRoot, "project-memory/tasks", `${id}.md`);
     let title = "";
     try {
-      const text = await readFile6(filePath, "utf8");
+      const text = await readFile7(filePath, "utf8");
       const { frontMatter } = parseFrontMatter2(text);
       title = frontMatter.title ?? "";
     } catch {
@@ -3788,10 +4910,10 @@ async function taskList(repoRoot, statusFilter) {
   return result;
 }
 async function taskShow(repoRoot, taskId) {
-  const filePath = path10.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+  const filePath = path11.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
   let text;
   try {
-    text = await readFile6(filePath, "utf8");
+    text = await readFile7(filePath, "utf8");
   } catch {
     const err = new Error(`task not found: ${taskId}`);
     err.exitCode = 3;
@@ -3815,10 +4937,10 @@ async function taskShow(repoRoot, taskId) {
   return text;
 }
 async function taskLint(repoRoot, taskId) {
-  const filePath = path10.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+  const filePath = path11.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
   let text;
   try {
-    text = await readFile6(filePath, "utf8");
+    text = await readFile7(filePath, "utf8");
   } catch {
     const err = new Error(`task not found: ${taskId}`);
     err.exitCode = 3;
@@ -3932,8 +5054,8 @@ async function taskUnlock(repoRoot, taskId, reason, opts = {}) {
 }
 
 // src/commands/packet.ts
-import { readFile as readFile8, writeFile as writeFile6, mkdir as mkdir5 } from "node:fs/promises";
-import path12 from "node:path";
+import { readFile as readFile9, writeFile as writeFile6, mkdir as mkdir5 } from "node:fs/promises";
+import path13 from "node:path";
 import * as yaml3 from "yaml";
 
 // src/core/tokens.ts
@@ -4085,8 +5207,8 @@ init_globs();
 
 // src/core/retrieval.ts
 init_globs();
-import { readdir as readdir3, readFile as readFile7, stat } from "node:fs/promises";
-import path11 from "node:path";
+import { readdir as readdir4, readFile as readFile8, stat } from "node:fs/promises";
+import path12 from "node:path";
 var K1 = 1.5;
 var B = 0.75;
 var MAX_FILE_BYTES = 2e5;
@@ -4329,23 +5451,23 @@ function makeSnippet(content, query, maxLines = 3) {
 }
 function isTextCandidate(filePath) {
   const posix = toPosix(filePath).toLowerCase();
-  if (BINARY_EXT.has(path11.posix.extname(posix))) return false;
+  if (BINARY_EXT.has(path12.posix.extname(posix))) return false;
   if (posix.endsWith(".lock") || posix.endsWith(".min.js") || posix.endsWith(".min.css")) return false;
-  const ext = path11.posix.extname(posix);
+  const ext = path12.posix.extname(posix);
   if (ext === "") {
-    const base = path11.posix.basename(posix);
+    const base = path12.posix.basename(posix);
     return /^(makefile|dockerfile|procfile|license|readme|changelog|contributing|authors)$/i.test(base) || base.startsWith(".");
   }
   return true;
 }
 async function collectCandidateFiles(repoRoot, policy, globs) {
   const candidates = [];
-  const root = path11.resolve(repoRoot);
+  const root = path12.resolve(repoRoot);
   const walk = async (dir, rel, depth) => {
     if (depth > 20) return;
     let entries;
     try {
-      entries = await readdir3(dir, { withFileTypes: true });
+      entries = await readdir4(dir, { withFileTypes: true });
     } catch {
       return;
     }
@@ -4353,7 +5475,7 @@ async function collectCandidateFiles(repoRoot, policy, globs) {
       const relPath = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) continue;
-        await walk(path11.join(dir, entry.name), relPath, depth + 1);
+        await walk(path12.join(dir, entry.name), relPath, depth + 1);
         continue;
       }
       if (!entry.isFile()) continue;
@@ -4374,11 +5496,11 @@ async function retrieve(repoRoot, policy, query, opts = {}) {
   const files = [];
   for (const rel of paths) {
     if (opts.excludePaths?.has(toPosix(rel))) continue;
-    const abs = path11.join(repoRoot, rel);
+    const abs = path12.join(repoRoot, rel);
     try {
       const st = await stat(abs);
       if (st.size > MAX_FILE_BYTES) continue;
-      const content = await readFile7(abs, "utf8");
+      const content = await readFile8(abs, "utf8");
       if (scan(content, policy.extra_secret_patterns).length > 0) continue;
       if (content.trim().length === 0) continue;
       files.push({ path: toPosix(rel), content });
@@ -4407,7 +5529,7 @@ function parseFrontMatter3(text) {
   return { frontMatter: fm, body };
 }
 async function loadPolicy(repoRoot) {
-  const text = await readFile8(path12.join(repoRoot, ".baton/policy.yml"), "utf8");
+  const text = await readFile9(path13.join(repoRoot, ".baton/policy.yml"), "utf8");
   const raw = yaml3.parse(text);
   return PolicySchema.parse(raw);
 }
@@ -4449,23 +5571,23 @@ async function packet(repoRoot, taskId, opts = {}) {
   const state = replay(events);
   let stateText = "";
   try {
-    stateText = await readFile8(path12.join(repoRoot, "project-memory/STATE.md"), "utf8");
+    stateText = await readFile9(path13.join(repoRoot, "project-memory/STATE.md"), "utf8");
   } catch {
   }
   const essentialsMatch = stateText.match(/## Essentials for every worker\n([\s\S]*?)(?=\n## |\n<!-- baton:generated|$)/);
   const essentials = essentialsMatch?.[1]?.trim() ?? "";
-  const constraintsText = await readFile8(path12.join(repoRoot, "project-memory/CONSTRAINTS.md"), "utf8").catch(() => "");
+  const constraintsText = await readFile9(path13.join(repoRoot, "project-memory/CONSTRAINTS.md"), "utf8").catch(() => "");
   const readsContents = task2.reads ? await Promise.all(task2.reads.map(async (r) => {
-    const content = await readFile8(path12.join(repoRoot, r), "utf8").catch(() => "");
+    const content = await readFile9(path13.join(repoRoot, r), "utf8").catch(() => "");
     return { path: r, content };
   })) : [];
   const acceptedDecisionIds = Array.from(state.decisions.entries()).filter(([, d]) => d.status === "accepted").map(([id]) => id);
   const decisionsWithBodies = await Promise.all(
     acceptedDecisionIds.map(async (id) => {
-      const decisionPath = path12.join(repoRoot, "project-memory/decisions", `${id}.md`);
+      const decisionPath = path13.join(repoRoot, "project-memory/decisions", `${id}.md`);
       let decisionText = "";
       try {
-        decisionText = await readFile8(decisionPath, "utf8");
+        decisionText = await readFile9(decisionPath, "utf8");
       } catch {
       }
       const { frontMatter: dFm, body: dBody } = parseFrontMatter3(decisionText);
@@ -4504,7 +5626,7 @@ async function packet(repoRoot, taskId, opts = {}) {
       }
       let content;
       try {
-        content = await readFile8(path12.join(repoRoot, filePath), "utf8");
+        content = await readFile9(path13.join(repoRoot, filePath), "utf8");
       } catch {
         continue;
       }
@@ -4554,12 +5676,12 @@ async function packet(repoRoot, taskId, opts = {}) {
   const packetSha = sha256Sync(result.text);
   let outputPath;
   if (opts.out) {
-    outputPath = path12.resolve(repoRoot, opts.out);
-    await mkdir5(path12.dirname(outputPath), { recursive: true });
+    outputPath = path13.resolve(repoRoot, opts.out);
+    await mkdir5(path13.dirname(outputPath), { recursive: true });
     await writeFile6(outputPath, result.text, "utf8");
   } else {
-    outputPath = path12.join(repoRoot, "project-memory/packets", `${taskId}.md`);
-    await mkdir5(path12.dirname(outputPath), { recursive: true });
+    outputPath = path13.join(repoRoot, "project-memory/packets", `${taskId}.md`);
+    await mkdir5(path13.dirname(outputPath), { recursive: true });
     await writeFile6(outputPath, result.text, "utf8");
   }
   await withLock(repoRoot, async () => {
@@ -4587,8 +5709,8 @@ async function packet(repoRoot, taskId, opts = {}) {
 }
 
 // src/commands/report-check.ts
-import { readFile as readFile9 } from "node:fs/promises";
-import path13 from "node:path";
+import { readFile as readFile10 } from "node:fs/promises";
+import path14 from "node:path";
 import * as yaml4 from "yaml";
 init_lock();
 init_ledger_file();
@@ -4606,8 +5728,8 @@ function parseFrontMatter4(text) {
 }
 async function reportCheck(repoRoot, reportPath, opts = {}) {
   await assertOnBaseBranch(repoRoot, opts.baseBranch ?? "main", { allowBranch: opts.allowBranch });
-  const absPath = path13.resolve(repoRoot, reportPath);
-  const relPath = path13.relative(repoRoot, absPath).split(path13.sep).join("/");
+  const absPath = path14.resolve(repoRoot, reportPath);
+  const relPath = path14.relative(repoRoot, absPath).split(path14.sep).join("/");
   const match = relPath.match(/^project-memory\/reports\/R-(\d{4})\.md$/);
   if (!match) {
     const err = new Error(`report path must be project-memory/reports/R-XXXX.md, got: ${relPath}`);
@@ -4618,7 +5740,7 @@ async function reportCheck(repoRoot, reportPath, opts = {}) {
   const taskId = `T-${taskNum}`;
   let text;
   try {
-    text = await readFile9(absPath, "utf8");
+    text = await readFile10(absPath, "utf8");
   } catch {
     const err = new Error(`report not found: ${reportPath}`);
     err.exitCode = 3;
@@ -4716,7 +5838,7 @@ async function reportCheck(repoRoot, reportPath, opts = {}) {
 
 // src/commands/verify.ts
 import { rm as rm2, mkdir as mkdir6 } from "node:fs/promises";
-import path14 from "node:path";
+import path15 from "node:path";
 import * as yaml5 from "yaml";
 init_lock();
 init_hash();
@@ -4749,8 +5871,8 @@ async function findWorkerBranch(repoRoot, taskId) {
 }
 async function createWorktree(repoRoot, taskId, runId, head) {
   const pid = process.pid;
-  const wtPath = path14.join(repoRoot, ".baton", "tmp", `wt-${taskId}-${runId}-${pid}`);
-  await mkdir6(path14.dirname(wtPath), { recursive: true });
+  const wtPath = path15.join(repoRoot, ".baton", "tmp", `wt-${taskId}-${runId}-${pid}`);
+  await mkdir6(path15.dirname(wtPath), { recursive: true });
   const r = await git(["worktree", "add", "--detach", wtPath, head], { cwd: repoRoot });
   if (r.exitCode !== 0) {
     throw new Error(`git worktree add failed: ${r.stderr}`);
@@ -5020,8 +6142,8 @@ init_lock();
 init_ledger_file();
 init_git();
 init_ledger_replay();
-import { readFile as readFile11, writeFile as writeFile7 } from "node:fs/promises";
-import path15 from "node:path";
+import { readFile as readFile12, writeFile as writeFile7 } from "node:fs/promises";
+import path16 from "node:path";
 import * as yaml6 from "yaml";
 init_verify_record();
 function loadDefaultBranch(text) {
@@ -5039,11 +6161,11 @@ function parseFrontMatter6(text) {
   return { frontMatter: fm, body };
 }
 async function listTaskIds2(repoRoot) {
-  const { readdir: readdir11 } = await import("node:fs/promises");
-  const dir = path15.join(repoRoot, "project-memory/tasks");
+  const { readdir: readdir12 } = await import("node:fs/promises");
+  const dir = path16.join(repoRoot, "project-memory/tasks");
   let files;
   try {
-    files = await readdir11(dir);
+    files = await readdir12(dir);
   } catch {
     return [];
   }
@@ -5052,7 +6174,7 @@ async function listTaskIds2(repoRoot) {
 async function accept(repoRoot, taskId, opts = {}) {
   let baseBranch = "main";
   try {
-    const policyText = await readFile11(path15.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const policyText = await readFile12(path16.join(repoRoot, ".baton/policy.yml"), "utf8");
     baseBranch = loadDefaultBranch(policyText);
   } catch {
   }
@@ -5139,8 +6261,8 @@ async function accept(repoRoot, taskId, opts = {}) {
     try {
       const { harnessEnabled: harnessEnabled2 } = await Promise.resolve().then(() => (init_flag(), flag_exports));
       if (await harnessEnabled2(repoRoot)) {
-        const taskPath = path15.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
-        const taskText = await readFile11(taskPath, "utf8");
+        const taskPath = path16.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+        const taskText = await readFile12(taskPath, "utf8");
         const { frontMatter } = parseFrontMatter6(taskText);
         const risk = riskFromFrontMatter(frontMatter);
         if (risk === "high") {
@@ -5179,7 +6301,7 @@ async function reject(repoRoot, taskId, opts) {
   }
   let baseBranch = "main";
   try {
-    const policyText = await readFile11(path15.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const policyText = await readFile12(path16.join(repoRoot, ".baton/policy.yml"), "utf8");
     baseBranch = loadDefaultBranch(policyText);
   } catch {
   }
@@ -5189,18 +6311,18 @@ async function reject(repoRoot, taskId, opts) {
     if (opts.followUp) {
       const existing = await listTaskIds2(repoRoot);
       const nums = existing.map((s) => parseInt(s.split("-")[1] ?? "0", 10)).filter((n) => !isNaN(n));
-      const next2 = (nums.length ? Math.max(...nums) : 0) + 1;
-      followUpTaskId = `T-${String(next2).padStart(4, "0")}`;
-      const rejectedTaskPath = path15.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+      const next3 = (nums.length ? Math.max(...nums) : 0) + 1;
+      followUpTaskId = `T-${String(next3).padStart(4, "0")}`;
+      const rejectedTaskPath = path16.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
       let touches = ["src/**"];
       try {
-        const text = await readFile11(rejectedTaskPath, "utf8");
+        const text = await readFile12(rejectedTaskPath, "utf8");
         const { frontMatter } = parseFrontMatter6(text);
         if (Array.isArray(frontMatter.touches)) touches = frontMatter.touches;
       } catch {
       }
       const content = taskTemplate(followUpTaskId, opts.followUp, touches);
-      const followUpPath = path15.join(repoRoot, "project-memory/tasks", `${followUpTaskId}.md`);
+      const followUpPath = path16.join(repoRoot, "project-memory/tasks", `${followUpTaskId}.md`);
       await writeFile7(followUpPath, content, "utf8");
     }
     const { events } = await readLedger(repoRoot);
@@ -5244,8 +6366,8 @@ init_conflicts();
 init_ledger_file();
 init_ledger_replay();
 init_git();
-import { readFile as readFile14, writeFile as writeFile8 } from "node:fs/promises";
-import path18 from "node:path";
+import { readFile as readFile15, writeFile as writeFile8 } from "node:fs/promises";
+import path19 from "node:path";
 import * as yaml9 from "yaml";
 var START_MARKER2 = "<!-- baton:generated -->";
 var END_MARKER2 = "<!-- /baton:generated -->";
@@ -5254,7 +6376,7 @@ async function status(repoRoot, opts = {}) {
   const state = replay(events);
   let baseBranch = opts.baseBranch ?? "main";
   try {
-    const policyText = await readFile14(path18.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const policyText = await readFile15(path19.join(repoRoot, ".baton/policy.yml"), "utf8");
     const policyRaw = yaml9.parse(policyText);
     if (policyRaw?.default_branch) baseBranch = policyRaw.default_branch;
   } catch {
@@ -5283,9 +6405,9 @@ async function status(repoRoot, opts = {}) {
   }
   const conflictCount = 0;
   const nextAction = needsAttention.length > 0 ? `Review ${needsAttention.length} item(s) needing attention.` : "No items need attention. Ready for new work.";
-  const statePath = path18.join(repoRoot, "project-memory/STATE.md");
+  const statePath = path19.join(repoRoot, "project-memory/STATE.md");
   try {
-    const stateText = await readFile14(statePath, "utf8");
+    const stateText = await readFile15(statePath, "utf8");
     if (stateText.includes(START_MARKER2) && stateText.includes(END_MARKER2)) {
       const generated = formatGeneratedBlock(counts, staleCount, conflictCount, baseSha);
       const startIdx = stateText.indexOf(START_MARKER2);
@@ -5401,8 +6523,8 @@ async function logCommand(repoRoot, opts = {}) {
 init_ledger_file();
 init_ledger_replay();
 init_git();
-import { readFile as readFile16, writeFile as writeFile9, mkdir as mkdir7 } from "node:fs/promises";
-import path20 from "node:path";
+import { readFile as readFile17, writeFile as writeFile9, mkdir as mkdir7 } from "node:fs/promises";
+import path21 from "node:path";
 import * as yaml11 from "yaml";
 function escapeHtml(text) {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
@@ -5452,7 +6574,7 @@ async function statusHtml(repoRoot, opts = {}) {
   const state = replay(events);
   let baseBranch = opts.baseBranch ?? "main";
   try {
-    const policyText = await readFile16(path20.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const policyText = await readFile17(path21.join(repoRoot, ".baton/policy.yml"), "utf8");
     const policyRaw = yaml11.parse(policyText);
     if (policyRaw?.default_branch) baseBranch = policyRaw.default_branch;
   } catch {
@@ -5468,7 +6590,7 @@ async function statusHtml(repoRoot, opts = {}) {
     if (!tasksByStatus[status2]) tasksByStatus[status2] = [];
     let title = "";
     try {
-      const taskText = await readFile16(path20.join(repoRoot, "project-memory/tasks", `${id}.md`), "utf8");
+      const taskText = await readFile17(path21.join(repoRoot, "project-memory/tasks", `${id}.md`), "utf8");
       const m = taskText.match(/^title:\s*(.+)$/m);
       if (m) title = m[1].replace(/^["']|["']$/g, "");
     } catch {
@@ -5505,8 +6627,8 @@ async function statusHtml(repoRoot, opts = {}) {
     decisions.push({ id, status: d.status, key: void 0 });
   }
   const html = buildHtml(baseSha, tasksByStatus, needsAttention, staleClaims, recentEvents, claimsByStatus, decisions);
-  const outPath = opts.out ? path20.resolve(repoRoot, opts.out) : path20.join(repoRoot, ".baton", "status.html");
-  await mkdir7(path20.dirname(outPath), { recursive: true });
+  const outPath = opts.out ? path21.resolve(repoRoot, opts.out) : path21.join(repoRoot, ".baton", "status.html");
+  await mkdir7(path21.dirname(outPath), { recursive: true });
   await writeFile9(outPath, html, "utf8");
   const sizeBytes = Buffer.byteLength(html, "utf8");
   if (sizeBytes > 5 * 1024 * 1024) {
@@ -5613,12 +6735,12 @@ function buildHtml(baseSha, tasksByStatus, needsAttention, staleClaims, recentEv
 
 // src/commands/search.ts
 init_ledger_file();
-import { readFile as readFile17 } from "node:fs/promises";
-import path21 from "node:path";
+import { readFile as readFile18 } from "node:fs/promises";
+import path22 from "node:path";
 import * as yaml12 from "yaml";
 async function loadPolicy2(repoRoot) {
   try {
-    const text = await readFile17(path21.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const text = await readFile18(path22.join(repoRoot, ".baton/policy.yml"), "utf8");
     return PolicySchema.parse(yaml12.parse(text));
   } catch {
     return PolicySchema.parse({ baton_version: 1 });
@@ -5706,8 +6828,8 @@ function formatSearchResults(matches, total, json) {
 init_ledger_file();
 init_ledger_replay();
 init_globs();
-import { readFile as readFile18, readdir as readdir6 } from "node:fs/promises";
-import path22 from "node:path";
+import { readFile as readFile19, readdir as readdir7 } from "node:fs/promises";
+import path23 from "node:path";
 import * as yaml13 from "yaml";
 var IN_FLIGHT = /* @__PURE__ */ new Set(["assigned", "in_review", "needs_work"]);
 function parseFrontMatter9(text) {
@@ -5720,17 +6842,17 @@ function parseFrontMatter9(text) {
   }
 }
 async function loadTaskFiles(repoRoot) {
-  const dir = path22.join(repoRoot, "project-memory/tasks");
+  const dir = path23.join(repoRoot, "project-memory/tasks");
   const out = /* @__PURE__ */ new Map();
   let files;
   try {
-    files = await readdir6(dir);
+    files = await readdir7(dir);
   } catch {
     return out;
   }
   for (const f of files.filter((f2) => /^T-\d{4}\.md$/.test(f2))) {
     try {
-      const text = await readFile18(path22.join(dir, f), "utf8");
+      const text = await readFile19(path23.join(dir, f), "utf8");
       const fm = parseFrontMatter9(text);
       if (!fm) continue;
       const id = String(fm.id ?? f.replace(/\.md$/, ""));
@@ -5745,7 +6867,7 @@ async function loadTaskFiles(repoRoot) {
   }
   return out;
 }
-async function next(repoRoot) {
+async function next2(repoRoot) {
   const { events } = await readLedger(repoRoot);
   const state = replay(events);
   const files = await loadTaskFiles(repoRoot);
@@ -5831,8 +6953,8 @@ init_done();
 
 // src/commands/workers.ts
 init_ledger_file();
-import { readFile as readFile20, readdir as readdir8 } from "node:fs/promises";
-import path24 from "node:path";
+import { readFile as readFile21, readdir as readdir9 } from "node:fs/promises";
+import path25 from "node:path";
 import * as yaml15 from "yaml";
 var REPORT_RE = /^R-\d{4}\.md$/;
 function parseFrontMatter11(text) {
@@ -5858,12 +6980,12 @@ async function workers(repoRoot) {
   const workerByTask = /* @__PURE__ */ new Map();
   let dir = [];
   try {
-    dir = await readdir8(path24.join(repoRoot, "project-memory/reports"));
+    dir = await readdir9(path25.join(repoRoot, "project-memory/reports"));
   } catch {
   }
   for (const f of dir.filter((f2) => REPORT_RE.test(f2))) {
     try {
-      const text = await readFile20(path24.join(repoRoot, "project-memory/reports", f), "utf8");
+      const text = await readFile21(path25.join(repoRoot, "project-memory/reports", f), "utf8");
       const fm = parseFrontMatter11(text);
       const task2 = typeof fm?.task === "string" ? fm.task : "";
       const worker = typeof fm?.worker === "string" ? fm.worker : "";
@@ -5912,8 +7034,8 @@ function formatWorkersOutput(list) {
 }
 
 // src/commands/lease.ts
-import { readFile as readFile21 } from "node:fs/promises";
-import path25 from "node:path";
+import { readFile as readFile22 } from "node:fs/promises";
+import path26 from "node:path";
 import * as yaml16 from "yaml";
 init_ledger_file();
 init_lock();
@@ -5923,7 +7045,7 @@ function nowIso9() {
   return (/* @__PURE__ */ new Date()).toISOString();
 }
 async function loadPolicy3(repoRoot) {
-  const text = await readFile21(path25.join(repoRoot, ".baton/policy.yml"), "utf8");
+  const text = await readFile22(path26.join(repoRoot, ".baton/policy.yml"), "utf8");
   return yaml16.parse(text);
 }
 function parseFrontMatter12(text) {
@@ -5932,10 +7054,10 @@ function parseFrontMatter12(text) {
   return yaml16.parse(m[1] ?? "");
 }
 async function loadTaskAreas(repoRoot, taskId) {
-  const taskPath = path25.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+  const taskPath = path26.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
   let text;
   try {
-    text = await readFile21(taskPath, "utf8");
+    text = await readFile22(taskPath, "utf8");
   } catch {
     const err = new Error(`task ${taskId} not found at ${taskPath}`);
     err.exitCode = 3;
@@ -6032,7 +7154,7 @@ init_conflicts();
 init_ledger_replay();
 init_ledger_file();
 import { writeFile as writeFile10, mkdir as mkdir8 } from "node:fs/promises";
-import path26 from "node:path";
+import path27 from "node:path";
 async function gate(repoRoot, opts = {}) {
   const checks = [];
   const doctorResult = await doctor(repoRoot);
@@ -6127,14 +7249,14 @@ jobs:
         run: baton gate
 `;
 async function gateInit(repoRoot) {
-  const workflowPath = path26.join(repoRoot, ".github/workflows/baton-gate.yml");
+  const workflowPath = path27.join(repoRoot, ".github/workflows/baton-gate.yml");
   let created = true;
   try {
-    const { readFile: readFile27 } = await import("node:fs/promises");
-    await readFile27(workflowPath, "utf8");
+    const { readFile: readFile28 } = await import("node:fs/promises");
+    await readFile28(workflowPath, "utf8");
     created = false;
   } catch {
-    await mkdir8(path26.dirname(workflowPath), { recursive: true });
+    await mkdir8(path27.dirname(workflowPath), { recursive: true });
     await writeFile10(workflowPath, GATE_WORKFLOW, "utf8");
   }
   return { path: ".github/workflows/baton-gate.yml", created };
@@ -6146,7 +7268,7 @@ init_stale();
 init_conflicts();
 init_doctor();
 init_done();
-import { readFile as readFile22 } from "node:fs/promises";
+import { readFile as readFile23 } from "node:fs/promises";
 var SERVER_VERSION = "1.3.0";
 var DEFAULT_PROTOCOL_VERSION = "2025-06-18";
 var TOOLS = [
@@ -6195,7 +7317,7 @@ var TOOLS = [
       if (!result.outputPath) {
         throw new Error("packet compiled but no output path was returned");
       }
-      const text = await readFile22(result.outputPath, "utf8");
+      const text = await readFile23(result.outputPath, "utf8");
       const header = `# packet: ${result.outputPath}
 # tokens: ~${result.tokensUsed}/${result.budget}  sha256: ${result.packetSha}
 # omitted: ${result.omitted.length > 0 ? result.omitted.join(", ") : "none"}
@@ -6291,7 +7413,7 @@ ${body}`;
     description: "Deterministic scheduler: the next eligible task (dependencies done, touches do not overlap any in-flight task). Returns pick + queue + blockers.",
     inputSchema: { type: "object", properties: {} },
     handler: async (_args, repoRoot) => {
-      const r = await next(repoRoot);
+      const r = await next2(repoRoot);
       if (!r.pick) {
         const reasons = [
           r.inFlight.length > 0 ? `in flight: ${r.inFlight.map((f) => f.id).join(", ")}` : "",
@@ -6501,12 +7623,12 @@ async function runMcpServer(repoRoot) {
 init_fs_safe();
 init_flag();
 import { mkdir as mkdir10, access as access8 } from "node:fs/promises";
-import path32 from "node:path";
+import path33 from "node:path";
 
 // src/harness/import-claude.ts
 init_fs_safe();
-import { readdir as readdir9, access as access4 } from "node:fs/promises";
-import path28 from "node:path";
+import { readdir as readdir10, access as access4 } from "node:fs/promises";
+import path29 from "node:path";
 import { parse as parseYaml2 } from "yaml";
 init_types();
 init_rules();
@@ -6797,13 +7919,13 @@ async function importClaude(repoRoot) {
   const detected = [];
   const problems = [];
   const ruleCandidates = [
-    ...await exists2(path28.join(repoRoot, "CLAUDE.md")) ? ["CLAUDE.md"] : [],
-    ...await exists2(path28.join(repoRoot, "AGENTS.md")) ? ["AGENTS.md"] : []
+    ...await exists2(path29.join(repoRoot, "CLAUDE.md")) ? ["CLAUDE.md"] : [],
+    ...await exists2(path29.join(repoRoot, "AGENTS.md")) ? ["AGENTS.md"] : []
   ];
   let rulesSrc = null;
   let rulesText = "";
   for (const candidate of ruleCandidates) {
-    const stripped = stripPointerBlocks(await readText(path28.join(repoRoot, candidate)));
+    const stripped = stripPointerBlocks(await readText(path29.join(repoRoot, candidate)));
     if (stripped.trim().length > 0) {
       rulesSrc = candidate;
       rulesText = stripped;
@@ -6838,11 +7960,11 @@ ${rendered}
       });
     }
   }
-  const claudeSkillsDir = path28.join(repoRoot, ".claude", "skills");
+  const claudeSkillsDir = path29.join(repoRoot, ".claude", "skills");
   if (await exists2(claudeSkillsDir)) {
     detected.push(".claude/skills/");
-    for (const d of (await readdir9(claudeSkillsDir)).sort()) {
-      const skillFile = path28.join(claudeSkillsDir, d, "SKILL.md");
+    for (const d of (await readdir10(claudeSkillsDir)).sort()) {
+      const skillFile = path29.join(claudeSkillsDir, d, "SKILL.md");
       if (!await exists2(skillFile)) continue;
       const text = await readText(skillFile);
       canonicalWrites.push({ relPath: `skills/${d}/SKILL.md`, content: text });
@@ -6859,12 +7981,12 @@ ${rendered}
       });
     }
   }
-  const commandsDir = path28.join(repoRoot, ".claude", "commands");
+  const commandsDir = path29.join(repoRoot, ".claude", "commands");
   if (await exists2(commandsDir)) {
     detected.push(".claude/commands/");
-    for (const f of (await readdir9(commandsDir)).filter((x) => x.endsWith(".md")).sort()) {
+    for (const f of (await readdir10(commandsDir)).filter((x) => x.endsWith(".md")).sort()) {
       const name = f.replace(/\.md$/, "");
-      const text = await readText(path28.join(commandsDir, f));
+      const text = await readText(path29.join(commandsDir, f));
       const fm = splitFrontmatter(text);
       const description = typeof fm?.fm.description === "string" ? fm.fm.description : `Imported command ${name}`;
       const body = fm ? fm.body : text;
@@ -6890,11 +8012,11 @@ ${body}
       });
     }
   }
-  const agentsDir = path28.join(repoRoot, ".claude", "agents");
+  const agentsDir = path29.join(repoRoot, ".claude", "agents");
   if (await exists2(agentsDir)) {
     detected.push(".claude/agents/");
-    for (const f of (await readdir9(agentsDir)).filter((x) => x.endsWith(".md")).sort()) {
-      const text = await readText(path28.join(agentsDir, f));
+    for (const f of (await readdir10(agentsDir)).filter((x) => x.endsWith(".md")).sort()) {
+      const text = await readText(path29.join(agentsDir, f));
       const fm = splitFrontmatter(text);
       if (!fm) {
         items.push({
@@ -6940,7 +8062,7 @@ ${body}
       });
     }
   }
-  const settingsPath = path28.join(repoRoot, ".claude", "settings.json");
+  const settingsPath = path29.join(repoRoot, ".claude", "settings.json");
   if (await exists2(settingsPath)) {
     detected.push(".claude/settings.json");
     let settings;
@@ -7051,7 +8173,7 @@ ${body}
       }
     }
   }
-  const mcpPath = path28.join(repoRoot, ".mcp.json");
+  const mcpPath = path29.join(repoRoot, ".mcp.json");
   if (await exists2(mcpPath)) {
     detected.push(".mcp.json");
     let mcp;
@@ -7267,18 +8389,18 @@ init_types();
 // src/harness/manifest.ts
 init_fs_safe();
 init_hash();
-import { readFile as readFile24, access as access5, unlink as unlink2 } from "node:fs/promises";
-import path29 from "node:path";
+import { readFile as readFile25, access as access5, unlink as unlink2 } from "node:fs/promises";
+import path30 from "node:path";
 var MANIFEST_REL = ".baton/harness/.generated.json";
 function emptyManifest() {
   return { baton_version: 1, generated_at: (/* @__PURE__ */ new Date()).toISOString(), files: {} };
 }
 async function manifestPath(repoRoot) {
-  return path29.join(repoRoot, MANIFEST_REL);
+  return path30.join(repoRoot, MANIFEST_REL);
 }
 async function loadManifest(repoRoot) {
   try {
-    const raw = JSON.parse(await readFile24(await manifestPath(repoRoot), "utf8"));
+    const raw = JSON.parse(await readFile25(await manifestPath(repoRoot), "utf8"));
     if (raw && raw.baton_version === 1 && typeof raw.files === "object" && raw.files !== null) {
       return raw;
     }
@@ -7292,7 +8414,7 @@ async function saveManifest(repoRoot, manifest) {
 }
 async function diskHash(repoRoot, relPath) {
   try {
-    const buf = await readFile24(path29.join(repoRoot, relPath));
+    const buf = await readFile25(path30.join(repoRoot, relPath));
     return sha256Sync(buf);
   } catch {
     return null;
@@ -7310,7 +8432,7 @@ async function cleanOne(repoRoot, relPath, manifest) {
   if (onDisk === null) return "already_absent";
   const recorded = manifest.files[relPath];
   if (recorded && recorded.sha256 !== onDisk) return "kept_hand_edited";
-  const p = path29.join(repoRoot, relPath);
+  const p = path30.join(repoRoot, relPath);
   try {
     await unlink2(p);
     return "removed";
@@ -7322,8 +8444,8 @@ async function cleanOne(repoRoot, relPath, manifest) {
 // src/harness/parity.ts
 init_fs_safe();
 init_hash();
-import { readFile as readFile25, access as access6 } from "node:fs/promises";
-import path30 from "node:path";
+import { readFile as readFile26, access as access6 } from "node:fs/promises";
+import path31 from "node:path";
 import { parse as parseYaml3 } from "yaml";
 var PARITY_TASK_IDS = ["P1", "P2", "P3", "P4", "P5"];
 async function exists3(p) {
@@ -7339,13 +8461,13 @@ function computeStatus(results) {
   return allPass ? "verified" : "experimental";
 }
 function resultsPath(repoRoot, target) {
-  return path30.join(repoRoot, ".baton", "harness", "parity", `results-${target}.json`);
+  return path31.join(repoRoot, ".baton", "harness", "parity", `results-${target}.json`);
 }
 async function loadParityResult(repoRoot, target) {
   const p = resultsPath(repoRoot, target);
   if (await exists3(p)) {
     try {
-      const raw = JSON.parse(await readFile25(p, "utf8"));
+      const raw = JSON.parse(await readFile26(p, "utf8"));
       if (raw && raw.baton_version === 1 && raw.target === target) return raw;
     } catch {
     }
@@ -7423,18 +8545,18 @@ async function exists5(p) {
   }
 }
 async function harnessEnable(repoRoot) {
-  const root = path32.join(repoRoot, ".baton", "harness");
+  const root = path33.join(repoRoot, ".baton", "harness");
   const created = [];
-  const alreadyOn = await exists5(path32.join(repoRoot, HARNESS_ENABLED_MARKER));
-  await mkdir10(path32.join(root, "targets"), { recursive: true });
-  await mkdir10(path32.join(root, "parity"), { recursive: true });
-  const readmePath = path32.join(root, "README.md");
+  const alreadyOn = await exists5(path33.join(repoRoot, HARNESS_ENABLED_MARKER));
+  await mkdir10(path33.join(root, "targets"), { recursive: true });
+  await mkdir10(path33.join(root, "parity"), { recursive: true });
+  const readmePath = path33.join(root, "README.md");
   if (!await exists5(readmePath)) {
     await atomicWrite(readmePath, HARNESS_README);
     created.push(".baton/harness/README.md");
   }
   if (!alreadyOn) {
-    await atomicWrite(path32.join(root, "enabled"), "harness_adapter=on\n");
+    await atomicWrite(path33.join(root, "enabled"), "harness_adapter=on\n");
     created.push(HARNESS_ENABLED_MARKER);
   }
   return { created, alreadyOn };
@@ -7442,24 +8564,24 @@ async function harnessEnable(repoRoot) {
 async function harnessInit(repoRoot) {
   await requireHarnessEnabled(repoRoot);
   const result = await importClaude(repoRoot);
-  const root = path32.join(repoRoot, ".baton", "harness");
+  const root = path33.join(repoRoot, ".baton", "harness");
   const written = [];
   const skippedExisting = [...result.skippedExisting];
   for (const tool of ALL_TARGET_TOOLS) {
     const rel = `targets/${tool}.yaml`;
-    if (!await exists5(path32.join(root, rel))) {
-      await mkdir10(path32.dirname(path32.join(root, rel)), { recursive: true });
-      await atomicWrite(path32.join(root, rel), defaultTargetSpec(tool));
+    if (!await exists5(path33.join(root, rel))) {
+      await mkdir10(path33.dirname(path33.join(root, rel)), { recursive: true });
+      await atomicWrite(path33.join(root, rel), defaultTargetSpec(tool));
       written.push(`.baton/harness/${rel}`);
     }
   }
   for (const w of result.canonicalWrites) {
-    const p = path32.join(root, w.relPath);
+    const p = path33.join(root, w.relPath);
     if (await exists5(p)) {
       skippedExisting.push(`.baton/harness/${w.relPath} (kept your version)`);
       continue;
     }
-    await mkdir10(path32.dirname(p), { recursive: true });
+    await mkdir10(path33.dirname(p), { recursive: true });
     await atomicWrite(p, w.content);
     written.push(`.baton/harness/${w.relPath}`);
   }
@@ -7473,10 +8595,10 @@ async function harnessInit(repoRoot) {
     { rel: "parity/tasks.yaml", content: DEFAULT_PARITY_TASKS_YAML }
   ];
   for (const d of defaults) {
-    const p = path32.join(root, d.rel);
+    const p = path33.join(root, d.rel);
     if (await exists5(p)) continue;
     if (result.canonicalWrites.some((w) => w.relPath === d.rel)) continue;
-    await mkdir10(path32.dirname(p), { recursive: true });
+    await mkdir10(path33.dirname(p), { recursive: true });
     await atomicWrite(p, d.content);
     written.push(`.baton/harness/${d.rel}`);
   }
@@ -7487,7 +8609,7 @@ async function harnessInit(repoRoot) {
     source_tool: result.sourceTool,
     items: result.items
   });
-  await atomicWrite(path32.join(root, "report.json"), JSON.stringify(report, null, 2) + "\n");
+  await atomicWrite(path33.join(root, "report.json"), JSON.stringify(report, null, 2) + "\n");
   written.push(".baton/harness/report.json");
   return {
     sourceTool: result.sourceTool,
@@ -7501,7 +8623,7 @@ async function harnessInit(repoRoot) {
   };
 }
 async function loadHarnessReport(repoRoot) {
-  const p = path32.join(repoRoot, ".baton", "harness", "report.json");
+  const p = path33.join(repoRoot, ".baton", "harness", "report.json");
   if (!await exists5(p)) {
     const err = new Error(`no report yet \u2014 run: baton harness init`);
     err.exitCode = 2;
@@ -7580,7 +8702,7 @@ async function harnessVerify(repoRoot, opts) {
   if (opts.outcomes && Object.keys(opts.outcomes).length > 0) {
     const outcome = await recordParity(repoRoot, opts.target, opts.outcomes, hash);
     if (opts.docsVerified) {
-      const specPath = path32.join(repoRoot, ".baton", "harness", "targets", `${opts.target}.yaml`);
+      const specPath = path33.join(repoRoot, ".baton", "harness", "targets", `${opts.target}.yaml`);
       if (await exists5(specPath)) {
         const text = await readText(specPath);
         const updated = text.replace(/docs_verified:\s*"?[^"\n]*"?/, `docs_verified: "${opts.docsVerified}"`);
@@ -7597,7 +8719,7 @@ async function harnessParityStatus(repoRoot, targets) {
   const out = [];
   for (const t of targets) {
     const s = await parityStatusOf(repoRoot, t, hash);
-    const specPath = path32.join(repoRoot, ".baton", "harness", "targets", `${t}.yaml`);
+    const specPath = path33.join(repoRoot, ".baton", "harness", "targets", `${t}.yaml`);
     let docsVerified = "never";
     if (await exists5(specPath)) {
       const m = (await readText(specPath)).match(/docs_verified:\s*"?([^"\n]+)"?/);
@@ -7652,7 +8774,7 @@ async function harnessClean(repoRoot) {
   }
   const proposals = [];
   for (const rel of rels) {
-    const p = path32.join(repoRoot, `${rel}.proposed`);
+    const p = path33.join(repoRoot, `${rel}.proposed`);
     if (await exists5(p)) proposals.push(`${rel}.proposed`);
   }
   if (removed.length > 0 || absent.length > 0) {
@@ -7670,7 +8792,7 @@ init_flag();
 // src/harness/build.ts
 init_fs_safe();
 init_hash();
-import path33 from "node:path";
+import path34 from "node:path";
 import { mkdir as mkdir11 } from "node:fs/promises";
 init_canonical();
 
@@ -8375,12 +9497,12 @@ async function harnessBuild(repoRoot, opts = {}) {
   if (!dryRun) {
     for (const a of actions.filter((x) => x.action === "write")) {
       const f = unique.find((p) => p.relPath === a.relPath);
-      await mkdir11(path33.dirname(path33.join(repoRoot, f.relPath)), { recursive: true });
-      await atomicWrite(path33.join(repoRoot, f.relPath), f.content);
+      await mkdir11(path34.dirname(path34.join(repoRoot, f.relPath)), { recursive: true });
+      await atomicWrite(path34.join(repoRoot, f.relPath), f.content);
     }
     for (const cf of conflicts2) {
       const f = unique.find((p) => p.relPath === cf.relPath);
-      await atomicWrite(path33.join(repoRoot, cf.proposedPath), f.content);
+      await atomicWrite(path34.join(repoRoot, cf.proposedPath), f.content);
     }
     const now = (/* @__PURE__ */ new Date()).toISOString();
     for (const a of [...actions.filter((x) => x.action !== "unchanged"), ...conflicts2]) {
@@ -8840,7 +9962,7 @@ program.command("mcp").description("run the MCP server on stdio (read-only tools
 });
 program.command("next").description("pick the next eligible task (deps done, no area conflict with in-flight work)").option("--json", "machine output").action(async (opts) => {
   try {
-    const result = await next(process.cwd());
+    const result = await next2(process.cwd());
     if (opts.json) {
       console.log(JSON.stringify(result, null, 2));
     } else {
@@ -8879,6 +10001,17 @@ program.command("workers").description("worker reputation table (accepted/reject
   } catch (err) {
     const e = err;
     console.error(`ERROR workers: ${e.message}`);
+    process.exit(e.exitCode ?? 1);
+  }
+});
+var bn = program.command("bn");
+bn.command("check <file>").description("validate a BN file against this repo (read-only)").action(async (file) => {
+  try {
+    const code = await bnCheck(process.cwd(), file);
+    process.exit(code);
+  } catch (err) {
+    const e = err;
+    console.error(`ERROR bn check: ${e.message}`);
     process.exit(e.exitCode ?? 1);
   }
 });
