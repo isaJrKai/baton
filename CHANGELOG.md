@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased — fix: `decide accept|reject --allow-branch` was silently ignored
+## 1.3.4 — Fixes found during BN L1 (E2E + CI red-team pass)
+
+### fix: `decide accept|reject --allow-branch` was silently ignored
 
 Found during BN L1 setup: `baton decide accept D-0003 --allow-branch` on the
 `lang/bn` feature branch refused with exit 4 even though the override flag was
@@ -14,7 +16,7 @@ option value. Guard is intact: without the flag on a non-base branch the
 refusal still happens. 3 new integration tests (decide-branch-flag.test.ts)
 reproduce the bug and pin the guard.
 
-## Unreleased — fix: accept can no longer bind a failed verify verdict (E2E red-team finding)
+### fix: accept can no longer bind a failed verify verdict (E2E red-team finding)
 
 Found by running the whole CLI end to end in a sandbox repo, not by the unit
 suite: verify ALL_PASS (task → in_review), a rework commit then fails a
@@ -32,7 +34,7 @@ the status through; the only honest escape is re-verify. 2 new integration
 tests (accept-after-fail.test.ts) reproduce the exploit on the old binary and
 pin both gates. Suite at 310 (from 308), typecheck + eslint clean.
 
-## Unreleased — fix: run() environment base survives opts.env
+### fix: run() environment base survives opts.env
 
 CI-only failure caught on every matrix (run-process.test.ts > "opts.env cannot
 smuggle the real HOME"): when `opts.env` was given, the sanitized environment
