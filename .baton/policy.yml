@@ -12,6 +12,10 @@ allowed_commands:
   - "npx eslint src --max-warnings 0"
   - "node scripts/guard-network.js"
   - "npx vitest run test/unit/lang/parser.test.ts"
+  - "npx vitest run test/unit/lang/validate.test.ts"
+  - "npx vitest run test/integration/bn-check.test.ts"
+  - "npx vitest run test/unit/lang"
+  - "npx vitest run"
 env_passthrough: []
 never_include:
   - ".env*"
