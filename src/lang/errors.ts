@@ -58,7 +58,7 @@ function editDistanceWithinMax(a: string, b: string, max: number): boolean {
     curr[0] = i;
     let rowMin = i;
     for (let j = 1; j <= b.length; j++) {
-      const up = prev[j] ?? INF;
+      const up = (prev[j] ?? INF) + 1;
       const left = (curr[j - 1] ?? INF) + 1;
       const diag = (prev[j - 1] ?? INF) + ((a[i - 1] ?? '') === (b[j - 1] ?? '') ? 0 : 1);
       const d = Math.min(up, left, diag);
@@ -76,7 +76,7 @@ function editDistanceWithinMax(a: string, b: string, max: number): boolean {
  * Returns undefined when nothing is close enough or when `word` is already an
  * exact candidate (nothing to suggest).
  */
-export function suggest(word: string, candidates: string[]): string | undefined {
+export function suggest(word: string, candidates: readonly string[]): string | undefined {
   if (candidates.includes(word)) return undefined;
   let best: string | undefined;
   for (const c of candidates) {
