@@ -90,7 +90,7 @@ function isParityResult(raw: unknown, target: TargetTool, modelId?: string): raw
   const r = raw as Partial<ParityResult>;
   if (r.baton_version !== 1 || r.target !== target
     || typeof r.model_id !== 'string'
-    || !/^[a-z0-9][a-z0-9._-]{0,63}\\/[a-z0-9][a-z0-9._:/-]{0,127}$/i.test(r.model_id)
+    || !/^[a-z0-9][a-z0-9._-]{0,63}\/[a-z0-9][a-z0-9._:/-]{0,127}$/i.test(r.model_id)
     || typeof r.evidence_path !== 'string'
     || typeof r.evidence_sha256 !== 'string'
     || !/^[a-f0-9]{64}$/i.test(r.evidence_sha256)
