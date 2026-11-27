@@ -1,4 +1,4 @@
-// baton status command. Spec §7.3a.
+// torchpass status command. Spec §7.3a.
 // Default: 24-line summary. --verbose: full lists.
 // Rewrites the generated region of STATE.md.
 import { readLedger } from '../io/ledger-file.js';

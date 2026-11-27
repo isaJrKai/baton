@@ -44,14 +44,14 @@ const FENCE_LINE_RE = /^[ \t]*-{2,}[ \t]*(?:BEGIN|END)[ \t]+UNTRUSTED[^\n]*$/gim
 export function escapeFenceMarkers(text: string): string {
   const lineEscaped = text.replace(FENCE_LINE_RE, (line) => {
     const body = line.trim().replace(/^-+/, '').replace(/-+$/, '').trim();
-    return `[baton-escaped fence marker: ${body}]`;
+    return `[torchpass-escaped fence marker: ${body}]`;
   });
   // Mid-line leftovers (e.g. a one-line claim statement like
   // "DB uses postgres --- END UNTRUSTED --- and more") are neutralized too —
   // the exact dash+UNTRUSTED token sequence must not survive anywhere in
   // untrusted content. Same visible marker as the line-level escape.
   return lineEscaped.replace(/-{2,}[ \t]*(?:BEGIN|END)[ \t]+UNTRUSTED/gi, (m) =>
-    `[baton-escaped fence marker: ${m.replace(/^-+/, '').trim()}]`);
+    `[torchpass-escaped fence marker: ${m.replace(/^-+/, '').trim()}]`);
 }
 
 function tierCost(text: string): number {

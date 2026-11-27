@@ -134,7 +134,7 @@ describe('parse: report block', () => {
   const src = join(
     'bn 1',
     'report T-0010 by glm5',
-    '  branch   baton/T-0010-limit',
+    '  branch   torchpass/T-0010-limit',
     '  base     a1b2c3d',
     '  head     9f8e7d6',
     '  claim    "limit flag added"  key cli.task.list.limit',
@@ -154,7 +154,7 @@ describe('parse: report block', () => {
     expect(r.blocks[0]).toMatchObject({ kind: 'report', id: 'T-0010' });
     expect(r.blocks[0]!.value).toEqual({
       baton_version: 1, task: 'T-0010', worker: 'glm5',
-      branch: 'baton/T-0010-limit', base_commit: 'a1b2c3d', head_commit: '9f8e7d6',
+      branch: 'torchpass/T-0010-limit', base_commit: 'a1b2c3d', head_commit: '9f8e7d6',
       claims: [
         { statement: 'limit flag added', key: 'cli.task.list.limit', evidence: 'test/x.test.ts' },
         { statement: 'no other changes' },
@@ -212,7 +212,7 @@ describe('parse: errors', () => {
     (kw) => {
       const r = parse(join('bn 1', 'report T-0001 by w', `  ${kw} T-0001`));
       expect(r.errors[0]).toMatchObject({ code: 'E_OUTPUT_ONLY', line: 3 });
-      expect(r.errors[0]!.message).toMatch(/only Baton/i);
+      expect(r.errors[0]!.message).toMatch(/only Torchpass/i);
     },
   );
 

@@ -8,12 +8,12 @@
 import { describe, it, expect } from 'vitest';
 import { mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { createRepo, runBaton } from '../helpers.js';
+import { createRepo, runTorchpass } from '../helpers.js';
 
 async function baseRepo(prefix: string): Promise<string> {
   const repo = await createRepo(prefix);
-  runBaton(['harness', 'enable'], repo);
-  runBaton(['harness', 'init'], repo);
+  runTorchpass(['harness', 'enable'], repo);
+  runTorchpass(['harness', 'init'], repo);
   await rm(path.join(repo, 'AGENTS.md'));
   await rm(path.join(repo, 'CLAUDE.md'));
   // one critical rule, properly enforced (T4 'repo')
@@ -47,7 +47,7 @@ describe('T4 severity gate', () => {
     const repo = await baseRepo('h3-gate-');
     await writeFile(path.join(repo, '.baton/harness/rules.md'),
       '# Project rules\n\n- Never commit secrets. [#critical]\n\n');
-    const r = runBaton(['harness', 'build', '--target', 'codex'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(r.code).toBe(3);
     expect(r.stdout).toContain('SEVERITY GATE FAILED');
     expect(r.stdout).toContain('rule-001');
@@ -59,16 +59,16 @@ describe('T4 severity gate', () => {
     const repo = await baseRepo('h3-ack-');
     await writeFile(path.join(repo, '.baton/harness/rules.md'),
       '# Project rules\n\n- Ship only on green checks. [#critical]\n\n');
-    const blocked = runBaton(['harness', 'build', '--target', 'codex'], repo);
+    const blocked = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(blocked.code).toBe(3);
 
-    const acked = runBaton(['harness', 'build', '--target', 'codex', '--ack-critical', 'rule-001'], repo);
+    const acked = runTorchpass(['harness', 'build', '--target', 'codex', '--ack-critical', 'rule-001'], repo);
     expect(acked.code).toBe(0);
     expect(acked.stdout).toContain('[owner_ack] rule-001');
     const manifest = JSON.parse(await readFile(path.join(repo, '.baton/harness/.generated.json'), 'utf8'));
     expect(manifest.acks['rule-001'].at).toBeTruthy();
 
-    const again = runBaton(['harness', 'build', '--target', 'codex'], repo);
+    const again = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(again.code).toBe(0); // ack persisted in the manifest
   });
 
@@ -83,7 +83,7 @@ describe('T4 severity gate', () => {
       '      run: "npm test"',
       '',
     ].join('\n'));
-    const blocked = runBaton(['harness', 'build', '--target', 'codex'], repo);
+    const blocked = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(blocked.code).toBe(3);
     expect(blocked.stdout).toContain('hook-pre_tool_use/pre_tool_use-01');
     expect(blocked.stdout).toContain('no native enforcement on codex');
@@ -99,7 +99,7 @@ describe('T4 severity gate', () => {
       '      repo_enforcement: "ci:verify"',
       '',
     ].join('\n'));
-    const ok = runBaton(['harness', 'build', '--target', 'codex'], repo);
+    const ok = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(ok.code).toBe(0);
     expect(ok.stdout).toContain('[repo] hook-pre_tool_use/pre_tool_use-01');
     expect(ok.stdout).toContain('enforced-elsewhere 1');
@@ -116,7 +116,7 @@ describe('T4 severity gate', () => {
       '      run: "npm test"',
       '',
     ].join('\n'));
-    const r = runBaton(['harness', 'build', '--target', 'claude'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'claude'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('[native] hook-pre_tool_use/pre_tool_use-01');
   });
@@ -149,7 +149,7 @@ describe('hooks + permissions emission', () => {
       '  - { capability: unknown, pattern: "SomethingElse", mode: allow }',
       '',
     ].join('\n'));
-    const r = runBaton(['harness', 'build', '--target', 'claude'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'claude'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('.claude/settings.json');
 
@@ -193,7 +193,7 @@ describe('hooks + permissions emission', () => {
       '      run: "npm test"',
       '',
     ].join('\n'));
-    const r = runBaton(['harness', 'build', '--target', 'codex'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(r.code).toBe(0);
 
     const toml = await readFile(path.join(repo, '.codex/config.toml'), 'utf8');
@@ -218,7 +218,7 @@ describe('hooks + permissions emission', () => {
       'rules: []',
       '',
     ].join('\n'));
-    const r = runBaton(['harness', 'build', '--target', 'codex'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('cannot express network-only grants');
     const toml = await readFile(path.join(repo, '.codex/config.toml'), 'utf8');
@@ -230,7 +230,7 @@ describe('helper agents emission', () => {
   it('claude: agent frontmatter carries capabilities→tools, no model names (H9)', async () => {
     const repo = await baseRepo('h3-agent-c-');
     await writeCanonicalAgents(repo);
-    const r = runBaton(['harness', 'build', '--target', 'claude'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'claude'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('.claude/agents/reviewer.md');
 
@@ -245,7 +245,7 @@ describe('helper agents emission', () => {
   it('codex: agent emitted as .codex/agents/<name>.toml with tier only', async () => {
     const repo = await baseRepo('h3-agent-x-');
     await writeCanonicalAgents(repo);
-    const r = runBaton(['harness', 'build', '--target', 'codex'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(r.code).toBe(0);
     const agent = await readFile(path.join(repo, '.codex/agents/reviewer.toml'), 'utf8');
     expect(agent).toContain('name = "reviewer"');

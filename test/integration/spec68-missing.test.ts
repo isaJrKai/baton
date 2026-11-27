@@ -11,7 +11,7 @@ import { verdict, strengthOf } from '../../src/core/verdicts.js';
 import { cliRunner } from '../helpers.js';
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
-function runBaton(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
+function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
   const ledgerWriteCommands = new Set(['verify', 'accept', 'reject', 'packet', 'report-check', 'decide']);
   const ledgerWriteTaskSubs = new Set(['ready', 'block', 'unblock', 'unlock']);
   let isLedgerWrite = false;
@@ -36,10 +36,10 @@ function runBaton(args: string[], cwd: string): { stdout: string; stderr: string
 }
 
 async function makeTempRepo(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'baton-missing-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'torchpass-missing-'));
   execSync('git init -b main', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.email test@baton.local', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.name "Baton Test"', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.email test@torchpass.local', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.name "Torchpass Test"', { cwd: dir, stdio: 'pipe' });
   await writeFile(path.join(dir, 'README.md'), '# test\n');
   execSync('git add -A && git commit -m "init"', { cwd: dir, stdio: 'pipe' });
   return dir;
@@ -96,7 +96,7 @@ describe('§6.8 Integration: command not on allowlist', () => {
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
   });
 
   afterEach(async () => {
@@ -130,7 +130,7 @@ describe('§6.8 Integration: command not on allowlist', () => {
     // policy.yml has empty allowed_commands (default from init)
     execSync('git add -A && git commit -m "task" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
     // task ready should FAIL (exit 5) because cmd is not on allowlist
-    const ready = runBaton(['task', 'ready', 'T-0001'], repoDir);
+    const ready = runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     expect(ready.code).not.toBe(0);
     // Should print the YAML block to add
     expect(ready.stderr).toContain('allowed_commands');
@@ -145,7 +145,7 @@ describe('§6.8 Integration: output flood truncated', () => {
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
   });
 
   afterEach(async () => {
@@ -191,10 +191,10 @@ process.exit(0);
     );
     await writeFile(policyPath, policyText);
     execSync('git add -A && git commit -m "setup" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/handler.ts'), 'export const x = 1;\n');
     const baseCommit = execSync('git rev-parse main', { cwd: repoDir, encoding: 'utf8' }).trim();
@@ -206,7 +206,7 @@ process.exit(0);
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${workerHead}`,
       'claims: []',
@@ -223,7 +223,7 @@ process.exit(0);
     execSync('git checkout main', { cwd: repoDir, stdio: 'pipe' });
 
     // verify should complete without hanging or crashing
-    const result = runBaton(['verify', 'T-0001', '--head', headWithReport, '--yes'], repoDir);
+    const result = runTorchpass(['verify', 'T-0001', '--head', headWithReport, '--yes'], repoDir);
     if (result.code !== 0) {
       console.error('VERIFY OUTPUT:\n' + result.stdout + '\nSTDERR:\n' + result.stderr);
     }
@@ -248,7 +248,7 @@ describe('§6.8 Integration: malicious --branch value rejected', () => {
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
   });
 
   afterEach(async () => {
@@ -278,18 +278,18 @@ describe('§6.8 Integration: malicious --branch value rejected', () => {
     ].join('\n');
     await writeFile(path.join(repoDir, 'project-memory/tasks/T-0001.md'), taskText);
     execSync('git add -A && git commit -m "task" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
     // Malicious branch name with shell metacharacters
-    const result = runBaton(['verify', 'T-0001', '--branch', 'main; rm -rf /'], repoDir);
+    const result = runTorchpass(['verify', 'T-0001', '--branch', 'main; rm -rf /'], repoDir);
     expect(result.code).not.toBe(0);
     // Should be rejected by G9 validation
     expect(result.stderr).toMatch(/invalid|rejected|forbidden|not.*allow/i);
   });
 
   it('verify --branch with .. is rejected (path traversal)', async () => {
-    const result = runBaton(['verify', 'T-0001', '--branch', '../../../etc/passwd'], repoDir);
+    const result = runTorchpass(['verify', 'T-0001', '--branch', '../../../etc/passwd'], repoDir);
     expect(result.code).not.toBe(0);
   });
 });
@@ -301,7 +301,7 @@ describe('§6.8 Integration: FAKE_TOKEN absent in child', () => {
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
   });
 
   afterEach(async () => {
@@ -351,10 +351,10 @@ if (val) {
     );
     await writeFile(policyPath, policyText);
     execSync('git add -A && git commit -m "setup" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     await writeFile(path.join(repoDir, 'src/handler.ts'), 'export const x = 1;\n');
     const baseCommit = execSync('git rev-parse main', { cwd: repoDir, encoding: 'utf8' }).trim();
     execSync('git add -A && git commit -m "worker"', { cwd: repoDir, stdio: 'pipe' });
@@ -366,7 +366,7 @@ if (val) {
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${workerHead}`,
       'claims: []',
@@ -383,7 +383,7 @@ if (val) {
     execSync('git checkout main', { cwd: repoDir, stdio: 'pipe' });
 
     // Set FAKE_TOKEN in the parent environment
-    // The test runner (vitest) passes env to execSync, which passes to baton,
+    // The test runner (vitest) passes env to execSync, which passes to torchpass,
     // which strips TOKEN-matching vars before spawning the cmd child.
     const env = { ...process.env, FAKE_TOKEN: 'secret123' };
     const quotedArgs = ['verify', 'T-0001', '--head', headWithReport, '--yes', '--allow-branch']
@@ -413,7 +413,7 @@ describe('§6.8 Integration: simulated crash cleans worktree', () => {
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
   });
 
   afterEach(async () => {
@@ -443,7 +443,7 @@ describe('§6.8 Integration: simulated crash cleans worktree', () => {
     ].join('\n');
     await writeFile(path.join(repoDir, 'project-memory/tasks/T-0001.md'), taskText);
     execSync('git add -A && git commit -m "task" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
     // Create a stale .baton/tmp/wt-* worktree manually (simulates a killed verify)
@@ -455,8 +455,8 @@ describe('§6.8 Integration: simulated crash cleans worktree', () => {
     const { access } = await import('node:fs/promises');
     await access(stalePath);
 
-    // Run any baton command — startup cleanup should remove the stale worktree
-    runBaton(['task', 'list'], repoDir);
+    // Run any torchpass command — startup cleanup should remove the stale worktree
+    runTorchpass(['task', 'list'], repoDir);
 
     // The stale worktree should be gone
     let staleExists = true;
@@ -476,7 +476,7 @@ describe('§6.8 Integration: two concurrent verifies use different worktree path
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
   });
 
   afterEach(async () => {
@@ -509,12 +509,12 @@ describe('§6.8 Integration: two concurrent verifies use different worktree path
     ].join('\n');
     await writeFile(path.join(repoDir, 'project-memory/tasks/T-0001.md'), taskText);
     execSync('git add -A && git commit -m "task" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
     // Run verify twice. Each creates a worktree with format wt-T-0001-r-XXXX-<pid>
     // The worktrees are removed in the finally block, but the ledger records the runId.
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/handler.ts'), 'export const x = 1;\n');
     const baseCommit = execSync('git rev-parse main', { cwd: repoDir, encoding: 'utf8' }).trim();
@@ -526,7 +526,7 @@ describe('§6.8 Integration: two concurrent verifies use different worktree path
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${workerHead}`,
       'claims: []',
@@ -543,10 +543,10 @@ describe('§6.8 Integration: two concurrent verifies use different worktree path
     execSync('git checkout main', { cwd: repoDir, stdio: 'pipe' });
 
     // First verify
-    const r1 = runBaton(['verify', 'T-0001', '--head', headWithReport], repoDir);
+    const r1 = runTorchpass(['verify', 'T-0001', '--head', headWithReport], repoDir);
     expect(r1.code).toBe(0);
     // Second verify
-    const r2 = runBaton(['verify', 'T-0001', '--head', headWithReport], repoDir);
+    const r2 = runTorchpass(['verify', 'T-0001', '--head', headWithReport], repoDir);
     expect(r2.code).toBe(0);
 
     // Both should succeed. The ledger should have two verify_run events with different runIds.

@@ -1,6 +1,6 @@
 // Phase H — default canonical scaffold contents.
 //
-// Written by `baton harness enable` (only files that do not exist yet).
+// Written by `torchpass harness enable` (only files that do not exist yet).
 // Everything an owner is expected to hand-edit. Data files, no logic.
 
 import type { TargetTool } from './types.js';
@@ -9,7 +9,7 @@ export const HARNESS_README = `# Canonical harness
 
 This directory is the single source of truth (Phase H constitution H1).
 Tool files (CLAUDE.md, AGENTS.md, .claude/, .codex/, .mcp.json, ...) are
-GENERATED from these files by \`baton harness build\`. Never hand-edit generated
+GENERATED from these files by \`torchpass harness build\`. Never hand-edit generated
 files — build will write a \`.proposed\` copy and report the conflict instead.
 
 Files:
@@ -26,12 +26,12 @@ Files:
   report.json         last import/build translation report
 
 Commands:
-  baton harness init      import an existing Claude Code setup (report only)
-  baton harness build     compile canonical harness into target tool files
-  baton harness diff      show what build would change
-  baton harness report    show the last translation report
-  baton harness verify    record parity-suite results per target
-  baton harness clean     remove only Baton-generated files (manifest-driven)
+  torchpass harness init      import an existing Claude Code setup (report only)
+  torchpass harness build     compile canonical harness into target tool files
+  torchpass harness diff      show what build would change
+  torchpass harness report    show the last translation report
+  torchpass harness verify    record parity-suite results per target
+  torchpass harness clean     remove only Torchpass-generated files (manifest-driven)
 `;
 
 export const DEFAULT_RULES_MD = `# Project rules
@@ -84,7 +84,7 @@ tiers:
 `;
 
 export const DEFAULT_TARGETS_YAML = `baton_version: 1
-# OWNER-DECISION: which tools to emit for. Default is the pair Baton's Phase H
+# OWNER-DECISION: which tools to emit for. Default is the pair Torchpass's Phase H
 # parity suite covers. H6 extends the set: gemini, cursor, glm — a new target
 # starts EXPERIMENTAL and is verified only after its parity suite passes and
 # the owner has checked the spec against the vendor docs (H7).
@@ -97,7 +97,7 @@ require_parity: true
 export const DEFAULT_PARITY_TASKS_YAML = `baton_version: 1
 # Parity suite (§8): five small tasks run per target tool. A target is
 # "verified" only after all five pass; otherwise it is experimental.
-# Results are recorded with: baton harness verify --target <tool> --p1 pass ...
+# Results are recorded with: torchpass harness verify --target <tool> --p1 pass ...
 tasks:
   - id: P1
     title: Add a route that follows the project rules
@@ -187,7 +187,7 @@ docs_verified: "never"
     return `baton_version: 1
 tool: cursor
 files:
-  rules: .cursor/rules/baton.mdc
+  rules: .cursor/rules/torchpass.mdc
   # Cursor has no skills dir; skills are carried as slash commands
   # (.cursor/commands/<name>.md) — weaker, flagged at build (T3).
   skills_dir: .cursor/commands

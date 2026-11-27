@@ -5,13 +5,13 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { rm, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { runBaton, gitSync, setupTask, writeReport, createRepo } from '../helpers.js';
+import { runTorchpass, gitSync, setupTask, writeReport, createRepo } from '../helpers.js';
 
 describe('v1.3.2: no_secrets boundary', () => {
   let repoDir: string;
 
   beforeEach(async () => {
-    repoDir = await createRepo('baton-secrets-');
+    repoDir = await createRepo('torchpass-secrets-');
   });
 
   afterEach(async () => {
@@ -23,16 +23,16 @@ describe('v1.3.2: no_secrets boundary', () => {
       { id: 'scope', type: 'diff_scope', allow, description: 'scope' },
       { id: 'secrets', type: 'no_secrets' },
     ]);
-    runBaton(['task', 'ready', taskId], repoDir);
+    runTorchpass(['task', 'ready', taskId], repoDir);
     gitSync('git add -A && git commit -m "task ready"', repoDir);
 
-    gitSync(`git checkout -b baton/${taskId}-test`, repoDir);
+    gitSync(`git checkout -b torchpass/${taskId}-test`, repoDir);
     const abs = path.join(repoDir, filePath);
     await mkdir(path.dirname(abs), { recursive: true });
     await writeFile(abs, content);
     gitSync('git add -A && git commit -m "worker output"', repoDir);
     await writeReport(repoDir, taskId, [filePath]);
-    return runBaton(['verify', taskId], repoDir);
+    return runTorchpass(['verify', taskId], repoDir);
   }
 
   it('fails when the worker adds a .env file, even with harmless content', async () => {

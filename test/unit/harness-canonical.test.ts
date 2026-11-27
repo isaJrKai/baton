@@ -53,11 +53,11 @@ describe('harness rules parsing', () => {
     expect(rules[0]?.severity).toBe('critical');
   });
 
-  it('strips baton pointer blocks before parsing', () => {
+  it('strips torchpass pointer blocks before parsing', () => {
     const md = [
       '- real rule',
       '<!-- baton:start -->',
-      '- baton pointer instruction',
+      '- torchpass pointer instruction',
       '<!-- baton:end -->',
       '- second real rule',
     ].join('\n');

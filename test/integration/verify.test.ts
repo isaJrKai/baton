@@ -11,7 +11,7 @@ import { execSync } from 'node:child_process';
 import { cliRunner } from '../helpers.js';
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
-function runBaton(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
+function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
   // Quote any arg containing spaces so commander parses it as a single value.
   // Auto-append --allow-branch to ledger-writing commands when not on main.
   // Tests that explicitly need branch-guard failures will pass --no-allow-branch via args.
@@ -40,10 +40,10 @@ function runBaton(args: string[], cwd: string): { stdout: string; stderr: string
 }
 
 async function makeTempRepo(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'baton-stage2-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'torchpass-stage2-'));
   execSync('git init -b main', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.email test@baton.local', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.name "Baton Test"', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.email test@torchpass.local', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.name "Torchpass Test"', { cwd: dir, stdio: 'pipe' });
   await writeFile(path.join(dir, 'README.md'), '# test\n');
   execSync('git add -A && git commit -m "init"', { cwd: dir, stdio: 'pipe' });
   return dir;
@@ -96,17 +96,17 @@ describe('Stage 2: verify engine', () => {
   });
 
   it('verify catches scope creep — worker edits file outside allow', async () => {
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
     await setupTask(repoDir, 'T-0001', ['src/api/**'], [
       { id: 'scope', type: 'diff_scope', allow: ['src/api/**'], description: 'only src/api may change' },
       { id: 'secrets', type: 'no_secrets' },
     ]);
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     // Commit the ledger changes from task ready before branching
     execSync('git add -A && git commit -m "task ready"', { cwd: repoDir, stdio: 'pipe' });
 
     // Create worker branch with in-scope + out-of-scope changes
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     await mkdir(path.join(repoDir, 'src/api'), { recursive: true });
     await mkdir(path.join(repoDir, 'migrations'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/api/handler.ts'), 'export const x = 1;\n');
@@ -123,7 +123,7 @@ describe('Stage 2: verify engine', () => {
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${head}`,
       'claims: []',
@@ -138,7 +138,7 @@ describe('Stage 2: verify engine', () => {
     execSync('git add -A && git commit -m "report"', { cwd: repoDir, stdio: 'pipe' });
     const headWithReport = execSync('git rev-parse HEAD', { cwd: repoDir, encoding: 'utf8' }).trim();
 
-    const result = runBaton(['verify', 'T-0001', '--head', headWithReport], repoDir);
+    const result = runTorchpass(['verify', 'T-0001', '--head', headWithReport], repoDir);
     expect(result.code).toBe(6);
     expect(result.stdout).toContain('HAS_FAILURES');
     expect(result.stdout).toContain('scope');
@@ -148,37 +148,37 @@ describe('Stage 2: verify engine', () => {
   });
 
   it('verify rejects missing report (P0-7: fail not skip)', async () => {
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
     await setupTask(repoDir, 'T-0001', ['src/api/**'], [
       { id: 'scope', type: 'diff_scope', allow: ['src/api/**'] },
       { id: 'secrets', type: 'no_secrets' },
     ]);
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "task ready"', { cwd: repoDir, stdio: 'pipe' });
 
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     await mkdir(path.join(repoDir, 'src/api'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/api/handler.ts'), 'export const x = 1;\n');
     execSync('git add -A && git commit -m "worker output"', { cwd: repoDir, stdio: 'pipe' });
     const head = execSync('git rev-parse HEAD', { cwd: repoDir, encoding: 'utf8' }).trim();
 
     // No report written — should fail (P0-7)
-    const result = runBaton(['verify', 'T-0001', '--head', head], repoDir);
+    const result = runTorchpass(['verify', 'T-0001', '--head', head], repoDir);
     expect(result.code).toBe(6);
     expect(result.stdout).toContain('HAS_FAILURES');
     expect(result.stdout).toContain('no report');
   });
 
   it('accept works after verify all_pass', async () => {
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
     await setupTask(repoDir, 'T-0001', ['src/api/**'], [
       { id: 'scope', type: 'diff_scope', allow: ['src/api/**'], description: 'src/api only' },
       { id: 'secrets', type: 'no_secrets' },
     ]);
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "task ready"', { cwd: repoDir, stdio: 'pipe' });
 
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     // Worker commits code AND report in ONE commit (no amend, no chicken-and-egg)
     await mkdir(path.join(repoDir, 'src/api'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/api/handler.ts'), 'export const x = 1;\n');
@@ -212,7 +212,7 @@ describe('Stage 2: verify engine', () => {
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${workerHead}`,
       'claims: []',
@@ -227,24 +227,24 @@ describe('Stage 2: verify engine', () => {
     execSync('git add -A && git commit -m "report"', { cwd: repoDir, stdio: 'pipe' });
     const headWithReport = execSync('git rev-parse HEAD', { cwd: repoDir, encoding: 'utf8' }).trim();
 
-    const verifyResult = runBaton(['verify', 'T-0001', '--head', headWithReport], repoDir);
+    const verifyResult = runTorchpass(['verify', 'T-0001', '--head', headWithReport], repoDir);
     expect(verifyResult.code).toBe(0);
     expect(verifyResult.stdout).toContain('ALL_PASS');
 
-    const acceptResult = runBaton(['accept', 'T-0001'], repoDir);
+    const acceptResult = runTorchpass(['accept', 'T-0001'], repoDir);
     expect(acceptResult.code).toBe(0);
     expect(acceptResult.stdout).toContain('accepted');
   });
 
   it('reject with --follow-up creates follow-up task (P0-11)', async () => {
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
     await setupTask(repoDir, 'T-0001', ['src/api/**'], [
       { id: 'scope', type: 'diff_scope', allow: ['src/api/**'] },
       { id: 'secrets', type: 'no_secrets' },
     ]);
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
 
-    const rejectResult = runBaton(['reject', 'T-0001', '--reason', 'bad implementation', '--follow-up', 'Redo with correct approach'], repoDir);
+    const rejectResult = runTorchpass(['reject', 'T-0001', '--reason', 'bad implementation', '--follow-up', 'Redo with correct approach'], repoDir);
     expect(rejectResult.code).toBe(0);
     expect(rejectResult.stdout).toContain('Follow-up task created: T-0002');
 
@@ -261,20 +261,20 @@ describe('Stage 2: verify engine', () => {
   });
 
   it('block/unblock preserves prior_status (P0-2)', async () => {
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
     await setupTask(repoDir, 'T-0001', ['src/**'], [
       { id: 'scope', type: 'diff_scope', allow: ['src/**'] },
       { id: 'secrets', type: 'no_secrets' },
     ]);
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
 
     // Block the task (status was 'ready')
-    const blockResult = runBaton(['task', 'block', 'T-0001', '--reason', 'waiting on vendor'], repoDir);
+    const blockResult = runTorchpass(['task', 'block', 'T-0001', '--reason', 'waiting on vendor'], repoDir);
     expect(blockResult.code).toBe(0);
     expect(blockResult.stdout).toContain('prior status: ready');
 
     // Unblock should restore to 'ready'
-    const unblockResult = runBaton(['task', 'unblock', 'T-0001', '--reason', 'vendor replied'], repoDir);
+    const unblockResult = runTorchpass(['task', 'unblock', 'T-0001', '--reason', 'vendor replied'], repoDir);
     expect(unblockResult.code).toBe(0);
     expect(unblockResult.stdout).toContain('restored to: ready');
 
@@ -286,16 +286,16 @@ describe('Stage 2: verify engine', () => {
   });
 
   it('verify reads task from base branch — worker edits to task file are ignored (G17)', async () => {
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
     await setupTask(repoDir, 'T-0001', ['src/api/**'], [
       { id: 'scope', type: 'diff_scope', allow: ['src/api/**'] },
       { id: 'secrets', type: 'no_secrets' },
     ]);
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "task ready"', { cwd: repoDir, stdio: 'pipe' });
 
     // Worker creates branch and edits the task file (tries to remove a check)
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     const taskPath = path.join(repoDir, 'project-memory/tasks/T-0001.md');
     const taskText = await readFile(taskPath, 'utf8');
     const modified = taskText.replace('- { id: secrets, type: no_secrets }', '');
@@ -313,7 +313,7 @@ describe('Stage 2: verify engine', () => {
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${head}`,
       'claims: []',
@@ -331,7 +331,7 @@ describe('Stage 2: verify engine', () => {
     // Verify should detect scope creep: the worker edited project-memory/tasks/T-0001.md
     // which is in the always-denied list. The verify reads the task from BASE branch
     // (so worker's edit to remove check is ignored), but diff_scope catches the file change.
-    const result = runBaton(['verify', 'T-0001', '--head', headFinal], repoDir);
+    const result = runTorchpass(['verify', 'T-0001', '--head', headFinal], repoDir);
     expect(result.code).toBe(6);
     expect(result.stdout).toContain('HAS_FAILURES');
     // The worker's edit to tasks/T-0001.md should trip diff_scope (denied path not in allow)

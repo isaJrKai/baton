@@ -68,7 +68,7 @@ function gitTreeRelative(gitRoot: string, absFile: string): string {
 
 /**
  * Compute the relative path from the git root to a given absolute path.
- * Used when Baton is run from a subdirectory of the git repo.
+ * Used when Torchpass is run from a subdirectory of the git repo.
  */
 export function relativeToGitRoot(gitRoot: string, absPath: string): string {
   return path.relative(gitRoot, absPath);
@@ -259,7 +259,7 @@ export async function recentCommits(
 }
 
 /**
- * v1.2 G8: On startup, remove stale worktrees Baton itself created.
+ * v1.2 G8: On startup, remove stale worktrees Torchpass itself created.
  * Only removes worktrees whose path is under .baton/tmp/wt-*.
  * NEVER touches sibling worktrees (../wt-*) created by the worker checkout command (G45).
  */
@@ -273,7 +273,7 @@ export async function cleanupStaleWorktrees(repoRoot: string): Promise<string[]>
     const worktreeLine = lines.find(l => l.startsWith('worktree '));
     if (!worktreeLine) continue;
     const wtPath = worktreeLine.slice('worktree '.length);
-    // Only clean up worktrees under .baton/tmp/wt-* (Baton's own verify worktrees)
+    // Only clean up worktrees under .baton/tmp/wt-* (Torchpass's own verify worktrees)
     // NEVER touch ../wt-* (worker sibling worktrees per G45)
     if (wtPath.includes('.baton/tmp/wt-')) {
       try {

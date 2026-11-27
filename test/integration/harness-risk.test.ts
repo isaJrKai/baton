@@ -7,9 +7,9 @@
 import { describe, it, expect } from 'vitest';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { createRepo, runBaton, gitSync, setupTask, writeReport } from '../helpers.js';
+import { createRepo, runTorchpass, gitSync, setupTask, writeReport } from '../helpers.js';
 async function flagOn(repo: string): Promise<void> {
-  runBaton(['harness', 'enable'], repo);
+  runTorchpass(['harness', 'enable'], repo);
 }
 
 function validRecord(taskId: string, opts: { model?: string; reviewer?: string; testResult?: 'pass' | 'fail' } = {}): string {
@@ -34,42 +34,42 @@ async function flowToReview(repo: string, taskId: string, risk?: 'high'): Promis
     await import('node:fs/promises').then(fs => fs.writeFile(p, withRisk));
     gitSync('git add -A && git commit -qm "risk tag"', repo);
   }
-  runBaton(['task', 'ready', taskId], repo);
+  runTorchpass(['task', 'ready', taskId], repo);
   // Commit the ledger changes from task ready BEFORE branching — otherwise
   // project-memory/ledger.jsonl lands in the worker diff and breaks diff_scope.
   gitSync('git add -A && git commit -qm "task ready"', repo);
-  const branch = `baton/${taskId}-w1`;
+  const branch = `torchpass/${taskId}-w1`;
   gitSync(`git checkout -qb ${branch}`, repo);
   await mkdir(path.join(repo, 'src'), { recursive: true });
   await writeFile(path.join(repo, 'src', 'feature.ts'), 'export const x = 1;\n', 'utf8');
   gitSync('git add -A && git commit -qm work', repo);
   await writeReport(repo, taskId, ['src/feature.ts'], { branch });
-  runBaton(['verify', taskId], repo);
+  runTorchpass(['verify', taskId], repo);
 }
 
 describe('risk tagging + routing advisory (advisory only)', () => {
   it('task new --risk writes the risk field; show appends the routing advisory when the flag is on', async () => {
     const repo = await createRepo('h5-risk-');
-    const r = runBaton(['task', 'new', 'Payments flow', '--touches', 'src/pay/**', '--risk', 'high'], repo);
+    const r = runTorchpass(['task', 'new', 'Payments flow', '--touches', 'src/pay/**', '--risk', 'high'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('verification record');
     const taskText = await import('node:fs/promises').then(fs => fs.readFile(path.join(repo, 'project-memory/tasks/T-0001.md'), 'utf8'));
     expect(taskText).toContain('risk: high');
 
     // flag off → no advisory block
-    const off = runBaton(['task', 'show', 'T-0001'], repo);
-    expect(off.stdout).not.toContain('baton routing advisory');
+    const off = runTorchpass(['task', 'show', 'T-0001'], repo);
+    expect(off.stdout).not.toContain('torchpass routing advisory');
 
     await flagOn(repo);
-    const on = runBaton(['task', 'show', 'T-0001'], repo);
-    expect(on.stdout).toContain('baton routing advisory');
+    const on = runTorchpass(['task', 'show', 'T-0001'], repo);
+    expect(on.stdout).toContain('torchpass routing advisory');
     expect(on.stdout).toContain('route to a tier: high model');
     expect(on.stdout).toContain('OWNER-DECISION: fill models.yaml tiers');
   });
 
   it('invalid --risk values are rejected', async () => {
     const repo = await createRepo('h5-badrisk-');
-    const r = runBaton(['task', 'new', 'X', '--touches', 'src/**', '--risk', 'extreme'], repo);
+    const r = runTorchpass(['task', 'new', 'X', '--touches', 'src/**', '--risk', 'extreme'], repo);
     expect(r.code).toBe(2);
     expect(r.stderr).toContain('--risk must be high | medium | low');
   });
@@ -79,7 +79,7 @@ describe('high-risk accept gate (S7)', () => {
   it('flag OFF: high-risk task accepts as before (no verification record needed)', async () => {
     const repo = await createRepo('h5-off-');
     await flowToReview(repo, 'T-0001', 'high');
-    const r = runBaton(['accept', 'T-0001'], repo);
+    const r = runTorchpass(['accept', 'T-0001'], repo);
     expect(r.code).toBe(0); // gate skipped — harness_adapter is off
   });
 
@@ -89,7 +89,7 @@ describe('high-risk accept gate (S7)', () => {
     await flowToReview(repo, 'T-0001', 'high');
 
     // 1) no record → refuse
-    const blocked = runBaton(['accept', 'T-0001'], repo);
+    const blocked = runTorchpass(['accept', 'T-0001'], repo);
     expect(blocked.code).toBe(4);
     expect(blocked.stderr).toContain('high-risk gate');
     expect(blocked.stderr).toContain('no verification record');
@@ -97,27 +97,27 @@ describe('high-risk accept gate (S7)', () => {
     // 2) record file named for T-0001 but containing another task's record → refuse
     await mkdir(path.join(repo, 'project-memory/verifications'), { recursive: true });
     await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'), validRecord('T-0002'));
-    const wrongTask = runBaton(['accept', 'T-0001'], repo);
+    const wrongTask = runTorchpass(['accept', 'T-0001'], repo);
     expect(wrongTask.code).toBe(4);
     expect(wrongTask.stderr).toContain('is for T-0002, not T-0001');
 
     // 3) self-review (reviewer == model) → refuse
     await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'),
       validRecord('T-0001', { model: 'same-model', reviewer: 'same-model' }));
-    const selfReview = runBaton(['accept', 'T-0001'], repo);
+    const selfReview = runTorchpass(['accept', 'T-0001'], repo);
     expect(selfReview.code).toBe(4);
     expect(selfReview.stderr).toContain('cross-model review violated');
 
     // 4) no passing test → refuse
     await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'),
       validRecord('T-0001', { testResult: 'fail' }));
-    const failing = runBaton(['accept', 'T-0001'], repo);
+    const failing = runTorchpass(['accept', 'T-0001'], repo);
     expect(failing.code).toBe(4);
     expect(failing.stderr).toContain('verification record');
 
     // 5) valid record (different reviewer, passing tests) → accept succeeds
     await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'), validRecord('T-0001'));
-    const ok = runBaton(['accept', 'T-0001'], repo);
+    const ok = runTorchpass(['accept', 'T-0001'], repo);
     expect(ok.code).toBe(0);
     expect(ok.stdout).toMatch(/accepted/i);
   });
@@ -126,33 +126,33 @@ describe('high-risk accept gate (S7)', () => {
     const repo = await createRepo('h5-medium-');
     await flagOn(repo);
     await flowToReview(repo, 'T-0001');
-    const r = runBaton(['accept', 'T-0001'], repo);
+    const r = runTorchpass(['accept', 'T-0001'], repo);
     expect(r.code).toBe(0);
   });
 });
 
-describe('baton done G8 — high-risk verification records at closeout', () => {
+describe('torchpass done G8 — high-risk verification records at closeout', () => {
   it('flag ON: done reports G8 fail for a high-risk task without a record; passes with one', async () => {
     const repo = await createRepo('h5-g8-');
     await flagOn(repo);
     await flowToReview(repo, 'T-0001', 'high');
-    runBaton(['accept', 'T-0001', '--override', 'test'], repo); // needs override? T-0001 is in_review → plain accept works... but no record → blocked
+    runTorchpass(['accept', 'T-0001', '--override', 'test'], repo); // needs override? T-0001 is in_review → plain accept works... but no record → blocked
     // accept was blocked (no record) — put the task through with a record
     await mkdir(path.join(repo, 'project-memory/verifications'), { recursive: true });
     await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'), validRecord('T-0001'));
-    const accepted = runBaton(['accept', 'T-0001'], repo);
+    const accepted = runTorchpass(['accept', 'T-0001'], repo);
     expect(accepted.code).toBe(0);
 
     // now remove the record → G8 must fail
     await import('node:fs/promises').then(fs => fs.rm(path.join(repo, 'project-memory/verifications/T-0001.json')));
     gitSync('git add -A && git commit -qm "remove record"', repo);
-    const d1 = runBaton(['done', '--json'], repo);
+    const d1 = runTorchpass(['done', '--json'], repo);
     expect(d1.stdout).toContain('"id": "G8"');
     expect(d1.stdout).toContain('"pass": false');
 
     // restore record → G8 passes
     await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'), validRecord('T-0001'));
-    const d2 = runBaton(['done', '--json'], repo);
+    const d2 = runTorchpass(['done', '--json'], repo);
     expect(d2.stdout).toContain('"id": "G8"');
     expect(d2.stdout).toContain('all verified');
   });
@@ -160,8 +160,8 @@ describe('baton done G8 — high-risk verification records at closeout', () => {
   it('flag OFF: G8 reports the gate as skipped, not failed', async () => {
     const repo = await createRepo('h5-g8off-');
     await flowToReview(repo, 'T-0001', 'high');
-    runBaton(['accept', 'T-0001'], repo);
-    const d = runBaton(['done', '--json'], repo);
+    runTorchpass(['accept', 'T-0001'], repo);
+    const d = runTorchpass(['done', '--json'], repo);
     expect(d.stdout).toContain('harness_adapter OFF');
   });
 });

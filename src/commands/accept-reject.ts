@@ -1,4 +1,4 @@
-// baton accept / reject commands. Spec §6.6.
+// torchpass accept / reject commands. Spec §6.6.
 // P0-11: rejected has follow_up_task (string, not boolean)
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -94,7 +94,7 @@ export async function accept(
     // Verify latest verify_run head == current branch tip
     // (For Stage 2 we use the latest verify_run head directly)
     if (!t.latestVerifyHead) {
-      const err = new Error(`no verify_run for ${taskId}. Run: baton verify ${taskId}`);
+      const err = new Error(`no verify_run for ${taskId}. Run: torchpass verify ${taskId}`);
       (err as Error & { exitCode?: number }).exitCode = 4;
       throw err;
     }
@@ -107,7 +107,7 @@ export async function accept(
     if (t.latestVerifyVerdict && t.latestVerifyVerdict !== 'all_pass') {
       const err = new Error(
         `latest verify for ${taskId} did not pass (verdict: ${t.latestVerifyVerdict}). ` +
-        `Accept binds only to a verified head. Re-verify first: baton verify ${taskId}`,
+        `Accept binds only to a verified head. Re-verify first: torchpass verify ${taskId}`,
       );
       (err as Error & { exitCode?: number }).exitCode = 4;
       throw err;
@@ -123,16 +123,16 @@ export async function accept(
     // passed the old on-branch is-ancestor force-push check — and when accept
     // ran from the base branch, the old check never ran at all, so accept said
     // "accepted at <sha>" while the branch tip carried unreviewed commits.
-    // Fix: resolve every baton/<taskId>-* branch and fail closed when any tip
+    // Fix: resolve every torchpass/<taskId>-* branch and fail closed when any tip
     // is NOT part of the verified head's history. --allow-moved is the explicit
     // escape hatch: it binds the accepted event to the verified commit and
     // records branch_moved + branch_tip for the audit trail.
     let branchMoved = false;
     let movedTip: string | null = null;
     try {
-      const listR = await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/baton/'], { cwd: repoRoot });
+      const listR = await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/torchpass/'], { cwd: repoRoot });
       if (listR.exitCode === 0) {
-        const prefix = `baton/${taskId}-`;
+        const prefix = `torchpass/${taskId}-`;
         const branches = listR.stdout.split('\n').map(b => b.trim()).filter(b => b.startsWith(prefix));
         for (const br of branches) {
           const tipR = await git(['rev-parse', '--verify', `${br}^{commit}`], { cwd: repoRoot });
@@ -157,28 +157,28 @@ export async function accept(
     if (branchMoved && !opts.allowMoved) {
       const err = new Error(
         `worker branch moved since verify: verified head ${commit.slice(0, 12)}, branch tip ${movedTip?.slice(0, 12)} is not part of the verified history. ` +
-        `Commits added after verify were NOT checked. Re-verify first: baton verify ${taskId}. ` +
-        `To accept the verified commit only, knowing the branch moved: baton accept ${taskId} --allow-moved`
+        `Commits added after verify were NOT checked. Re-verify first: torchpass verify ${taskId}. ` +
+        `To accept the verified commit only, knowing the branch moved: torchpass accept ${taskId} --allow-moved`
       );
       (err as Error & { exitCode?: number }).exitCode = 4;
       throw err;
     }
 
-    // P1 (v1.2 §6): force-push detection. When the current branch is a baton worker
+    // P1 (v1.2 §6): force-push detection. When the current branch is a torchpass worker
     // branch and the verified head is no longer reachable from its tip, the branch
     // was rewritten after verify — fail with a re-verify hint instead of accepting
     // a stale head. (v1.3.3: superseded for the task's own branches by the check
-    // above; kept as defense in depth for baton/* branches checked out right now.)
+    // above; kept as defense in depth for torchpass/* branches checked out right now.)
     try {
       const curBranch = (await git(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: repoRoot })).stdout.trim();
-      if (curBranch.startsWith('baton/') && curBranch !== 'HEAD') {
+      if (curBranch.startsWith('torchpass/') && curBranch !== 'HEAD') {
         const tip = (await git(['rev-parse', '--verify', 'HEAD'], { cwd: repoRoot })).stdout.trim();
         if (tip && tip !== commit) {
           const ancestor = await git(['merge-base', '--is-ancestor', commit, tip], { cwd: repoRoot });
           if (ancestor.exitCode !== 0) {
             const err = new Error(
               `branch ${curBranch} moved since verify (verified head ${commit.slice(0, 12)} is not reachable from tip ${tip.slice(0, 12)}). ` +
-              `Re-verify first: baton verify ${taskId} --head ${tip.slice(0, 12)}`
+              `Re-verify first: torchpass verify ${taskId} --head ${tip.slice(0, 12)}`
             );
             (err as Error & { exitCode?: number }).exitCode = 4;
             throw err;
@@ -209,7 +209,7 @@ export async function accept(
           if (!check.ok) {
             const err = new Error(
               `high-risk gate: task ${taskId} is tagged risk: high and cannot be accepted without a verification record. ` +
-              `${check.reason}. Record evidence with a different model reviewing the diff, then re-run: baton accept ${taskId}`
+              `${check.reason}. Record evidence with a different model reviewing the diff, then re-run: torchpass accept ${taskId}`
             );
             (err as Error & { exitCode?: number }).exitCode = 4;
             throw err;

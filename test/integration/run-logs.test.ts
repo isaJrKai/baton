@@ -15,7 +15,7 @@ import { execSync } from 'node:child_process';
 import { cliRunner } from '../helpers.js';
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
-function runBaton(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
+function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
   const ledgerWriteCommands = new Set(['verify', 'accept', 'reject', 'packet', 'report-check', 'decide']);
   const ledgerWriteTaskSubs = new Set(['ready', 'block', 'unblock', 'unlock']);
   let isLedgerWrite = false;
@@ -40,10 +40,10 @@ function runBaton(args: string[], cwd: string): { stdout: string; stderr: string
 }
 
 async function makeTempRepo(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'baton-runlogs-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'torchpass-runlogs-'));
   execSync('git init -b main', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.email test@baton.local', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.name "Baton Test"', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.email test@torchpass.local', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.name "Torchpass Test"', { cwd: dir, stdio: 'pipe' });
   await writeFile(path.join(dir, 'README.md'), '# test\n');
   execSync('git add -A && git commit -m "init"', { cwd: dir, stdio: 'pipe' });
   return dir;
@@ -91,7 +91,7 @@ describe('Stage 2.5 Item 2: run logs + process tree kill', () => {
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
   });
 
   afterEach(async () => {
@@ -101,10 +101,10 @@ describe('Stage 2.5 Item 2: run logs + process tree kill', () => {
   it('persists cmd output to .baton/runs/<run>/<check>.log and stores {path,sha256} in check_result', async () => {
     // Task with a passing cmd check
     await setupTaskWithCmd(repoDir, 'T-0001', 'node src/handler.js', 30);
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/handler.js'), 'console.log("hello from handler");\n');
     const baseCommit = execSync('git rev-parse main', { cwd: repoDir, encoding: 'utf8' }).trim();
@@ -116,7 +116,7 @@ describe('Stage 2.5 Item 2: run logs + process tree kill', () => {
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${workerHead}`,
       'claims: []',
@@ -132,7 +132,7 @@ describe('Stage 2.5 Item 2: run logs + process tree kill', () => {
     const headWithReport = execSync('git rev-parse HEAD', { cwd: repoDir, encoding: 'utf8' }).trim();
     execSync('git checkout main', { cwd: repoDir, stdio: 'pipe' });
 
-    const result = runBaton(['verify', 'T-0001', '--head', headWithReport, '--yes'], repoDir);
+    const result = runTorchpass(['verify', 'T-0001', '--head', headWithReport, '--yes'], repoDir);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('ALL_PASS');
 
@@ -166,10 +166,10 @@ describe('Stage 2.5 Item 2: run logs + process tree kill', () => {
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/hang.js'), 'setInterval(() => {}, 1000);\n');
     await setupTaskWithCmd(repoDir, 'T-0001', 'node src/hang.js', 2);
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     await writeFile(path.join(repoDir, 'src/handler.ts'), 'export const x = 1;\n');
     const baseCommit = execSync('git rev-parse main', { cwd: repoDir, encoding: 'utf8' }).trim();
     execSync('git add -A && git commit -m "worker"', { cwd: repoDir, stdio: 'pipe' });
@@ -180,7 +180,7 @@ describe('Stage 2.5 Item 2: run logs + process tree kill', () => {
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${workerHead}`,
       'claims: []',
@@ -198,7 +198,7 @@ describe('Stage 2.5 Item 2: run logs + process tree kill', () => {
     execSync('git checkout main', { cwd: repoDir, stdio: 'pipe' });
 
     const start = Date.now();
-    const result = runBaton(['verify', 'T-0001', '--head', headWithReport, '--yes'], repoDir);
+    const result = runTorchpass(['verify', 'T-0001', '--head', headWithReport, '--yes'], repoDir);
     const elapsed = Date.now() - start;
     expect(result.code).toBe(6);
     expect(elapsed).toBeLessThan(10000);  // Should be killed at ~2s, not 300s
@@ -208,7 +208,7 @@ describe('Stage 2.5 Item 2: run logs + process tree kill', () => {
   });
 
   it('process tree kill: child spawns a grandchild, BOTH are killed at timeout', async () => {
-    // Create a parent script that spawns a child (grandchild from Baton's perspective)
+    // Create a parent script that spawns a child (grandchild from Torchpass's perspective)
     // The grandchild writes to a file periodically. If process tree kill works,
     // the grandchild is also killed and stops writing.
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
@@ -228,10 +228,10 @@ setInterval(() => {
 }, 500);
 `);
     await setupTaskWithCmd(repoDir, 'T-0001', 'node src/parent.js', 2);
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     await writeFile(path.join(repoDir, 'src/handler.ts'), 'export const x = 1;\n');
     const baseCommit = execSync('git rev-parse main', { cwd: repoDir, encoding: 'utf8' }).trim();
     execSync('git add -A && git commit -m "worker"', { cwd: repoDir, stdio: 'pipe' });
@@ -242,7 +242,7 @@ setInterval(() => {
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${workerHead}`,
       'claims: []',
@@ -260,7 +260,7 @@ setInterval(() => {
     const headWithReport = execSync('git rev-parse HEAD', { cwd: repoDir, encoding: 'utf8' }).trim();
     execSync('git checkout main', { cwd: repoDir, stdio: 'pipe' });
 
-    const result = runBaton(['verify', 'T-0001', '--head', headWithReport, '--yes'], repoDir);
+    const result = runTorchpass(['verify', 'T-0001', '--head', headWithReport, '--yes'], repoDir);
     expect(result.code).toBe(6);
     expect(result.stdout).toContain('timed out after 2s');
 

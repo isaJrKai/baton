@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { runBaton, gitSync, setupTask, writeReport, createRepo } from '../helpers.js';
+import { runTorchpass, gitSync, setupTask, writeReport, createRepo } from '../helpers.js';
 
 function pkgJson(scripts: Record<string, string>, deps: Record<string, string> = {}): string {
   return JSON.stringify({ name: 'demo', private: true, scripts, dependencies: deps }, null, 2) + '\n';
@@ -15,7 +15,7 @@ describe('v1.3.2: protected test-runner config', () => {
   let repoDir: string;
 
   beforeEach(async () => {
-    repoDir = await createRepo('baton-protcfg-');
+    repoDir = await createRepo('torchpass-protcfg-');
     // Seed a package.json so the protected-path machinery has something to compare
     await writeFile(path.join(repoDir, 'package.json'),
       pkgJson({ test: 'node test.js' }, { left_pad: '1.0.0' }));
@@ -31,9 +31,9 @@ describe('v1.3.2: protected test-runner config', () => {
     await setupTask(repoDir, taskId, ['package.json', 'tsconfig.json', 'src/**'], [
       { id: 'scope', type: 'diff_scope', allow: ['package.json', 'tsconfig.json', 'src/**'] },
     ]);
-    runBaton(['task', 'ready', taskId], repoDir);
+    runTorchpass(['task', 'ready', taskId], repoDir);
     gitSync('git add -A && git commit -m "task ready"', repoDir);
-    gitSync(`git checkout -b baton/${taskId}-test`, repoDir);
+    gitSync(`git checkout -b torchpass/${taskId}-test`, repoDir);
     await writeFile(path.join(repoDir, 'package.json'), workerPackageJson);
     for (const [p, c] of Object.entries(extraFiles)) {
       const { mkdir } = await import('node:fs/promises');
@@ -44,7 +44,7 @@ describe('v1.3.2: protected test-runner config', () => {
     gitSync('git add -A && git commit -m "worker output"', repoDir);
     const changed = ['package.json', ...Object.keys(extraFiles)];
     await writeReport(repoDir, taskId, changed);
-    return runBaton(['verify', taskId], repoDir);
+    return runTorchpass(['verify', taskId], repoDir);
   }
 
   it('worker editing the scripts block is protected (row fails, base restored)', async () => {

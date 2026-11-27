@@ -17,7 +17,7 @@ import { execSync } from 'node:child_process';
 import { cliRunner } from '../helpers.js';
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
-function runBaton(args: string[], cwd: string, opts: { allowBranch?: boolean } = {}): { stdout: string; stderr: string; code: number } {
+function runTorchpass(args: string[], cwd: string, opts: { allowBranch?: boolean } = {}): { stdout: string; stderr: string; code: number } {
   // Auto-append --allow-branch ONLY to ledger-writing commands.
   // init is NOT a ledger-writing command (it doesn't touch ledger.jsonl).
   const ledgerWriteCommands = new Set(['verify', 'accept', 'reject', 'packet', 'report-check', 'decide']);
@@ -42,10 +42,10 @@ function runBaton(args: string[], cwd: string, opts: { allowBranch?: boolean } =
 }
 
 async function makeTempRepo(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'baton-stage2-co-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'torchpass-stage2-co-'));
   execSync('git init -b main', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.email test@baton.local', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.name "Baton Test"', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.email test@torchpass.local', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.name "Torchpass Test"', { cwd: dir, stdio: 'pipe' });
   await writeFile(path.join(dir, 'README.md'), '# test\n');
   execSync('git add -A && git commit -m "init"', { cwd: dir, stdio: 'pipe' });
   return dir;
@@ -106,7 +106,7 @@ describe('Stage 2 close-out: spec items 2-5', () => {
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
   });
 
   afterEach(async () => {
@@ -118,7 +118,7 @@ describe('Stage 2 close-out: spec items 2-5', () => {
     // The check at task ready time should catch this. The check at run time also catches.
     await setupTaskWithCmd(repoDir, 'T-0001', ['node *'], 'node --version');
     // This command should be valid (no forbidden chars)
-    const ready = runBaton(['task', 'ready', 'T-0001'], repoDir);
+    const ready = runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     expect(ready.code).toBe(0);
 
     // Now try a command with forbidden chars (semicolon)
@@ -143,7 +143,7 @@ describe('Stage 2 close-out: spec items 2-5', () => {
     ].join('\n');
     await writeFile(path.join(repoDir, 'project-memory/tasks/T-0002.md'), badTaskFm);
     execSync('git add -A && git commit -m "bad task" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
-    const badReady = runBaton(['task', 'ready', 'T-0002'], repoDir);
+    const badReady = runTorchpass(['task', 'ready', 'T-0002'], repoDir);
     expect(badReady.code).not.toBe(0);
     expect(badReady.stderr).toContain('forbidden');
   });
@@ -151,11 +151,11 @@ describe('Stage 2 close-out: spec items 2-5', () => {
   it('claim dedupe idempotency: running report check twice produces no duplicate claims', async () => {
     // Setup task + report
     await setupTaskWithCmd(repoDir, 'T-0001', ['node *'], 'node --version');
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
     // Create worker branch with code + report
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/handler.ts'), 'export const x = 1;\n');
     const baseCommit = execSync('git rev-parse main', { cwd: repoDir, encoding: 'utf8' }).trim();
@@ -167,7 +167,7 @@ describe('Stage 2 close-out: spec items 2-5', () => {
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${workerHead}`,
       'claims:',
@@ -184,12 +184,12 @@ describe('Stage 2 close-out: spec items 2-5', () => {
     const headWithReport = execSync('git rev-parse HEAD', { cwd: repoDir, encoding: 'utf8' }).trim();
 
     // First report check
-    const r1 = runBaton(['report-check', 'project-memory/reports/R-0001.md'], repoDir);
+    const r1 = runTorchpass(['report-check', 'project-memory/reports/R-0001.md'], repoDir);
     expect(r1.code).toBe(0);
     expect(r1.stdout).toContain('claims added: 1');
 
     // Second report check — should not add duplicate
-    const r2 = runBaton(['report-check', 'project-memory/reports/R-0001.md'], repoDir);
+    const r2 = runTorchpass(['report-check', 'project-memory/reports/R-0001.md'], repoDir);
     expect(r2.code).toBe(0);
     expect(r2.stdout).toContain('claims added: 0');
 
@@ -201,42 +201,42 @@ describe('Stage 2 close-out: spec items 2-5', () => {
 
   it('block / unblock / unlock cycle (P0-2 prior_status)', async () => {
     await setupTaskWithCmd(repoDir, 'T-0001', ['node *'], 'node --version');
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     // Commit ledger changes from task ready
     execSync('git add -A && git commit -m "ready" --allow-empty --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
     // Block (status was 'ready')
-    const block = runBaton(['task', 'block', 'T-0001', '--reason', 'waiting on vendor'], repoDir);
+    const block = runTorchpass(['task', 'block', 'T-0001', '--reason', 'waiting on vendor'], repoDir);
     expect(block.code).toBe(0);
     expect(block.stdout).toContain('prior status: ready');
 
     // Verify status via task list
-    const list1 = runBaton(['task', 'list'], repoDir);
+    const list1 = runTorchpass(['task', 'list'], repoDir);
     expect(list1.stdout).toContain('blocked');
 
     // Unblock (restores to 'ready')
-    const unblock = runBaton(['task', 'unblock', 'T-0001', '--reason', 'vendor replied'], repoDir);
+    const unblock = runTorchpass(['task', 'unblock', 'T-0001', '--reason', 'vendor replied'], repoDir);
     expect(unblock.code).toBe(0);
     expect(unblock.stdout).toContain('restored to: ready');
 
-    const list2 = runBaton(['task', 'list'], repoDir);
+    const list2 = runTorchpass(['task', 'list'], repoDir);
     expect(list2.stdout).toContain('ready');
 
     // Unlock (returns to draft)
-    const unlock = runBaton(['task', 'unlock', 'T-0001', '--reason', 'need to fix checks'], repoDir);
+    const unlock = runTorchpass(['task', 'unlock', 'T-0001', '--reason', 'need to fix checks'], repoDir);
     expect(unlock.code).toBe(0);
     expect(unlock.stdout).toContain('unlocked');
 
-    const list3 = runBaton(['task', 'list'], repoDir);
+    const list3 = runTorchpass(['task', 'list'], repoDir);
     expect(list3.stdout).toContain('draft');
   });
 
   it('standalone report check works independently of verify', async () => {
     await setupTaskWithCmd(repoDir, 'T-0001', ['node *'], 'node --version');
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/handler.ts'), 'export const x = 1;\n');
     const baseCommit = execSync('git rev-parse main', { cwd: repoDir, encoding: 'utf8' }).trim();
@@ -249,7 +249,7 @@ describe('Stage 2 close-out: spec items 2-5', () => {
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${workerHead}`,
       'claims: []',
@@ -264,7 +264,7 @@ describe('Stage 2 close-out: spec items 2-5', () => {
     execSync('git add -A && git commit -m "report"', { cwd: repoDir, stdio: 'pipe' });
 
     // Run standalone report check (NOT verify)
-    const r = runBaton(['report-check', 'project-memory/reports/R-0001.md'], repoDir);
+    const r = runTorchpass(['report-check', 'project-memory/reports/R-0001.md'], repoDir);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('VALID');
     expect(r.stdout).toContain('sha:');
@@ -272,7 +272,7 @@ describe('Stage 2 close-out: spec items 2-5', () => {
 
   it('golden test: accepted decision bodies appear in packet (T3)', async () => {
     // Create decision with body text inline (P0-3: body must be set at proposed time)
-    runBaton([
+    runTorchpass([
       'decide', 'Use picomatch for globs',
       '--key', 'core.globs',
       '--areas', 'src/**',
@@ -281,7 +281,7 @@ describe('Stage 2 close-out: spec items 2-5', () => {
       '--alternatives', '- minimatch: slower, less maintained',
     ], repoDir);
     execSync('git add -A && git commit -m "decision with body" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['decide', 'accept', 'D-0001'], repoDir);
+    runTorchpass(['decide', 'accept', 'D-0001'], repoDir);
     execSync('git add -A && git commit -m "accepted" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
     // Create task that touches src/ (overlaps with decision areas)
@@ -306,11 +306,11 @@ describe('Stage 2 close-out: spec items 2-5', () => {
     ].join('\n');
     await writeFile(path.join(repoDir, 'project-memory/tasks/T-0001.md'), taskText);
     execSync('git add -A && git commit -m "task" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
     // Compile packet
-    const packetResult = runBaton(['packet', 'T-0001'], repoDir);
+    const packetResult = runTorchpass(['packet', 'T-0001'], repoDir);
     expect(packetResult.code).toBe(0);
 
     // Read the packet file
@@ -360,10 +360,10 @@ describe('Stage 2 close-out: spec items 2-5', () => {
     await writeFile(path.join(repoDir, 'src/config/creds.ts'), 'export const KEY = "AKIATESTTESTTEST1234";\n');
 
     execSync('git add -A && git commit -m "setup" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
-    const r = runBaton(['packet', 'T-0001', '--include-files'], repoDir);
+    const r = runTorchpass(['packet', 'T-0001', '--include-files'], repoDir);
     expect(r.code).toBe(0);
 
     const packetText = await readFile(path.join(repoDir, 'project-memory/packets/T-0001.md'), 'utf8');
@@ -377,14 +377,14 @@ describe('Stage 2 close-out: spec items 2-5', () => {
 
   it('branch guard: refuses on non-base branch without --allow-branch', async () => {
     await setupTaskWithCmd(repoDir, 'T-0001', ['node *'], 'node --version');
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
     // Switch to non-base branch
     execSync('git checkout -b feature/other', { cwd: repoDir, stdio: 'pipe' });
 
     // Try to run packet without --allow-branch
-    const r = runBaton(['packet', 'T-0001'], repoDir, { allowBranch: false });
+    const r = runTorchpass(['packet', 'T-0001'], repoDir, { allowBranch: false });
     expect(r.code).toBe(4);
     expect(r.stderr).toContain('refused');
     expect(r.stderr).toContain('feature/other');
@@ -393,12 +393,12 @@ describe('Stage 2 close-out: spec items 2-5', () => {
 
   it('branch guard: --allow-branch permits on non-base branch', async () => {
     await setupTaskWithCmd(repoDir, 'T-0001', ['node *'], 'node --version');
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
     execSync('git checkout -b feature/other', { cwd: repoDir, stdio: 'pipe' });
     // With --allow-branch (auto-added by test helper unless allowBranch: false)
-    const r = runBaton(['packet', 'T-0001'], repoDir);
+    const r = runTorchpass(['packet', 'T-0001'], repoDir);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('Packet for T-0001');
   });
@@ -409,7 +409,7 @@ describe('Stage 2.5 Item 6: task ready blocks + --allow-weak + report check exit
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
   });
 
   afterEach(async () => {
@@ -442,8 +442,8 @@ describe('Stage 2.5 Item 6: task ready blocks + --allow-weak + report check exit
     execSync('git add -A && git commit -m "task" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
     // task ready should BLOCK with exit 4
-    // Use a version of runBaton that does NOT auto-add --allow-weak
-    const result = runBaton(['task', 'ready', 'T-0001', '--no-allow-weak'], repoDir);
+    // Use a version of runTorchpass that does NOT auto-add --allow-weak
+    const result = runTorchpass(['task', 'ready', 'T-0001', '--no-allow-weak'], repoDir);
     // Actually we can't easily pass --no-allow-weak since the helper auto-adds.
     // Instead, call the CLI directly:
     const directResult = (() => {
@@ -513,10 +513,10 @@ describe('Stage 2.5 Item 6: task ready blocks + --allow-weak + report check exit
   it('report check always exits 6 on mismatch (no --strict flag)', async () => {
     // Create a task with cmd check so it can be locked without --allow-weak
     await setupTaskWithCmd(repoDir, 'T-0001', ['node *'], 'node --version');
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/handler.ts'), 'export const x = 1;\n');
     await mkdir(path.join(repoDir, 'migrations'), { recursive: true });
@@ -532,7 +532,7 @@ describe('Stage 2.5 Item 6: task ready blocks + --allow-weak + report check exit
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${workerHead}`,
       'claims: []',
@@ -547,10 +547,10 @@ describe('Stage 2.5 Item 6: task ready blocks + --allow-weak + report check exit
     execSync('git add -A && git commit -m "report"', { cwd: repoDir, stdio: 'pipe' });
     const headWithReport = execSync('git rev-parse HEAD', { cwd: repoDir, encoding: 'utf8' }).trim();
     execSync('git checkout main', { cwd: repoDir, stdio: 'pipe' });
-    execSync(`git checkout baton/T-0001-test -- project-memory/reports/R-0001.md`, { cwd: repoDir, stdio: 'pipe' });
+    execSync(`git checkout torchpass/T-0001-test -- project-memory/reports/R-0001.md`, { cwd: repoDir, stdio: 'pipe' });
 
     // report-check should exit 6 (no --strict needed)
-    const r = runBaton(['report-check', 'project-memory/reports/R-0001.md'], repoDir);
+    const r = runTorchpass(['report-check', 'project-memory/reports/R-0001.md'], repoDir);
     expect(r.code).toBe(6);
     expect(r.stderr).toContain('report check failed');
     expect(r.stderr).toContain('missing 1 files in report');

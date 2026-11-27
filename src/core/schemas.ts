@@ -1,4 +1,4 @@
-// Zod schemas for Baton file formats. v1.1.1 conformance.
+// Zod schemas for Torchpass file formats. v1.1.1 conformance.
 // P0-1: Check has optional `description` field on every variant.
 
 import { z } from 'zod';
@@ -71,7 +71,7 @@ export const TaskSchema = z.object({
   non_goals: z.array(z.string()).optional(),
   // v1.3.1: set on the task when the worker is explicitly allowed to edit
   // protected paths (e.g. the task legitimately updates tests). Written by
-  // `baton task new --allow-protected`; verified as part of the locked hash.
+  // `torchpass task new --allow-protected`; verified as part of the locked hash.
   allow_protected: z.boolean().optional(),
   // Phase H5 (§7): risk level drives model routing (advisory) and, for high,
   // the accept-time verification-record gate. Untagged tasks route as medium.
@@ -336,7 +336,7 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
   }),
   baseEvent.extend({
     // v1.3 orchestrator: a task rejected N times (N >= 2) is escalated for human review.
-    // Written automatically by `baton reject` when this is the second (or later) rejection.
+    // Written automatically by `torchpass reject` when this is the second (or later) rejection.
     type: z.literal('escalated'),
     task: z.string().regex(/^T-\d{4}$/),
     rejections: z.number().int().min(2),
@@ -358,7 +358,7 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     reason: z.string(),
   }),
   baseEvent.extend({
-    // v1.3.1: written by `baton doctor --fix` after a union merge of two
+    // v1.3.1: written by `torchpass doctor --fix` after a union merge of two
     // branches that both appended ledger events. Records what was repaired.
     type: z.literal('ledger_repaired'),
     renumbered_events: z.number().int().min(0),

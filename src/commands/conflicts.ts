@@ -1,4 +1,4 @@
-// baton conflicts command. Spec §7.3a.
+// torchpass conflicts command. Spec §7.3a.
 // Two kinds: decision conflicts (same key, both accepted, neither superseding)
 // and claim conflicts (live claims with same key, different statements).
 // --ack / --unack record events. Acknowledged conflicts stay listed.

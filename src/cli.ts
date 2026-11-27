@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Baton CLI entry point. Spec §9 CLI reference.
+// Torchpass CLI entry point. Spec §9 CLI reference.
 // v1.1.1: 14 P0 changes applied.
 
 import { Command } from 'commander';
@@ -33,8 +33,8 @@ import type { TargetTool } from './harness/types.js';
 
 const program = new Command();
 program
-  .name('baton')
-  .description('Baton — repo-native continuity and verification kit for AI-assisted development')
+  .name('torchpass')
+  .description('Torchpass — repo-native continuity and verification kit for AI-assisted development')
   .version('1.3.0');
 
 // v1.2 G8: on startup, clean up stale .baton/tmp/wt-* worktrees from killed verify runs.
@@ -47,7 +47,7 @@ program.hook('preAction', async () => {
   }
 });
 
-// baton init
+// torchpass init
 program
   .command('init')
   .description('scaffold project-memory/, .baton/policy.yml, pointer blocks, gitignore')
@@ -55,7 +55,7 @@ program
   .action(async (opts: { rulesFile?: string }) => {
     try {
       const result = await init(process.cwd(), { rulesFile: opts.rulesFile });
-      console.log('Baton initialized.');
+      console.log('Torchpass initialized.');
       console.log('Created:');
       for (const c of result.created) console.log(`  + ${c}`);
       if (result.skipped.length > 0) {
@@ -66,12 +66,12 @@ program
       for (const p of result.pointers) console.log(`  ${p.file}: ${p.action}`);
       if (result.firstRun) {
         console.log('\nNext steps:');
-        console.log('  baton decide "My first decision" --key area.thing --areas "src/**"');
-        console.log('  baton decide accept D-0001');
-        console.log('  baton task new "My first task" --touches "src/**"');
+        console.log('  torchpass decide "My first decision" --key area.thing --areas "src/**"');
+        console.log('  torchpass decide accept D-0001');
+        console.log('  torchpass task new "My first task" --touches "src/**"');
         console.log('  git add project-memory/tasks/T-0001.md && git commit -m "task T-0001"');
-        console.log('  baton task ready T-0001');
-        console.log('  baton packet T-0001');
+        console.log('  torchpass task ready T-0001');
+        console.log('  torchpass packet T-0001');
       }
     } catch (err) {
       const e = err as Error & { exitCode?: number };
@@ -80,7 +80,7 @@ program
     }
   });
 
-// baton decide
+// torchpass decide
 const decide = program.command('decide');
 decide
   .argument('<title>')
@@ -105,7 +105,7 @@ decide
         alternatives: opts.alternatives,
         allowBranch: opts.allowBranch,
       });
-      console.log(`Created decision ${id} (proposed). Accept with: baton decide accept ${id}`);
+      console.log(`Created decision ${id} (proposed). Accept with: torchpass decide accept ${id}`);
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR decide: ${e.message}`);
@@ -149,7 +149,7 @@ decide
     }
   });
 
-// baton task
+// torchpass task
 const task = program.command('task');
 task
   .command('new <title>')
@@ -174,9 +174,9 @@ task
         allowProtected: opts.allowProtected === true,
         risk: opts.risk as 'high' | 'medium' | 'low' | undefined,
       });
-      console.log(`Created task ${id} (draft). Edit the file, commit on main, then run: baton task ready ${id}`);
+      console.log(`Created task ${id} (draft). Edit the file, commit on main, then run: torchpass task ready ${id}`);
       if (opts.risk === 'high') {
-        console.log(`risk: high — baton accept will require a verification record in project-memory/verifications/${id}.json (tests pass + cross-model review).`);
+        console.log(`risk: high — torchpass accept will require a verification record in project-memory/verifications/${id}.json (tests pass + cross-model review).`);
       }
     } catch (err) {
       const e = err as Error & { exitCode?: number };
@@ -264,7 +264,7 @@ task
     }
   });
 
-// baton packet
+// torchpass packet
 program
   .command('packet <T-id>')
   .option('--budget <n>', 'token budget', parseInt)
@@ -285,15 +285,15 @@ program
       console.log(`  omitted: ${result.omitted.length > 0 ? result.omitted.join(', ') : 'none'}`);
       // v1.2 G45: worker checkout is a sibling folder, never under .baton/tmp
       console.log(`\nWorker checkout (sibling folder, cut from committed base):`);
-      console.log(`  git worktree add ../wt-${tId} -b baton/${tId}-<slug> main`);
+      console.log(`  git worktree add ../wt-${tId} -b torchpass/${tId}-<slug> main`);
       console.log(`  cd ../wt-${tId}`);
       // v1.2 fix #5: instructions for getting the report back to main
       console.log(`\nAfter the worker finishes and writes project-memory/reports/R-<n>.md:`);
       console.log(`  git add -A && git commit -m "worker output + report"`);
       console.log(`  cd <back to main repo>`);
-      console.log(`  git checkout baton/${tId}-<slug> -- project-memory/reports/R-<n>.md`);
-      console.log(`  baton report-check project-memory/reports/R-<n>.md`);
-      console.log(`  baton verify ${tId} --head $(git rev-parse baton/${tId}-<slug>) --yes`);
+      console.log(`  git checkout torchpass/${tId}-<slug> -- project-memory/reports/R-<n>.md`);
+      console.log(`  torchpass report-check project-memory/reports/R-<n>.md`);
+      console.log(`  torchpass verify ${tId} --head $(git rev-parse torchpass/${tId}-<slug>) --yes`);
       // Ledger commit reminder (G45)
       console.log(`\nLedger updated. Commit on main: git add project-memory/ledger.jsonl && git commit -m "packet ${tId} issued"`);
     } catch (err) {
@@ -303,7 +303,7 @@ program
     }
   });
 
-// baton report check
+// torchpass report check
 // v1.2 §5.4: --strict removed. report check always exits 6 on mismatch.
 program
   .command('report-check <path>')
@@ -334,7 +334,7 @@ program
     }
   });
 
-// baton task block/unblock/unlock (P0-2)
+// torchpass task block/unblock/unlock (P0-2)
 task
   .command('block <T-id>')
   .requiredOption('--reason <text>', 'reason for blocking')
@@ -373,7 +373,7 @@ task
   .action(async (tId: string, opts: { reason: string; allowBranch?: boolean }) => {
     try {
       const result = await taskUnlock(process.cwd(), tId, opts.reason, { allowBranch: opts.allowBranch });
-      console.log(`Task ${result.taskId} unlocked. Edit the task file, commit, then run: baton task ready ${tId}`);
+      console.log(`Task ${result.taskId} unlocked. Edit the task file, commit, then run: torchpass task ready ${tId}`);
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR task unlock: ${e.message}`);
@@ -381,7 +381,7 @@ task
     }
   });
 
-// baton verify (Stage 2)
+// torchpass verify (Stage 2)
 program
   .command('verify <T-id>')
   .option('--branch <name>', 'worker branch name')
@@ -401,7 +401,7 @@ program
     }
   });
 
-// baton accept
+// torchpass accept
 program
   .command('accept <T-id>')
   .option('--override <reason>', 'override from needs_work with a reason')
@@ -415,7 +415,7 @@ program
         console.log(`  Note: worker branch moved after verify — the verified commit was accepted (--allow-moved); commits after it were NOT checked.`);
       }
       if (result.override) console.log(`  Override: ${result.override}`);
-      console.log('Baton does not merge. Merge through your normal PR process.');
+      console.log('Torchpass does not merge. Merge through your normal PR process.');
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR accept: ${e.message}`);
@@ -423,7 +423,7 @@ program
     }
   });
 
-// baton reject
+// torchpass reject
 program
   .command('reject <T-id>')
   .requiredOption('--reason <text>', 'reason for rejection')
@@ -437,7 +437,7 @@ program
         console.log(`ESCALATED: ${result.rejections} rejections on this task — human review required (orchestrator will not auto-dispatch it).`);
       }
       if (result.followUpTaskId) {
-        console.log(`Follow-up task created: ${result.followUpTaskId}. Edit it, commit, then run: baton task ready ${result.followUpTaskId}`);
+        console.log(`Follow-up task created: ${result.followUpTaskId}. Edit it, commit, then run: torchpass task ready ${result.followUpTaskId}`);
       }
     } catch (err) {
       const e = err as Error & { exitCode?: number };
@@ -446,7 +446,7 @@ program
     }
   });
 
-// baton stale (Stage 3)
+// torchpass stale (Stage 3)
 program
   .command('stale')
   .description('check for stale verified claims')
@@ -463,7 +463,7 @@ program
     }
   });
 
-// baton conflicts (Stage 3)
+// torchpass conflicts (Stage 3)
 program
   .command('conflicts')
   .description('list decision and claim conflicts')
@@ -482,7 +482,7 @@ program
     }
   });
 
-// baton status (Stage 3 + Stage 4)
+// torchpass status (Stage 3 + Stage 4)
 program
   .command('status')
   .description('show project status summary')
@@ -513,7 +513,7 @@ program
     }
   });
 
-// baton doctor (Stage 3)
+// torchpass doctor (Stage 3)
 program
   .command('doctor')
   .description('check structural integrity')
@@ -542,7 +542,7 @@ program
     }
   });
 
-// baton log (Stage 3)
+// torchpass log (Stage 3)
 program
   .command('log')
   .description('print recent ledger events')
@@ -561,9 +561,9 @@ program
     }
   });
 
-// baton search — v1.3 dual mode:
-//   baton search <query> → BM25 retrieval over repo files
-//   baton search --task T-0001 [--type ...] → ledger event filter (P1, v1.2 §6)
+// torchpass search — v1.3 dual mode:
+//   torchpass search <query> → BM25 retrieval over repo files
+//   torchpass search --task T-0001 [--type ...] → ledger event filter (P1, v1.2 §6)
 program
   .command('search [query]')
   .description('search: free-text BM25 over repo files; with --task/--type filters the ledger instead')
@@ -599,7 +599,7 @@ program
     }
   });
 
-// baton mcp — Stage 5 (Reach): Model Context Protocol server (stdio, read-only tools)
+// torchpass mcp — Stage 5 (Reach): Model Context Protocol server (stdio, read-only tools)
 program
   .command('mcp')
   .description('run the MCP server on stdio (read-only tools over the ledger)')
@@ -613,7 +613,7 @@ program
     }
   });
 
-// baton next — v1.3 orchestrator core: deterministic scheduler
+// torchpass next — v1.3 orchestrator core: deterministic scheduler
 program
   .command('next')
   .description('pick the next eligible task (deps done, no area conflict with in-flight work)')
@@ -634,7 +634,7 @@ program
     }
   });
 
-// baton done — v1.3 orchestrator core: Definition of Done calculator
+// torchpass done — v1.3 orchestrator core: Definition of Done calculator
 program
   .command('done')
   .description('check the Definition of Done: all tasks accepted, doctor clean, no conflicts')
@@ -655,7 +655,7 @@ program
     }
   });
 
-// baton workers — v1.3 orchestrator core: worker reputation from reports + ledger
+// torchpass workers — v1.3 orchestrator core: worker reputation from reports + ledger
 program
   .command('workers')
   .description('worker reputation table (accepted/rejected/verify failures per worker)')
@@ -675,7 +675,7 @@ program
     }
   });
 
-// baton bn (T-0013): Baton Notation. check is read-only — parse + validate
+// torchpass bn (T-0013): Baton Notation. check is read-only — parse + validate
 // + lint a BN file, print plain-English errors/warnings, write nothing.
 const bn = program.command('bn');
 bn
@@ -692,7 +692,7 @@ bn
     }
   });
 
-// baton lease — v1.3 orchestrator: exclusive area leases with TTL
+// torchpass lease — v1.3 orchestrator: exclusive area leases with TTL
 const lease = program.command('lease');
 lease
   .command('take <T-id>')
@@ -744,19 +744,19 @@ lease
     }
   });
 
-// baton gate — v1.3 CI health gate (Stage 5 Reach)
+// torchpass gate — v1.3 CI health gate (Stage 5 Reach)
 program
   .command('gate')
   .description('CI health gate: doctor + stale + conflicts + task flow (exit 7 on fail)')
-  .option('--strict-done', 'also require baton done gates to pass')
-  .option('--init', 'write .github/workflows/baton-gate.yml (never overwrites)')
+  .option('--strict-done', 'also require torchpass done gates to pass')
+  .option('--init', 'write .github/workflows/torchpass-gate.yml (never overwrites)')
   .option('--json', 'machine output')
   .action(async (opts: { strictDone?: boolean; init?: boolean; json?: boolean }) => {
     try {
       if (opts.init) {
         const result = await gateInit(process.cwd());
         console.log(result.created
-          ? `Wrote ${result.path}. Baton now gates your CI.`
+          ? `Wrote ${result.path}. Torchpass now gates your CI.`
           : `${result.path} already exists — left untouched.`);
         return;
       }
@@ -771,8 +771,8 @@ program
     }
   });
 
-// baton harness — Phase H (Harness Adapter). The whole phase sits behind the
-// harness_adapter flag: default OFF, enabled per-repo by `baton harness enable`.
+// torchpass harness — Phase H (Harness Adapter). The whole phase sits behind the
+// harness_adapter flag: default OFF, enabled per-repo by `torchpass harness enable`.
 const harness = program.command('harness');
 harness
   .description('harness adapter: one canonical harness (.baton/harness/) compiled into each tool (Phase H)')
@@ -789,7 +789,7 @@ harness
         for (const c of result.created) console.log(`  + ${c}`);
       }
       console.log('\nCanonical harness lives in .baton/harness/ — hand-edit there, never tool files.');
-      console.log('Next: baton harness init   (import an existing Claude Code setup, report only)');
+      console.log('Next: torchpass harness init   (import an existing Claude Code setup, report only)');
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR harness enable: ${e.message}`);
@@ -803,7 +803,7 @@ harness
   .action(async () => {
     try {
       const result = await harnessInit(process.cwd());
-      console.log(`Baton harness import — source: ${result.sourceTool}`);
+      console.log(`Torchpass harness import — source: ${result.sourceTool}`);
       console.log(`  detected: ${result.detected.length > 0 ? result.detected.join(', ') : '(no Claude Code setup found — scaffold written)'}`);
       console.log(`  items:    ${result.imported}`);
       const c = result.counts;
@@ -820,7 +820,7 @@ harness
         console.log('Problems (import continued, but fix these):');
         for (const p of result.problems) console.log(`  ! ${p}`);
       }
-      console.log('\nFull report: .baton/harness/report.json   (pretty: baton harness report)');
+      console.log('\nFull report: .baton/harness/report.json   (pretty: torchpass harness report)');
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR harness init: ${e.message}`);
@@ -882,13 +882,13 @@ harness
 
 harness
   .command('clean')
-  .description('remove ONLY Baton-generated files (manifest-driven); hand-edited files are kept and reported')
+  .description('remove ONLY Torchpass-generated files (manifest-driven); hand-edited files are kept and reported')
   .action(async () => {
     try {
       await requireHarnessEnabled(process.cwd());
       const result = await harnessClean(process.cwd());
       if (result.removed.length > 0) {
-        console.log('Removed (Baton-generated):');
+        console.log('Removed (Torchpass-generated):');
         for (const f of result.removed) console.log(`  - ${f}`);
       }
       if (result.kept.length > 0) {
@@ -896,7 +896,7 @@ harness
         for (const f of result.kept) console.log(`  ! ${f}`);
       }
       if (result.proposals.length > 0) {
-        console.log('.proposed leftovers (not Baton-generated — manual):');
+        console.log('.proposed leftovers (not Torchpass-generated — manual):');
         for (const f of result.proposals) console.log(`  ? ${f}`);
       }
       if (result.removed.length === 0 && result.kept.length === 0 && result.proposals.length === 0 && result.absent.length === 0) {
@@ -958,7 +958,7 @@ harness
     }
   });
 
-// baton upgrade — P0-12: reserved, exits 4
+// torchpass upgrade — P0-12: reserved, exits 4
 program
   .command('upgrade')
   .description('reserved for future v2 file format migration')
@@ -967,10 +967,10 @@ program
     process.exit(4);
   });
 
-// baton migrate — P0-12: alias of upgrade
+// torchpass migrate — P0-12: alias of upgrade
 program
   .command('migrate')
-  .description('alias of baton upgrade')
+  .description('alias of torchpass upgrade')
   .action(() => {
     console.error('migration not needed at v1; files carry baton_version: 1');
     process.exit(4);

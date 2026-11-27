@@ -6,22 +6,22 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 
 async function makeTempRepo(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'baton-int-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'torchpass-int-'));
   execSync('git init -b main', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.email test@baton.local', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.name "Baton Test"', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.email test@torchpass.local', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.name "Torchpass Test"', { cwd: dir, stdio: 'pipe' });
   return dir;
 }
 
 async function writeCliWrapper(targetDir: string): Promise<void> {
   // We run the dev CLI via tsx directly from the project root
-  // No wrapper needed — we use `npx tsx src/cli.ts ...` from baton-cli/ directory
+  // No wrapper needed — we use `npx tsx src/cli.ts ...` from torchpass-cli/ directory
 }
 
 import { cliRunner } from '../helpers.js';
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
-function runBaton(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
+function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
   // Auto-append --allow-branch to ledger-writing commands when not on main.
   const ledgerWriteCommands = new Set(['verify', 'accept', 'reject', 'packet', 'report-check', 'decide']);
   const ledgerWriteTaskSubs = new Set(['ready', 'block', 'unblock', 'unlock']);
@@ -63,8 +63,8 @@ describe('Stage 1 integration: end-to-end workflow', () => {
     await rm(repoDir, { recursive: true, force: true });
   });
 
-  it('baton init creates scaffold', () => {
-    const result = runBaton(['init'], repoDir);
+  it('torchpass init creates scaffold', () => {
+    const result = runTorchpass(['init'], repoDir);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('Created:');
     expect(result.stdout).toContain('project-memory/STATE.md');
@@ -72,17 +72,17 @@ describe('Stage 1 integration: end-to-end workflow', () => {
     expect(result.stdout).toContain('Next steps:');
   });
 
-  it('baton init is idempotent', () => {
-    runBaton(['init'], repoDir);
-    const result = runBaton(['init'], repoDir);
+  it('torchpass init is idempotent', () => {
+    runTorchpass(['init'], repoDir);
+    const result = runTorchpass(['init'], repoDir);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('Skipped (already exist)');
   });
 
-  it('baton init refuses when not a git repo', async () => {
-    const nonGitDir = await mkdtemp(path.join(tmpdir(), 'baton-nongit-'));
+  it('torchpass init refuses when not a git repo', async () => {
+    const nonGitDir = await mkdtemp(path.join(tmpdir(), 'torchpass-nongit-'));
     try {
-      const result = runBaton(['init'], nonGitDir);
+      const result = runTorchpass(['init'], nonGitDir);
       expect(result.code).toBe(7);
     } finally {
       await rm(nonGitDir, { recursive: true, force: true });
@@ -90,9 +90,9 @@ describe('Stage 1 integration: end-to-end workflow', () => {
   });
 
   it('creates decision and accepts it (P0-3 hash check)', () => {
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
 
-    const decide = runBaton([
+    const decide = runTorchpass([
       'decide', 'Use picomatch for globs', '--key', 'core.globs.engine', '--areas', 'src/**',
     ], repoDir);
     expect(decide.code).toBe(0);
@@ -101,23 +101,23 @@ describe('Stage 1 integration: end-to-end workflow', () => {
     // Commit the decision before accepting
     execSync('git add -A && git commit -m "add D-0001"', { cwd: repoDir, stdio: 'pipe' });
 
-    const accept = runBaton(['decide', 'accept', 'D-0001'], repoDir);
+    const accept = runTorchpass(['decide', 'accept', 'D-0001'], repoDir);
     expect(accept.code).toBe(0);
     expect(accept.stdout).toContain('accepted');
   });
 
   it('creates task and locks it (P0-13 strength warning)', () => {
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
 
     // Create a decision first (required because task.ready validates accepted decisions)
-    runBaton([
+    runTorchpass([
       'decide', 'Use picomatch', '--key', 'core.globs', '--areas', 'src/**',
     ], repoDir);
     execSync('git add -A && git commit -m "add D-0001"', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['decide', 'accept', 'D-0001'], repoDir);
+    runTorchpass(['decide', 'accept', 'D-0001'], repoDir);
     // No need to commit accept — accept only updates the ledger, not the file content
 
-    const task = runBaton([
+    const task = runTorchpass([
       'task', 'new', 'Implement globs', '--touches', 'src/globs.ts',
     ], repoDir);
     expect(task.code).toBe(0);
@@ -126,35 +126,35 @@ describe('Stage 1 integration: end-to-end workflow', () => {
     // Commit task on main
     execSync('git add -A && git commit -m "add T-0001"', { cwd: repoDir, stdio: 'pipe' });
 
-    const ready = runBaton(['task', 'ready', 'T-0001'], repoDir);
+    const ready = runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     expect(ready.code).toBe(0);
     expect(ready.stdout).toContain('Task T-0001 locked');
     // v1.2: task ready blocks on no behavior check, but --allow-weak auto-added by test helper
     expect(ready.stdout).toContain('weak checks allowed');
   });
 
-  it('baton task lint reports check strength', () => {
-    runBaton(['init'], repoDir);
-    runBaton(['task', 'new', 'Test', '--touches', 'src/**'], repoDir);
+  it('torchpass task lint reports check strength', () => {
+    runTorchpass(['init'], repoDir);
+    runTorchpass(['task', 'new', 'Test', '--touches', 'src/**'], repoDir);
     execSync('git add -A && git commit -m "task"', { cwd: repoDir, stdio: 'pipe' });
 
-    const lint = runBaton(['task', 'lint', 'T-0001'], repoDir);
+    const lint = runTorchpass(['task', 'lint', 'T-0001'], repoDir);
     expect(lint.code).toBe(0);
     expect(lint.stdout).toContain('scope');
     expect(lint.stdout).toContain('diff_scope');
     expect(lint.stdout).toContain('hygiene');
   });
 
-  it('baton upgrade exits 4 (P0-12)', () => {
-    runBaton(['init'], repoDir);
-    const result = runBaton(['upgrade'], repoDir);
+  it('torchpass upgrade exits 4 (P0-12)', () => {
+    runTorchpass(['init'], repoDir);
+    const result = runTorchpass(['upgrade'], repoDir);
     expect(result.code).toBe(4);
     expect(result.stderr).toContain('not needed at v1');
   });
 
-  it('baton migrate exits 4 (P0-12)', () => {
-    runBaton(['init'], repoDir);
-    const result = runBaton(['migrate'], repoDir);
+  it('torchpass migrate exits 4 (P0-12)', () => {
+    runTorchpass(['init'], repoDir);
+    const result = runTorchpass(['migrate'], repoDir);
     expect(result.code).toBe(4);
   });
 });

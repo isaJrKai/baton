@@ -37,12 +37,12 @@ export const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url))
 /**
  * v1.3.2 P3 (test speed): cached template git fixture. Built ONCE per machine
  * (keyed into tmpdir), then cloned per test — a clone is ~30ms vs ~1.5s for
- * git init + baton init + scaffold commit. The template contains exactly what
- * makeTempRepo + runBaton(['init']) + scaffold commit produce.
+ * git init + torchpass init + scaffold commit. The template contains exactly what
+ * makeTempRepo + runTorchpass(['init']) + scaffold commit produce.
  */
 // Keyed by CLI version so a CLI update invalidates the cached scaffold.
 const TEMPLATE_VERSION = 'v' + (JSON.parse(readFileSync(path.join(CLI_DIR, 'package.json'), 'utf8') as string).version as string);
-const TEMPLATE_DIR = path.join(tmpdir(), 'baton-fixture-template-' + TEMPLATE_VERSION);
+const TEMPLATE_DIR = path.join(tmpdir(), 'torchpass-fixture-template-' + TEMPLATE_VERSION);
 let templateReady: Promise<string> | null = null;
 
 function getTemplate(): Promise<string> {
@@ -52,14 +52,14 @@ function getTemplate(): Promise<string> {
       if (existsSync(path.join(TEMPLATE_DIR, '.baton-fixture-ok'))) {
         return TEMPLATE_DIR;
       }
-      const stagingDir = await mkdtemp(path.join(tmpdir(), 'baton-fixture-build-'));
+      const stagingDir = await mkdtemp(path.join(tmpdir(), 'torchpass-fixture-build-'));
       execSync('git init -b main', { cwd: stagingDir, stdio: 'pipe' });
-      execSync('git config user.email test@baton.local', { cwd: stagingDir, stdio: 'pipe' });
-      execSync('git config user.name "Baton Test"', { cwd: stagingDir, stdio: 'pipe' });
+      execSync('git config user.email test@torchpass.local', { cwd: stagingDir, stdio: 'pipe' });
+      execSync('git config user.name "Torchpass Test"', { cwd: stagingDir, stdio: 'pipe' });
       await writeFile(path.join(stagingDir, 'README.md'), '# test\n');
       execSync('git add -A && git commit -m init', { cwd: stagingDir, stdio: 'pipe' });
       execSync(`${cliRunner()} init`, { cwd: stagingDir, stdio: 'pipe' });
-      execSync('git add -A && git commit -m "baton init"', { cwd: stagingDir, stdio: 'pipe' });
+      execSync('git add -A && git commit -m "torchpass init"', { cwd: stagingDir, stdio: 'pipe' });
       await writeFile(path.join(stagingDir, '.baton-fixture-ok'), 'ok');
       try {
         rmSync(TEMPLATE_DIR, { recursive: true, force: true });
@@ -74,13 +74,13 @@ function getTemplate(): Promise<string> {
   return templateReady;
 }
 
-export async function createRepo(prefix = 'baton-test-'): Promise<string> {
+export async function createRepo(prefix = 'torchpass-test-'): Promise<string> {
   const template = await getTemplate();
   const dir = await mkdtemp(path.join(tmpdir(), prefix));
   execSync(`git clone --quiet "${template}" "${dir}"`, { stdio: 'pipe' });
   // clone does not carry the template's local user config
-  execSync('git config user.email test@baton.local', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.name "Baton Test"', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.email test@torchpass.local', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.name "Torchpass Test"', { cwd: dir, stdio: 'pipe' });
   return dir;
 }
 
@@ -96,7 +96,7 @@ export function cliRunnerArgv(): string[] {
   return ['npx', 'tsx', path.join(CLI_DIR, 'src/cli.ts')];
 }
 
-export function runBaton(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
+export function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
   // Quote any arg containing spaces so commander parses it as a single value.
   // Auto-append --allow-branch to ledger-writing commands when not on main.
   // Tests that explicitly need branch-guard failures pass --no-allow-branch via args.
@@ -128,11 +128,11 @@ export function gitSync(cmd: string, cwd: string): string {
   return execSync(cmd, { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
 }
 
-export async function makeTempRepo(prefix = 'baton-test-'): Promise<string> {
+export async function makeTempRepo(prefix = 'torchpass-test-'): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), prefix));
   execSync('git init -b main', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.email test@baton.local', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.name "Baton Test"', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.email test@torchpass.local', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.name "Torchpass Test"', { cwd: dir, stdio: 'pipe' });
   await writeFile(path.join(dir, 'README.md'), '# test\n');
   execSync('git add -A && git commit -m "init"', { cwd: dir, stdio: 'pipe' });
   return dir;
@@ -197,7 +197,7 @@ export async function writeReport(
   const num = taskId.split('-')[1];
   const head = opts.head ?? execSync('git rev-parse HEAD', { cwd: repoDir, encoding: 'utf8' }).trim();
   const base = opts.base ?? execSync('git rev-parse main', { cwd: repoDir, encoding: 'utf8' }).trim();
-  const branch = opts.branch ?? 'baton/' + taskId + '-test';
+  const branch = opts.branch ?? 'torchpass/' + taskId + '-test';
   await mkdir(path.join(repoDir, 'project-memory/reports'), { recursive: true });
   const report = [
     '---',

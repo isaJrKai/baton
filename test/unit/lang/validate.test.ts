@@ -93,7 +93,7 @@ describe('validate: decisions and reports', () => {
   });
 
   const REPORT = (extra = '') => join(
-    'bn 1', 'report T-0001 by glm5', '  branch baton/T-0001-x', '  base a1b2c3d', '  head 9f8e7d6',
+    'bn 1', 'report T-0001 by glm5', '  branch torchpass/T-0001-x', '  base a1b2c3d', '  head 9f8e7d6',
     '  claim "did it"', `  changed ${extra || 'src/a.ts'}`,
   );
 

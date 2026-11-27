@@ -1,4 +1,4 @@
-// baton log command. Spec §7.3a.
+// torchpass log command. Spec §7.3a.
 // Prints ledger events one per line, sanitized (G18).
 // [--task <T-id>] [--type <event-type>] [--last N] [--json]
 import { readLedger } from '../io/ledger-file.js';

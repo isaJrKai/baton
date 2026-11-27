@@ -1,6 +1,6 @@
 // Phase H (H2) — .generated.json manifest.
 //
-// H1: tool files are generated; H8: Baton removes only files it generated.
+// H1: tool files are generated; H8: Torchpass removes only files it generated.
 // The manifest is the receipt of every generated file: path → sha256 at
 // generation time. Conflict handling (T7) and `clean` (H8) both read it.
 
@@ -66,7 +66,7 @@ export async function diskHash(repoRoot: string, relPath: string): Promise<strin
  *   absent            → 'write' (fresh)
  *   disk == manifest  → 'write' (regeneration of our own file)
  *   disk != manifest  → 'conflict' (hand-edited generated file — never overwrite)
- *   no manifest entry → 'conflict' (pre-existing file Baton did not generate)
+ *   no manifest entry → 'conflict' (pre-existing file Torchpass did not generate)
  */
 export async function classifyWrite(
   repoRoot: string,

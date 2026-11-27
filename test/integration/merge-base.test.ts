@@ -12,7 +12,7 @@ import { execSync } from 'node:child_process';
 import { cliRunner } from '../helpers.js';
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
-function runBaton(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
+function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
   const ledgerWriteCommands = new Set(['verify', 'accept', 'reject', 'packet', 'report-check', 'decide']);
   const ledgerWriteTaskSubs = new Set(['ready', 'block', 'unblock', 'unlock']);
   let isLedgerWrite = false;
@@ -37,10 +37,10 @@ function runBaton(args: string[], cwd: string): { stdout: string; stderr: string
 }
 
 async function makeTempRepo(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'baton-mergebase-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'torchpass-mergebase-'));
   execSync('git init -b main', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.email test@baton.local', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.name "Baton Test"', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.email test@torchpass.local', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.name "Torchpass Test"', { cwd: dir, stdio: 'pipe' });
   await writeFile(path.join(dir, 'README.md'), '# test\n');
   execSync('git add -A && git commit -m "init"', { cwd: dir, stdio: 'pipe' });
   return dir;
@@ -51,7 +51,7 @@ describe('Stage 2.5 Item 1: merge-base', () => {
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
   });
 
   afterEach(async () => {
@@ -82,11 +82,11 @@ describe('Stage 2.5 Item 1: merge-base', () => {
     ].join('\n');
     await writeFile(path.join(repoDir, 'project-memory/tasks/T-0001.md'), taskText);
     execSync('git add -A && git commit -m "task"', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
     // Worker branches from main NOW (at commit X)
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     await mkdir(path.join(repoDir, 'src/api'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/api/handler.ts'), 'export const x = 1;\n');
     const baseCommit = execSync('git rev-parse main', { cwd: repoDir, encoding: 'utf8' }).trim();
@@ -100,7 +100,7 @@ describe('Stage 2.5 Item 1: merge-base', () => {
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${workerHead}`,
       'claims: []',
@@ -126,7 +126,7 @@ describe('Stage 2.5 Item 1: merge-base', () => {
     // Now verify T-0001. The diff must be from merge-base(base, head) = baseCommit,
     // NOT from newMainTip. If it diffed from newMainTip, the CONSTRAINTS.md change
     // would appear as an out-of-scope change and scope would FAIL.
-    const result = runBaton(['verify', 'T-0001', '--head', headWithReport], repoDir);
+    const result = runTorchpass(['verify', 'T-0001', '--head', headWithReport], repoDir);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('ALL_PASS');
     expect(result.stdout).toContain('scope');
@@ -162,10 +162,10 @@ describe('Stage 2.5 Item 1: merge-base', () => {
     ].join('\n');
     await writeFile(path.join(repoDir, 'project-memory/tasks/T-0001.md'), taskText);
     execSync('git add -A && git commit -m "task"', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
-    execSync('git checkout -b baton/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-test', { cwd: repoDir, stdio: 'pipe' });
     await mkdir(path.join(repoDir, 'src/api'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/api/handler.ts'), 'export const x = 1;\n');
     const baseCommit = execSync('git rev-parse main', { cwd: repoDir, encoding: 'utf8' }).trim();
@@ -178,7 +178,7 @@ describe('Stage 2.5 Item 1: merge-base', () => {
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit}`,
       `head_commit: ${workerHead}`,
       'claims: []',
@@ -197,12 +197,12 @@ describe('Stage 2.5 Item 1: merge-base', () => {
     execSync('git checkout main', { cwd: repoDir, stdio: 'pipe' });
     const ledgerPath = path.join(repoDir, 'project-memory/ledger.jsonl');
     const ledgerContent = await readFile(ledgerPath, 'utf8').catch(() => '');
-    // Append a fake event to ledger (simulating another baton command writing to it)
+    // Append a fake event to ledger (simulating another torchpass command writing to it)
     await writeFile(ledgerPath, ledgerContent + '{"v":1,"id":"e-999999","ts":"2026-09-30T12:00:00Z","type":"task_locked","task":"T-9999","hash":"fake","base_commit":"fake"}\n');
     execSync('git add -A && git commit -m "main advances: ledger commit"', { cwd: repoDir, stdio: 'pipe' });
 
     // Verify must use merge-base, so the ledger.jsonl change on main does NOT appear in diff
-    const result = runBaton(['verify', 'T-0001', '--head', headWithReport], repoDir);
+    const result = runTorchpass(['verify', 'T-0001', '--head', headWithReport], repoDir);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('ALL_PASS');
     // The ledger.jsonl change on main must NOT appear as a scope violation

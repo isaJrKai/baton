@@ -1,4 +1,4 @@
-// baton stale command. Spec §7.3a.
+// torchpass stale command. Spec §7.3a.
 // Replays ledger. For every verified claim, compares blob IDs of watched files
 // between anchor.commit and base tip (if task done) or branch tip (if not done).
 // Appends claim_status stale events (deduped) unless --dry-run.

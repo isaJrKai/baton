@@ -1,10 +1,10 @@
 # Self-hosted example: verify a task with the action in this repository.
 # Downstream repos can use it directly:
 #
-#   - uses: isaJrKai/baton@v1   (or actions/checkout + baton verify)
+#   - uses: isaJrKai/torchpass@v1   (or actions/checkout + torchpass verify)
 #
 # Run manually: gh workflow run verify.yml -f task-id=T-0001
-name: Baton Verify (example)
+name: Torchpass Verify (example)
 
 on:
   workflow_dispatch:
@@ -17,10 +17,10 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Baton verify
+      - name: Torchpass verify
         uses: ./
         with:
           task-id: ${{ inputs.task-id }}
-          baton-source: github
-          baton-repo: ${{ github.repository }}
-          baton-ref: main
+          torchpass-source: github
+          torchpass-repo: ${{ github.repository }}
+          torchpass-ref: main

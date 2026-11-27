@@ -23,7 +23,7 @@ function ledgerFile(repoRoot: string): string {
  * v1.3.2 P3: computed hash of a ledger event — sha256 over its canonical JSON
  * EXCLUDING prev_hash (so verification can recompute it for any entry).
  * Key order is the object's insertion order, which is deterministic for events
- * written by baton and preserved by JSON.parse.
+ * written by torchpass and preserved by JSON.parse.
  */
 export function eventHash(event: LedgerEvent): string {
   const { prev_hash: _ignored, ...rest } = event as LedgerEvent & { prev_hash?: string };
@@ -50,7 +50,7 @@ export function ledgerPath(repoRoot: string): string {
 
 /**
  * Rewrite the entire ledger atomically (tmp + rename + fsync). Used only by
- * `baton doctor --fix` after a union merge renumbers event IDs. Caller must
+ * `torchpass doctor --fix` after a union merge renumbers event IDs. Caller must
  * hold the lock (withLock) across the whole read-modify-write transaction.
  * v1.3.2 P3: rebuilds the prev_hash chain over the rewritten sequence.
  */

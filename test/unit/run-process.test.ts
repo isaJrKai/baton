@@ -20,7 +20,7 @@ describe('run() environment sandbox (v1.3.2 P1)', () => {
     const home = r.stdout.trim();
     expect(home).not.toBe(process.env.HOME);
     expect(home.startsWith(os.tmpdir())).toBe(true);
-    expect(path.basename(home)).toMatch(/^baton-run-/);
+    expect(path.basename(home)).toMatch(/^torchpass-run-/);
   });
 
   it('TMPDIR / TEMP / USERPROFILE all point at the same per-run dir', async () => {
@@ -55,23 +55,23 @@ describe('run() environment sandbox (v1.3.2 P1)', () => {
   // (PATH/LANG/LC_ALL/CI + passthrough, secret-like dropped) must always flow.
   it('opts.env keeps the sanitized PATH base — the child can still spawn', async () => {
     const r = await run(['node', '-e', 'process.stdout.write(String(!!process.env.PATH))'], {
-      cwd: os.tmpdir(), timeoutMs: 15000, env: { BATON_TEST_VAR: 'x' },
+      cwd: os.tmpdir(), timeoutMs: 15000, env: { TORCHPASS_TEST_VAR: 'x' },
     });
     expect(r.code).toBe(0);
     expect(r.stdout.trim()).toBe('true');
   });
 
   it('opts.env entries reach the child (explicit caller vars are deliberate)', async () => {
-    const r = await run(['node', '-e', 'process.stdout.write(String(process.env.BATON_TEST_VAR))'], {
-      cwd: os.tmpdir(), timeoutMs: 15000, env: { BATON_TEST_VAR: 'deliberate' },
+    const r = await run(['node', '-e', 'process.stdout.write(String(process.env.TORCHPASS_TEST_VAR))'], {
+      cwd: os.tmpdir(), timeoutMs: 15000, env: { TORCHPASS_TEST_VAR: 'deliberate' },
     });
     expect(r.code).toBe(0);
     expect(r.stdout.trim()).toBe('deliberate');
   });
 
   it('secret-like vars are dropped even when passed via opts.env', async () => {
-    const r = await run(['node', '-e', 'process.stdout.write(String(process.env.BATON_TEST_SECRET === undefined))'], {
-      cwd: os.tmpdir(), timeoutMs: 15000, env: { BATON_TEST_SECRET: 'nope' },
+    const r = await run(['node', '-e', 'process.stdout.write(String(process.env.TORCHPASS_TEST_SECRET === undefined))'], {
+      cwd: os.tmpdir(), timeoutMs: 15000, env: { TORCHPASS_TEST_SECRET: 'nope' },
     });
     expect(r.code).toBe(0);
     expect(r.stdout.trim()).toBe('true');
@@ -89,14 +89,14 @@ describe('run() environment sandbox (v1.3.2 P1)', () => {
   });
 
   it('secret-like env vars are still dropped (existing behavior)', async () => {
-    process.env.BATON_TEST_TOKEN = 'supersecretvalue';
+    process.env.TORCHPASS_TEST_TOKEN = 'supersecretvalue';
     try {
-      const r = await run(['node', '-e', 'process.stdout.write(String(process.env.BATON_TEST_TOKEN))'], {
+      const r = await run(['node', '-e', 'process.stdout.write(String(process.env.TORCHPASS_TEST_TOKEN))'], {
         cwd: os.tmpdir(), timeoutMs: 15000,
       });
       expect(r.stdout).not.toContain('supersecretvalue');
     } finally {
-      delete process.env.BATON_TEST_TOKEN;
+      delete process.env.TORCHPASS_TEST_TOKEN;
     }
   });
 });

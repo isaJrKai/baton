@@ -47,7 +47,7 @@ describe('doctor sandbox warning (v1.3.2 P1)', () => {
   const prevCI = process.env.CI;
 
   beforeEach(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), 'baton-doctor-sandbox-'));
+    dir = await mkdtemp(path.join(tmpdir(), 'torchpass-doctor-sandbox-'));
     await mkdir(path.join(dir, '.baton'), { recursive: true });
     delete process.env.CI;
   });

@@ -115,8 +115,8 @@ export function renderRules(rules: ParsedRule[]): string {
 }
 
 /**
- * Strip Baton pointer blocks (baton init markers) so importing CLAUDE.md does
- * not re-import Baton's own instructions as project rules.
+ * Strip Torchpass pointer blocks (torchpass init markers) so importing CLAUDE.md does
+ * not re-import Torchpass's own instructions as project rules.
  */
 export function stripPointerBlocks(markdown: string): string {
   const start = '<!-- baton:start -->';

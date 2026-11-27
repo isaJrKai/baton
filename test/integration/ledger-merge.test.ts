@@ -6,8 +6,8 @@
 // branches allocating from the same base produce DUPLICATE IDs after the merge
 // (both run `nextEventId` against the same tail). This test proves:
 //   1. the merge really happens and really collides,
-//   2. `baton doctor` detects it (exit 3, E_DUPLICATE_EVENT_ID),
-//   3. `baton doctor --fix` repairs it (renumber + ledger_repaired event),
+//   2. `torchpass doctor` detects it (exit 3, E_DUPLICATE_EVENT_ID),
+//   3. `torchpass doctor --fix` repairs it (renumber + ledger_repaired event),
 //   4. ID allocation continues correctly after the repair,
 //   5. claim/run ID collisions from a merge are remapped consistently.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -20,7 +20,7 @@ import { execSync } from 'node:child_process';
 import { cliRunner } from '../helpers.js';
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
-function runBaton(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
+function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
   const ledgerWriteCommands = new Set(['verify', 'accept', 'reject', 'packet', 'report-check', 'decide']);
   const ledgerWriteTaskSubs = new Set(['ready', 'block', 'unblock', 'unlock']);
   let isLedgerWrite = false;
@@ -64,15 +64,15 @@ describe('v1.3.1: ledger survives union merge of diverged branches', () => {
   let repoDir: string;
 
   beforeEach(async () => {
-    repoDir = await mkdtemp(path.join(tmpdir(), 'baton-ledger-merge-'));
+    repoDir = await mkdtemp(path.join(tmpdir(), 'torchpass-ledger-merge-'));
     gitSync('git init -b main', repoDir);
-    gitSync('git config user.email test@baton.local', repoDir);
-    gitSync('git config user.name "Baton Test"', repoDir);
+    gitSync('git config user.email test@torchpass.local', repoDir);
+    gitSync('git config user.name "Torchpass Test"', repoDir);
     await writeFile(path.join(repoDir, 'README.md'), '# test\n');
     gitSync('git add -A && git commit -m "init"', repoDir);
-    runBaton(['init'], repoDir);
-    // Commit the baton scaffold (incl. .gitattributes with merge=union) before branching.
-    gitSync('git add -A && git commit -m "baton init"', repoDir);
+    runTorchpass(['init'], repoDir);
+    // Commit the torchpass scaffold (incl. .gitattributes with merge=union) before branching.
+    gitSync('git add -A && git commit -m "torchpass init"', repoDir);
   });
 
   afterEach(async () => {
@@ -81,25 +81,25 @@ describe('v1.3.1: ledger survives union merge of diverged branches', () => {
 
   it('two branches each append, union merge collides IDs, doctor detects, --fix repairs', async () => {
     // Base ledger on main: task_locked = e-000001
-    runBaton(['task', 'new', 'Add feature', '--touches', 'src/feature.ts'], repoDir);
+    runTorchpass(['task', 'new', 'Add feature', '--touches', 'src/feature.ts'], repoDir);
     gitSync('git add -A && git commit -m "task T-0001"', repoDir);
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     gitSync('git add -A && git commit -m "task ready"', repoDir);
 
     // Worker A appends packet_issued as e-000002, commits.
     gitSync('git checkout -b worker-a', repoDir);
-    const pa = runBaton(['packet', 'T-0001'], repoDir);
+    const pa = runTorchpass(['packet', 'T-0001'], repoDir);
     expect(pa.code).toBe(0);
     gitSync('git add -A && git commit -m "packet on worker-a"', repoDir);
 
     // Worker B branches from the same main, appends packet_issued as e-000002 too.
     gitSync('git checkout -b worker-b main', repoDir);
-    const pb = runBaton(['packet', 'T-0001'], repoDir);
+    const pb = runTorchpass(['packet', 'T-0001'], repoDir);
     expect(pb.code).toBe(0);
     gitSync('git add -A && git commit -m "packet on worker-b"', repoDir);
 
     // Pre-merge sanity: each branch alone is consistent.
-    const aloneA = runBaton(['doctor'], repoDir);
+    const aloneA = runTorchpass(['doctor'], repoDir);
     expect(aloneA.code).toBe(0);
 
     // Union merge: ledger.jsonl merge=union auto-resolves by keeping both lines.
@@ -115,7 +115,7 @@ describe('v1.3.1: ledger survives union merge of diverged branches', () => {
       .not.toBe((packetEvents[1] as unknown as { packet_sha256: string }).packet_sha256);
 
     // 1. doctor detects the broken ledger (exit 3)
-    const detected = runBaton(['doctor'], repoDir);
+    const detected = runTorchpass(['doctor'], repoDir);
     expect(detected.code).toBe(3);
     expect(detected.stdout).toContain('E_DUPLICATE_EVENT_ID');
     // v1.3.2 P3: the prev_hash chain is fork-tolerant — both branches chained
@@ -124,7 +124,7 @@ describe('v1.3.1: ledger survives union merge of diverged branches', () => {
     expect(detected.stdout).not.toContain('E_LEDGER_CHAIN_BREAK');
 
     // 2. doctor --fix repairs: renumber, append ledger_repaired event
-    const fixed = runBaton(['doctor', '--fix'], repoDir);
+    const fixed = runTorchpass(['doctor', '--fix'], repoDir);
     expect(fixed.code).toBe(0);
     expect(fixed.stdout).toContain('ledger_repaired event appended');
 
@@ -136,22 +136,22 @@ describe('v1.3.1: ledger survives union merge of diverged branches', () => {
     expect(repaired[3]!.type).toBe('ledger_repaired');
 
     // 3. doctor is clean after the fix
-    const clean = runBaton(['doctor'], repoDir);
+    const clean = runTorchpass(['doctor'], repoDir);
     expect(clean.code).toBe(0);
     expect(clean.stdout).toContain('No issues found');
 
     // 4. ID allocation continues from the repaired tail
-    const again = runBaton(['packet', 'T-0001'], repoDir);
+    const again = runTorchpass(['packet', 'T-0001'], repoDir);
     expect(again.code).toBe(0);
     const after = await readLedgerLines(repoDir);
     expect(after[after.length - 1]!.id).toBe('e-000005'); // not another e-000002
-    const stillClean = runBaton(['doctor'], repoDir);
+    const stillClean = runTorchpass(['doctor'], repoDir);
     expect(stillClean.code).toBe(0);
   });
 
   it('doctor --fix remaps colliding claim and run IDs consistently', async () => {
     // Real task file must exist on main for doctor's locked-hash check.
-    runBaton(['task', 'new', 'Add feature', '--touches', 'src/feature.ts'], repoDir);
+    runTorchpass(['task', 'new', 'Add feature', '--touches', 'src/feature.ts'], repoDir);
     gitSync('git add -A && git commit -m "task T-0001"', repoDir);
 
     // Hand-write the post-merge state of two branches that each ran a full
@@ -168,10 +168,10 @@ describe('v1.3.1: ledger survives union merge of diverged branches', () => {
       { v: 1, id: 'e-000004', ts, type: 'verify_run', run_id: 'r-0001', task: 'T-0002', base_commit: 'b'.repeat(40), head_commit: 'h'.repeat(40), verdict: 'has_failures' },
     ]);
 
-    const detected = runBaton(['doctor'], repoDir);
+    const detected = runTorchpass(['doctor'], repoDir);
     expect(detected.code).toBe(3);
 
-    const fixed = runBaton(['doctor', '--fix'], repoDir);
+    const fixed = runTorchpass(['doctor', '--fix'], repoDir);
     expect(fixed.code).toBe(0);
     expect(fixed.stdout).toContain('remapped 2 claim ID(s)');
     expect(fixed.stdout).toContain('remapped 1 run ID(s)');
@@ -194,7 +194,7 @@ describe('v1.3.1: ledger survives union merge of diverged branches', () => {
     expect(runs.map(r => `${r.task}:${r.run_id}`).sort()).toEqual(['T-0001:r-0001', 'T-0002:r-0002']);
     expect(repaired[7]!.type).toBe('ledger_repaired');
 
-    const clean = runBaton(['doctor'], repoDir);
+    const clean = runTorchpass(['doctor'], repoDir);
     expect(clean.code).toBe(0);
     expect(clean.stdout).toContain('No issues found');
   });

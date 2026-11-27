@@ -1,17 +1,17 @@
-# BATON NOTATION (BN) — Language Spec v0.1
+# Baton Notation (BN) — Language Spec v0.1
 
 **Status:** ready for the builder · **Owner:** Kaiso · **Builder:** GLM 5 (or any agent)
-**Drop-in:** `docs/bn-language-spec.md` in the Baton repo (`isaJrKai/baton`, v1.3.3 at time of writing).
+**Drop-in:** `docs/bn-language-spec.md` in the Torchpass repo (`isaJrKai/torchpass`, v1.3.3 at time of writing).
 
 ---
 
 ## 0. Builder: read this first
 
-1. **Read the repo before writing code.** Baton is already a working TypeScript CLI (8k lines source, 238 passing tests). BN must fit it, not reshape it. Start with `src/core/schemas.ts`, `src/templates/index.ts`, `src/commands/task.ts`, `src/commands/decide.ts`, `src/commands/report-check.ts`, `src/core/ledger-replay.ts`.
+1. **Read the repo before writing code.** Torchpass is already a working TypeScript CLI (8k lines source, 238 passing tests). BN must fit it, not reshape it. Start with `src/core/schemas.ts`, `src/templates/index.ts`, `src/commands/task.ts`, `src/commands/decide.ts`, `src/commands/report-check.ts`, `src/core/ledger-replay.ts`.
 2. **BN is a thin layer.** It compiles to the existing Markdown+YAML files and renders the existing ledger. It adds **no new storage** and changes **no existing schema** in phases L1–L4.
 3. **Respect the project's own rules:** one file per command in `src/commands/` (D-0001), no source file over 300 lines (G43), **no network imports in `src/`** (`npm run guard:network` must pass), no new runtime dependencies.
-4. **Feature freeze:** the README says Baton is feature-frozen until it has 10 real handoffs. Build BN on branch `lang/bn`, keep it behind the command names below, and merge only when the owner lifts the freeze.
-5. **Dogfood it.** Split each phase into Baton tasks (`T-xxxx`) with real checks. One task per branch. Run `baton verify` before accepting. Do not self-certify.
+4. **Feature freeze:** the README says Torchpass is feature-frozen until it has 10 real handoffs. Build BN on branch `lang/bn`, keep it behind the command names below, and merge only when the owner lifts the freeze.
+5. **Dogfood it.** Split each phase into Torchpass tasks (`T-xxxx`) with real checks. One task per branch. Run `torchpass verify` before accepting. Do not self-certify.
 6. Anything marked `OWNER-DECISION`: use the stated default and flag it in the PR.
 7. Do not guess exact output formats. **Derive them from the existing writers and templates** (examples in this spec are illustrative).
 
@@ -19,11 +19,11 @@
 
 ## 1. Plain-English summary
 
-Baton's data today is YAML front matter, Markdown sections, and JSON ledger lines. It works, but it is wordy, and a worker or a non-coder can easily write something subtly wrong.
+Torchpass's data today is YAML front matter, Markdown sections, and JSON ledger lines. It works, but it is wordy, and a worker or a non-coder can easily write something subtly wrong.
 
-BN is a small, strict notation where **every line says one thing with one meaning**. You write tasks, decisions, and worker reports in BN. Baton **checks** it, **formats** it, and **compiles** it into the files it already uses. In the other direction, Baton can **explain** any task or ledger event in plain English, including the chain of reasons ("why was this rejected?").
+BN is a small, strict notation where **every line says one thing with one meaning**. You write tasks, decisions, and worker reports in BN. Torchpass **checks** it, **formats** it, and **compiles** it into the files it already uses. In the other direction, Torchpass can **explain** any task or ledger event in plain English, including the chain of reasons ("why was this rejected?").
 
-BN is not a new database and not a programming language. It is a **notation**: a neat way to write the same facts Baton already stores.
+BN is not a new database and not a programming language. It is a **notation**: a neat way to write the same facts Torchpass already stores.
 
 **Why bother**
 - Shorter packets and reports, so fewer tokens.
@@ -38,7 +38,7 @@ BN is not a new database and not a programming language. It is a **notation**: a
 | # | Principle | Enforced by |
 |---|---|---|
 | B1 | **Thin layer, one source of truth.** The compiled `.md` files and `ledger.jsonl` remain the truth. BN files are input/output only, never a second store. | `import`/`export` design; no dual storage |
-| B2 | **Write-side vs read-side.** People and AI workers may author plans and claims. **Only Baton writes results** (verdicts, check results, accept/reject, leases). Result keywords cannot be authored. | Parser rule `E_OUTPUT_ONLY` |
+| B2 | **Write-side vs read-side.** People and AI workers may author plans and claims. **Only Torchpass writes results** (verdicts, check results, accept/reject, leases). Result keywords cannot be authored. | Parser rule `E_OUTPUT_ONLY` |
 | B3 | **One meaning per line.** No hidden defaults. Canonical form prints defaults explicitly (for example `must`). | `bn fmt` |
 | B4 | **Strict, not forgiving.** Unknown keywords or fields are errors. No silent fixes. Formatting may reorder lines but never changes meaning. | Parser + `.strict()` schemas |
 | B5 | **Deterministic.** Same input gives byte-identical output, with stable ordering. Locked tasks are never rewritten. | Golden tests, lock check |
@@ -58,7 +58,7 @@ BN is not a new database and not a programming language. It is a **notation**: a
 | `decision` | owner / planner | `project-memory/decisions/D-xxxx.md` |
 | `report` | AI worker | `project-memory/reports/R-xxxx.md` (the closeout report) |
 
-**Not authorable in BN (render-only, from the ledger):** task locked/unlocked, packet issued, verify runs, check results, claim status, accepted, rejected, escalated, blocked, lease events. These are produced only by Baton commands, which keeps the ledger tamper-evident.
+**Not authorable in BN (render-only, from the ledger):** task locked/unlocked, packet issued, verify runs, check results, claim status, accepted, rejected, escalated, blocked, lease events. These are produced only by Torchpass commands, which keeps the ledger tamper-evident.
 
 **Reserved keywords** (parse error until the schema supports them): `risk`, `review`, `tier`, `lease`.
 
@@ -69,7 +69,7 @@ BN is not a new database and not a programming language. It is a **notation**: a
 ```
 bn 1
 
-task T-next "Add --limit flag to baton task list"
+task T-next "Add --limit flag to torchpass task list"
   touches   src/commands/task.ts, src/cli.ts
   reads     src/commands/task.ts, src/cli.ts, D-0002
   decides   D-0002
@@ -82,12 +82,12 @@ task T-next "Add --limit flag to baton task list"
   check tsc     cmd "npx tsc --noEmit"  covers cli.typecheck
   check secrets no_secrets
   goal """
-  Add a --limit <n> flag to `baton task list` that caps the number printed.
+  Add a --limit <n> flag to `torchpass task list` that caps the number printed.
   Without the flag, all tasks are printed (current behaviour).
   """
   done """
-  - `baton task list --limit 3` prints at most 3 tasks
-  - `baton task list` (no flag) prints all tasks
+  - `torchpass task list --limit 3` prints at most 3 tasks
+  - `torchpass task list` (no flag) prints all tasks
   - typecheck and existing tests pass
   """
 ```
@@ -116,27 +116,27 @@ decision D-next "Commands follow existing pattern: one file per command"
 bn 1
 
 report T-0010 by glm5
-  branch   baton/T-0010-limit-flag
+  branch   torchpass/T-0010-limit-flag
   base     a1b2c3d
   head     9f8e7d6
   claim    "limit flag added to task list"  key cli.task.list.limit
            evidence "test/integration/task-limit.test.ts"
   changed  src/commands/task.ts, src/cli.ts
   notdone  "help text not updated"
-  ask      "Should --limit also apply to `baton log`?"
+  ask      "Should --limit also apply to `torchpass log`?"
 ```
 
 **Read-side output (render-only, never authored):**
 
 ```
-$ baton why T-0003
+$ torchpass why T-0003
 T-0003  REJECTED  2026-10-02   reason: "false completion claim"
   because  r-0004 found failures: tests 2 of 6 failed
   because  c-0007 claimed "All tests pass"  → marked failed by r-0004
   next     follow-up T-0004 created
 ```
 
-Note: IDs for new items use `T-next` / `D-next` so Baton's existing allocator assigns the real ID on import.
+Note: IDs for new items use `T-next` / `D-next` so Torchpass's existing allocator assigns the real ID on import.
 
 ---
 
@@ -206,7 +206,7 @@ globs       = GLOB { "," GLOB } ;
 - `note` → check `description`.
 - `grep` defaults to `must_match`; BN prints `must` or `must-not`.
 - `check ... no_secrets` takes no arguments.
-- A `report` has `by <worker>` which feeds the `worker` field used by `baton workers`.
+- A `report` has `by <worker>` which feeds the `worker` field used by `torchpass workers`.
 
 ---
 
@@ -216,7 +216,7 @@ globs       = GLOB { "," GLOB } ;
 1. Parse BN to an AST with source positions.
 2. Lower the AST to plain objects.
 3. **Validate with the existing zod schemas** (`TaskSchema`, `DecisionSchema`, `ReportSchema`). Reuse the superRefine rules (touches must be POSIX repo-relative with no `..`; forbidden characters in string `cmd`).
-4. Write with the **existing writers/templates** so the output is byte-identical to what `baton task new` or `baton decide` would produce.
+4. Write with the **existing writers/templates** so the output is byte-identical to what `torchpass task new` or `torchpass decide` would produce.
 5. Run the same ID allocation, ledger events, and checks as the existing commands.
 
 **Lock safety:** if a task is `ready` (locked) or its hash is in the ledger, `import` refuses (`E_LOCKED`) unless the existing `unlock` flow is used first.
@@ -234,12 +234,12 @@ globs       = GLOB { "," GLOB } ;
 
 | Command | Does | Writes? |
 |---|---|---|
-| `baton bn check <file>` | Parse + validate + lint. Prints errors/warnings | No |
-| `baton bn fmt <file> [--write]` | Canonical formatting | Only with `--write` |
-| `baton bn import <file>` | Create task/decision/report files via existing creation paths | Yes (same as existing commands) |
-| `baton bn export <T-\|D-\|R-id>` | Print BN for an existing artifact | No |
-| `baton explain <id\|path>` | Plain-English rendering | No |
-| `baton why <T-id>` | Reason chain for a verdict | No |
+| `torchpass bn check <file>` | Parse + validate + lint. Prints errors/warnings | No |
+| `torchpass bn fmt <file> [--write]` | Canonical formatting | Only with `--write` |
+| `torchpass bn import <file>` | Create task/decision/report files via existing creation paths | Yes (same as existing commands) |
+| `torchpass bn export <T-\|D-\|R-id>` | Print BN for an existing artifact | No |
+| `torchpass explain <id\|path>` | Plain-English rendering | No |
+| `torchpass why <T-id>` | Reason chain for a verdict | No |
 
 **MCP (read-only, consistent with the current server):** `bn_check` (validate BN text without writing), `explain`, `why`. Writing stays on the CLI.
 
@@ -278,9 +278,9 @@ src/commands/bn.ts, explain.ts, why.ts    CLI wiring only
 | Code | Message style |
 |---|---|
 | `E_UNKNOWN_KEYWORD` | Line 5: I don't know `touchs`. Did you mean `touches`? |
-| `E_OUTPUT_ONLY` | Line 12: only Baton can write results like `accepted`. Workers report claims; checks decide. |
+| `E_OUTPUT_ONLY` | Line 12: only Torchpass can write results like `accepted`. Workers report claims; checks decide. |
 | `E_DANGLING_REF` | Line 8: `D-0099` doesn't exist. Existing decisions: D-0001, D-0002. |
-| `E_LOCKED` | T-0010 is locked. Unlock it first with `baton task unlock T-0010 --reason ...`. |
+| `E_LOCKED` | T-0010 is locked. Unlock it first with `torchpass task unlock T-0010 --reason ...`. |
 | `E_HIDDEN_CHAR` | Line 3, col 14: there is an invisible character here. Delete and retype it. |
 | `E_FORBIDDEN_CHAR` | Line 9: a command can't contain `;` `&` `|` `$` or backticks. Use the list form: `["npx", "tsc"]`. |
 | `E_BAD_PATH` | Line 4: paths must be repo-relative with `/` and no `..`. |
@@ -319,7 +319,7 @@ src/commands/bn.ts, explain.ts, why.ts    CLI wiring only
 
 **S7 — Round trip.** Export T-0010, import into a scratch repo. → Parsed objects are equal.
 
-**S8 — Explain.** `baton why T-0003` on a task rejected for a false claim. → The chain claim → failed run → reject → follow-up, in plain English.
+**S8 — Explain.** `torchpass why T-0003` on a task rejected for a false claim. → The chain claim → failed run → reject → follow-up, in plain English.
 
 **S9 — Determinism.** Compile the same BN twice. → Byte-identical files and identical hashes.
 
@@ -363,7 +363,7 @@ report T-0010 by <you>
   branch <b>  base <sha>  head <sha>
   claim "what you did" key k evidence "proof"
   changed f1, f2   notdone "..."   ask "..."
-Results (accepted, verdicts, check results) are written by Baton only.
+Results (accepted, verdicts, check results) are written by Torchpass only.
 ```
 
 ---
@@ -376,5 +376,5 @@ Results (accepted, verdicts, check results) are written by Baton only.
 - [ ] No change to existing schemas, templates, or ledger format (L1–L4)
 - [ ] Every new error code has a snapshot test
 - [ ] Round-trip and determinism tests pass on all fixtures
-- [ ] Work done as Baton tasks, each verified with `baton verify` before accept
+- [ ] Work done as Torchpass tasks, each verified with `torchpass verify` before accept
 - [ ] Open decisions and `OWNER-DECISION` values listed in the PR

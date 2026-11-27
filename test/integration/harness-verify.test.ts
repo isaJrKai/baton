@@ -4,12 +4,12 @@
 import { describe, it, expect } from 'vitest';
 import { writeFile, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { createRepo, runBaton } from '../helpers.js';
+import { createRepo, runTorchpass } from '../helpers.js';
 
 async function baseRepo(prefix: string): Promise<string> {
   const repo = await createRepo(prefix);
-  runBaton(['harness', 'enable'], repo);
-  runBaton(['harness', 'init'], repo);
+  runTorchpass(['harness', 'enable'], repo);
+  runTorchpass(['harness', 'init'], repo);
   await rm(path.join(repo, 'AGENTS.md'));
   await rm(path.join(repo, 'CLAUDE.md'));
   await writeFile(path.join(repo, '.baton/harness/rules.md'),
@@ -22,7 +22,7 @@ const ALL_PASS = ['--p1', 'pass', '--p2', 'pass', '--p3', 'pass', '--p4', 'pass'
 describe('harness verify — parity recording (H7)', () => {
   it('recording all five pass → VERIFIED (exit 0); result file stored with hash', async () => {
     const repo = await baseRepo('h4-verify-');
-    const r = runBaton(['harness', 'verify', '--target', 'codex', ...ALL_PASS], repo);
+    const r = runTorchpass(['harness', 'verify', '--target', 'codex', ...ALL_PASS], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('Status: VERIFIED');
     expect(r.stdout).toContain('P1: pass');
@@ -37,7 +37,7 @@ describe('harness verify — parity recording (H7)', () => {
 
   it('a failed task → EXPERIMENTAL (exit 1), loud reason', async () => {
     const repo = await baseRepo('h4-fail-');
-    const r = runBaton(['harness', 'verify', '--target', 'codex', '--p1', 'pass', '--p2', 'fail'], repo);
+    const r = runTorchpass(['harness', 'verify', '--target', 'codex', '--p1', 'pass', '--p2', 'fail'], repo);
     expect(r.code).toBe(1);
     expect(r.stdout).toContain('Status: EXPERIMENTAL');
     expect(r.stdout).toContain('P2: fail');
@@ -46,13 +46,13 @@ describe('harness verify — parity recording (H7)', () => {
 
   it('partial recording stays experimental and lists what is missing', async () => {
     const repo = await baseRepo('h4-partial-');
-    const r = runBaton(['harness', 'verify', '--target', 'claude', '--p1', 'pass', '--p2', 'pass'], repo);
+    const r = runTorchpass(['harness', 'verify', '--target', 'claude', '--p1', 'pass', '--p2', 'pass'], repo);
     expect(r.code).toBe(1);
     expect(r.stdout).toContain('Status: EXPERIMENTAL');
     expect(r.stdout).toContain('3 not recorded');
 
     // later recording completes the suite → verified (results merge, not replace)
-    const r2 = runBaton(['harness', 'verify', '--target', 'claude',
+    const r2 = runTorchpass(['harness', 'verify', '--target', 'claude',
       '--p3', 'pass', '--p4', 'pass', '--p5', 'pass'], repo);
     expect(r2.code).toBe(0);
     expect(r2.stdout).toContain('Status: VERIFIED');
@@ -62,14 +62,14 @@ describe('harness verify — parity recording (H7)', () => {
 
   it('status display: targets start experimental; verify (no flags) shows the table', async () => {
     const repo = await baseRepo('h4-status-');
-    const before = runBaton(['harness', 'verify'], repo);
+    const before = runTorchpass(['harness', 'verify'], repo);
     expect(before.code).toBe(1);
     expect(before.stdout).toContain('EXPERIMENTAL');
     expect(before.stdout).toContain('parity suite never recorded');
     expect(before.stdout).toContain('P1, P2, P3, P4, P5');
 
-    runBaton(['harness', 'verify', '--target', 'codex', ...ALL_PASS], repo);
-    const after = runBaton(['harness', 'verify'], repo);
+    runTorchpass(['harness', 'verify', '--target', 'codex', ...ALL_PASS], repo);
+    const after = runTorchpass(['harness', 'verify'], repo);
     expect(after.stdout).toContain('codex');
     expect(after.stdout).toContain('VERIFIED');
     expect(after.stdout).toContain('claude'); // still experimental
@@ -78,35 +78,35 @@ describe('harness verify — parity recording (H7)', () => {
 
   it('staleness: harness change after recording → experimental again (§8)', async () => {
     const repo = await baseRepo('h4-stale-');
-    runBaton(['harness', 'verify', '--target', 'codex', ...ALL_PASS], repo);
-    const ok = runBaton(['harness', 'verify', '--target', 'codex'], repo);
+    runTorchpass(['harness', 'verify', '--target', 'codex', ...ALL_PASS], repo);
+    const ok = runTorchpass(['harness', 'verify', '--target', 'codex'], repo);
     expect(ok.code).toBe(0);
     expect(ok.stdout).toContain('VERIFIED');
 
     // owner edits the canonical harness → recorded hash is stale
     await writeFile(path.join(repo, '.baton/harness/rules.md'),
       '# Project rules\n\n- Run the test suite before claiming done.\n- New rule appeared.\n\n');
-    const stale = runBaton(['harness', 'verify', '--target', 'codex'], repo);
+    const stale = runTorchpass(['harness', 'verify', '--target', 'codex'], repo);
     expect(stale.code).toBe(1);
     expect(stale.stdout).toContain('EXPERIMENTAL');
     expect(stale.stdout).toContain('harness changed');
 
     // re-verify restores verified with the new hash
-    const reverified = runBaton(['harness', 'verify', '--target', 'codex', ...ALL_PASS], repo);
+    const reverified = runTorchpass(['harness', 'verify', '--target', 'codex', ...ALL_PASS], repo);
     expect(reverified.code).toBe(0);
     expect(reverified.stdout).toContain('VERIFIED');
   });
 
   it('invalid outcome values are rejected cleanly', async () => {
     const repo = await baseRepo('h4-badval-');
-    const r = runBaton(['harness', 'verify', '--target', 'codex', '--p1', 'yes'], repo);
+    const r = runTorchpass(['harness', 'verify', '--target', 'codex', '--p1', 'yes'], repo);
     expect(r.code).toBe(2);
     expect(r.stderr).toContain('pass | fail | skipped');
   });
 
   it('verify requires the harness_adapter flag', async () => {
     const repo = await createRepo('h4-flag-');
-    const r = runBaton(['harness', 'verify'], repo);
+    const r = runTorchpass(['harness', 'verify'], repo);
     expect(r.code).toBe(4);
     expect(r.stderr).toContain('harness_adapter flag is OFF');
   });
@@ -115,23 +115,23 @@ describe('harness verify — parity recording (H7)', () => {
 describe('verified/experimental labels surface in build output', () => {
   it('build shows Status (target): EXPERIMENTAL until parity passes, VERIFIED after', async () => {
     const repo = await baseRepo('h4-buildlabel-');
-    const first = runBaton(['harness', 'build', '--target', 'codex'], repo);
+    const first = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(first.code).toBe(0);
     expect(first.stdout).toContain('Status (codex): EXPERIMENTAL');
     expect(first.stdout).toContain('parity 0/5');
 
-    runBaton(['harness', 'verify', '--target', 'codex', ...ALL_PASS], repo);
-    const second = runBaton(['harness', 'build', '--target', 'codex'], repo);
+    runTorchpass(['harness', 'verify', '--target', 'codex', ...ALL_PASS], repo);
+    const second = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(second.stdout).toContain('Status (codex): VERIFIED');
     expect(second.stdout).toContain('parity 5/5');
   });
 
   it('docs_verified stamps through verify --docs-verified and shows in status', async () => {
     const repo = await baseRepo('h4-docs-');
-    runBaton(['harness', 'verify', '--target', 'codex', ...ALL_PASS, '--docs-verified', '2025-01-15'], repo);
+    runTorchpass(['harness', 'verify', '--target', 'codex', ...ALL_PASS, '--docs-verified', '2025-01-15'], repo);
     const spec = await readFile(path.join(repo, '.baton/harness/targets/codex.yaml'), 'utf8');
     expect(spec).toContain('docs_verified: "2025-01-15"');
-    const status = runBaton(['harness', 'verify', '--target', 'codex'], repo);
+    const status = runTorchpass(['harness', 'verify', '--target', 'codex'], repo);
     expect(status.stdout).toContain('docs_verified: 2025-01-15');
   });
 });

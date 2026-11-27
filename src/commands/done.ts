@@ -1,4 +1,4 @@
-// v1.3.0 — baton done: the computable definition of "the work is complete".
+// v1.3.0 — torchpass done: the computable definition of "the work is complete".
 //
 // This is the orchestrator's terminal signal. Completion is not a feeling, it
 // is a checklist over the ledger and the repo:
@@ -174,7 +174,7 @@ export async function done(repoRoot: string): Promise<DoneResult> {
   });
 
   // ---- G8 (Phase H5 §7): high-risk tasks carry verification records ----
-  // Defense in depth: `baton accept` enforces this at accept time when
+  // Defense in depth: `torchpass accept` enforces this at accept time when
   // harness_adapter is ON; G8 re-checks every high-risk task at closeout.
   // Flag OFF → the gate passes with an honest detail line (phase disabled).
   {
@@ -208,7 +208,7 @@ export async function done(repoRoot: string): Promise<DoneResult> {
         id: 'G8',
         label: 'High-risk tasks have verification records',
         pass: true,
-        detail: 'harness_adapter OFF — gate skipped (enable: baton harness enable)',
+        detail: 'harness_adapter OFF — gate skipped (enable: torchpass harness enable)',
       });
     }
   }
@@ -218,7 +218,7 @@ export async function done(repoRoot: string): Promise<DoneResult> {
 
 export function formatDoneOutput(result: DoneResult): string {
   const lines: string[] = [];
-  lines.push(result.done ? 'BATON: DONE' : 'BATON: NOT DONE');
+  lines.push(result.done ? 'TORCHPASS: DONE' : 'TORCHPASS: NOT DONE');
   lines.push('');
   for (const g of result.gates) {
     lines.push(`  [${g.pass ? 'PASS' : 'FAIL'}] ${g.id} ${g.label}`);
@@ -226,7 +226,7 @@ export function formatDoneOutput(result: DoneResult): string {
   }
   if (!result.done) {
     lines.push('');
-    lines.push('Complete the failing gates, then re-run baton done.');
+    lines.push('Complete the failing gates, then re-run torchpass done.');
   }
   return lines.join('\n');
 }

@@ -1,6 +1,6 @@
-// baton search — dual mode (v1.3):
-//   baton search <query>          → BM25 retrieval over repo files (retrieval engine)
-//   baton search [--task] [--type] [--last N] [--limit] [--offset]
+// torchpass search — dual mode (v1.3):
+//   torchpass search <query>          → BM25 retrieval over repo files (retrieval engine)
+//   torchpass search [--task] [--type] [--last N] [--limit] [--offset]
 //                                 → ledger event filter (P1, v1.2 §6)
 // Both are read-only.
 import { readLedger } from '../io/ledger-file.js';
@@ -15,7 +15,7 @@ async function loadPolicy(repoRoot: string): Promise<Policy> {
     const text = await readFile(path.join(repoRoot, '.baton/policy.yml'), 'utf8');
     return PolicySchema.parse(yaml.parse(text));
   } catch {
-    // No (or malformed) baton policy — retrieval still works with schema defaults.
+    // No (or malformed) torchpass policy — retrieval still works with schema defaults.
     // never_include + default secret patterns stay active; read-only, so safe.
     return PolicySchema.parse({ baton_version: 1 });
   }

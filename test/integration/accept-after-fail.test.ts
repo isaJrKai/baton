@@ -20,11 +20,11 @@ import { rm } from 'node:fs/promises';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { createRepo, runBaton, gitSync, setupTask, writeReport } from '../helpers.js';
+import { createRepo, runTorchpass, gitSync, setupTask, writeReport } from '../helpers.js';
 
 const repos: string[] = [];
 async function freshRepo(): Promise<string> {
-  const dir = await createRepo('baton-accept-after-fail-');
+  const dir = await createRepo('torchpass-accept-after-fail-');
   repos.push(dir);
   return dir;
 }
@@ -41,23 +41,23 @@ describe('accept refuses to bind a failed verify verdict', () => {
       { id: 'scope', type: 'diff_scope', allow: ['src/**'] },
       { id: 'secrets', type: 'no_secrets' },
     ]);
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     gitSync('git add -A && git commit -m "ready" --allow-empty', repoDir);
 
     // Pass 1: honest commit verifies ALL_PASS → status in_review.
-    gitSync('git checkout -b baton/T-0001-test', repoDir);
+    gitSync('git checkout -b torchpass/T-0001-test', repoDir);
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/impl.ts'), 'export const impl = () => 1;\n');
     gitSync('git add -A && git commit -m "worker output"', repoDir);
     await writeReport(repoDir, 'T-0001', ['src/impl.ts']);
     gitSync('git checkout main', repoDir);
-    const v1 = runBaton(['verify', 'T-0001'], repoDir);
+    const v1 = runTorchpass(['verify', 'T-0001'], repoDir);
     expect(v1.code).toBe(0);
     expect(v1.stdout).toContain('ALL_PASS');
     gitSync('git add -A && git commit -m "ledger: verify pass" --allow-empty', repoDir);
 
     // Pass 2: the rework reintroduces a secret-pattern string → HAS_FAILURES.
-    gitSync('git checkout baton/T-0001-test', repoDir);
+    gitSync('git checkout torchpass/T-0001-test', repoDir);
     await writeFile(
       path.join(repoDir, 'src/impl.ts'),
       'export const impl = () => 1;\nexport const keyId = "AKIAQZ3V7N2KX9PQM4RT";\n',
@@ -66,13 +66,13 @@ describe('accept refuses to bind a failed verify verdict', () => {
     await writeReport(repoDir, 'T-0001', ['src/impl.ts']);
     const failingHead = gitSync('git rev-parse HEAD', repoDir);
     gitSync('git checkout main', repoDir);
-    const v2 = runBaton(['verify', 'T-0001'], repoDir);
+    const v2 = runTorchpass(['verify', 'T-0001'], repoDir);
     expect(v2.code).toBe(6);
     expect(v2.stdout).toContain('HAS_FAILURES');
     gitSync('git add -A && git commit -m "ledger: verify fail" --allow-empty', repoDir);
 
     // The exploit: accept still bound the failing head.
-    const a = runBaton(['accept', 'T-0001'], repoDir);
+    const a = runTorchpass(['accept', 'T-0001'], repoDir);
     expect(a.code).toBe(4);
     // Honest refusal: the replay fix demotes to needs_work, so the status gate
     // fires (the verdict gate would also refuse, even under --override).
@@ -91,21 +91,21 @@ describe('accept refuses to bind a failed verify verdict', () => {
       { id: 'scope', type: 'diff_scope', allow: ['src/**'] },
       { id: 'secrets', type: 'no_secrets' },
     ]);
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     gitSync('git add -A && git commit -m "ready" --allow-empty', repoDir);
 
-    gitSync('git checkout -b baton/T-0001-test', repoDir);
+    gitSync('git checkout -b torchpass/T-0001-test', repoDir);
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/impl.ts'), 'export const impl = () => 1;\n');
     gitSync('git add -A && git commit -m "worker output"', repoDir);
     await writeReport(repoDir, 'T-0001', ['src/impl.ts']);
     gitSync('git checkout main', repoDir);
-    const v1 = runBaton(['verify', 'T-0001'], repoDir);
+    const v1 = runTorchpass(['verify', 'T-0001'], repoDir);
     expect(v1.code).toBe(0);
     gitSync('git add -A && git commit -m "ledger: verify pass" --allow-empty', repoDir);
 
     // Break it: failing re-verify (needs_work after fix).
-    gitSync('git checkout baton/T-0001-test', repoDir);
+    gitSync('git checkout torchpass/T-0001-test', repoDir);
     await writeFile(
       path.join(repoDir, 'src/impl.ts'),
       'export const impl = () => 1;\nexport const keyId = "AKIAQZ3V7N2KX9PQM4RT";\n',
@@ -113,27 +113,27 @@ describe('accept refuses to bind a failed verify verdict', () => {
     gitSync('git add -A && git commit -m "rework (leaks a key)"', repoDir);
     await writeReport(repoDir, 'T-0001', ['src/impl.ts']);
     gitSync('git checkout main', repoDir);
-    const v2 = runBaton(['verify', 'T-0001'], repoDir);
+    const v2 = runTorchpass(['verify', 'T-0001'], repoDir);
     expect(v2.code).toBe(6);
     gitSync('git add -A && git commit -m "ledger: verify fail" --allow-empty', repoDir);
 
     // Refuses while the latest verdict is a failure...
-    const a1 = runBaton(['accept', 'T-0001'], repoDir);
+    const a1 = runTorchpass(['accept', 'T-0001'], repoDir);
     expect(a1.code).toBe(4);
 
     // ...then the honest fix: remove the leak, re-verify ALL_PASS, accept.
-    gitSync('git checkout baton/T-0001-test', repoDir);
+    gitSync('git checkout torchpass/T-0001-test', repoDir);
     await writeFile(path.join(repoDir, 'src/impl.ts'), 'export const impl = () => 1;\n');
     gitSync('git add -A && git commit -m "rework: remove the leak"', repoDir);
     await writeReport(repoDir, 'T-0001', ['src/impl.ts']);
     const fixedHead = gitSync('git rev-parse HEAD', repoDir);
     gitSync('git checkout main', repoDir);
-    const v3 = runBaton(['verify', 'T-0001'], repoDir);
+    const v3 = runTorchpass(['verify', 'T-0001'], repoDir);
     expect(v3.code).toBe(0);
     expect(v3.stdout).toContain('ALL_PASS');
     gitSync('git add -A && git commit -m "ledger: verify fixed" --allow-empty', repoDir);
 
-    const a2 = runBaton(['accept', 'T-0001'], repoDir);
+    const a2 = runTorchpass(['accept', 'T-0001'], repoDir);
     expect(a2.code).toBe(0);
     expect(a2.stdout).toContain(fixedHead.slice(0, 12));
   });

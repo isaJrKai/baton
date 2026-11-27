@@ -19,10 +19,10 @@ interface McpResponse {
 }
 
 async function makeTempRepo(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'baton-mcp-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'torchpass-mcp-'));
   execSync('git init -b main', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.email test@baton.local', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.name "Baton Test"', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.email test@torchpass.local', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.name "Torchpass Test"', { cwd: dir, stdio: 'pipe' });
   await writeFile(path.join(dir, 'README.md'), '# test\n');
   execSync('git add -A && git commit -m "init"', { cwd: dir, stdio: 'pipe' });
   return dir;
@@ -49,7 +49,7 @@ async function mcpExchange(repoDir: string, requests: object[]): Promise<McpResp
   });
 }
 
-describe('Stage 5: baton mcp (stdio JSON-RPC)', () => {
+describe('Stage 5: torchpass mcp (stdio JSON-RPC)', () => {
   let repoDir: string;
 
   beforeEach(async () => {
@@ -64,7 +64,7 @@ describe('Stage 5: baton mcp (stdio JSON-RPC)', () => {
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
     ]);
     expect(init.id).toBe(1);
-    expect(init.result?.serverInfo?.name).toBe('baton');
+    expect(init.result?.serverInfo?.name).toBe('torchpass');
     expect(init.result?.protocolVersion).toBeTruthy();
   });
 
@@ -118,7 +118,7 @@ describe('Stage 5: baton mcp (stdio JSON-RPC)', () => {
     const nextTask = byId.get(10);
     expect(nextTask?.result?.content?.[0]?.text).toContain('No eligible task');
     const projDone = byId.get(11);
-    expect(projDone?.result?.content?.[0]?.text).toContain('BATON: NOT DONE');
+    expect(projDone?.result?.content?.[0]?.text).toContain('TORCHPASS: NOT DONE');
     const fileSearch = byId.get(12);
     expect(fileSearch?.result?.content?.[0]?.text).toContain('README.md');
     const workerList = byId.get(13);

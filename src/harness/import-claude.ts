@@ -8,7 +8,7 @@
 // proposed canonical file contents; the command layer decides what to write.
 // Tool folders (.claude/, .mcp.json) are read-only here (addendum §6 T1).
 //
-// Vendor-format notes: Claude Code formats below reflect the formats Baton's
+// Vendor-format notes: Claude Code formats below reflect the formats Torchpass's
 // own repo already carries (AGENTS.md/CLAUDE.md pointer blocks) plus the
 // documented settings schema. Anything the vendor changes breaks this parser
 // loudly (validation errors), never silently (H10).
@@ -112,8 +112,8 @@ export async function importClaude(repoRoot: string): Promise<ImportResult> {
   const problems: string[] = [];
 
   // ---------- 1. Rules from CLAUDE.md (fallback AGENTS.md) ----------
-  // A file that only carries Baton's pointer block (baton init) is NOT a
-  // Claude setup — skip it rather than re-importing Baton's own instructions.
+  // A file that only carries Torchpass's pointer block (torchpass init) is NOT a
+  // Claude setup — skip it rather than re-importing Torchpass's own instructions.
   const ruleCandidates = [
     ...(await exists(path.join(repoRoot, 'CLAUDE.md'))) ? ['CLAUDE.md'] : [],
     ...(await exists(path.join(repoRoot, 'AGENTS.md'))) ? ['AGENTS.md'] : [],

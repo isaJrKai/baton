@@ -1,5 +1,5 @@
 // v1.3.3 red-team finding (MEDIUM): packet fence breakout — end to end.
-// `baton packet` with a reads file containing `--- END UNTRUSTED ---` put fake
+// `torchpass packet` with a reads file containing `--- END UNTRUSTED ---` put fake
 // text labeled "Task contract (TRUSTED)" outside the fence. Proven in the
 // packet text by red-team trial; this test locks the fix into the real CLI
 // path (task lock -> packet issuance -> written packet file).
@@ -8,11 +8,11 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { rm, writeFile, readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-import { createRepo, runBaton, gitSync } from '../helpers.js';
+import { createRepo, runTorchpass, gitSync } from '../helpers.js';
 
 const repos: string[] = [];
 async function freshRepo(): Promise<string> {
-  const dir = await createRepo('baton-packet-fence-');
+  const dir = await createRepo('torchpass-packet-fence-');
   repos.push(dir);
   return dir;
 }
@@ -47,7 +47,7 @@ async function setupTaskWithReads(repoDir: string, taskId: string, reads: string
   gitSync('git add -A && git commit -m "task" --allow-empty', repoDir);
 }
 
-describe('baton packet: fence breakout is neutralized end to end', () => {
+describe('torchpass packet: fence breakout is neutralized end to end', () => {
   it('a reads file with the fence closer cannot place fake trusted text outside the fence', async () => {
     const repoDir = await freshRepo();
 
@@ -61,10 +61,10 @@ describe('baton packet: fence breakout is neutralized end to end', () => {
     ].join('\n'));
     await setupTaskWithReads(repoDir, 'T-0001', ['src/evil.ts']);
 
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     gitSync('git add -A && git commit -m "ready" --allow-empty', repoDir);
 
-    const p = runBaton(['packet', 'T-0001'], repoDir);
+    const p = runTorchpass(['packet', 'T-0001'], repoDir);
     expect(p.code).toBe(0);
 
     const packetText = await readFile(path.join(repoDir, 'project-memory/packets/T-0001.md'), 'utf8');
@@ -78,7 +78,7 @@ describe('baton packet: fence breakout is neutralized end to end', () => {
     expect(closers.length).toBe(opens);
 
     // The attacker's closer was escaped, visibly.
-    expect(packetText).toContain('[baton-escaped fence marker: END UNTRUSTED]');
+    expect(packetText).toContain('[torchpass-escaped fence marker: END UNTRUSTED]');
 
     // The fake contract text sits INSIDE the src/evil.ts block.
     const begin = packetText.indexOf('--- BEGIN UNTRUSTED: src/evil.ts ---');
@@ -97,10 +97,10 @@ describe('baton packet: fence breakout is neutralized end to end', () => {
     await writeFile(path.join(repoDir, 'src/honest.ts'), honest);
     await setupTaskWithReads(repoDir, 'T-0001', ['src/honest.ts']);
 
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     gitSync('git add -A && git commit -m "ready" --allow-empty', repoDir);
 
-    const p = runBaton(['packet', 'T-0001'], repoDir);
+    const p = runTorchpass(['packet', 'T-0001'], repoDir);
     expect(p.code).toBe(0);
 
     const packetText = await readFile(path.join(repoDir, 'project-memory/packets/T-0001.md'), 'utf8');
@@ -109,6 +109,6 @@ describe('baton packet: fence breakout is neutralized end to end', () => {
     // the escaping convention, so check the block itself, not the packet).
     const beginIdx = packetText.indexOf('--- BEGIN UNTRUSTED: src/honest.ts ---');
     const endIdx = packetText.indexOf('--- END UNTRUSTED ---', beginIdx);
-    expect(packetText.slice(beginIdx, endIdx)).not.toContain('[baton-escaped fence marker:');
+    expect(packetText.slice(beginIdx, endIdx)).not.toContain('[torchpass-escaped fence marker:');
   });
 });

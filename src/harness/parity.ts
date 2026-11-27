@@ -2,9 +2,9 @@
 //
 // H7: a target is "verified" only after its parity suite passes. Anything
 // else is labelled experimental — including after a harness change (stale
-// results) or a vendor update. Baton cannot drive the vendor tools itself:
+// results) or a vendor update. Torchpass cannot drive the vendor tools itself:
 // the five tasks are executed by the owner/operator in the real tool, and
-// `baton harness verify` records the evidence (H10 — honest limits).
+// `torchpass harness verify` records the evidence (H10 — honest limits).
 //
 // Results live in .baton/harness/parity/results-<target>.json and carry the
 // hash of the canonical harness they were recorded against.

@@ -1,4 +1,4 @@
-// v1.3.0 — baton lease: area leases for deterministic multi-worker dispatch.
+// v1.3.0 — torchpass lease: area leases for deterministic multi-worker dispatch.
 //
 // The orchestrator's job is scheduling, not judgment. Leases are the
 // scheduling primitive: a worker (or the orchestrator on its behalf) takes an
@@ -75,7 +75,7 @@ export async function leaseTake(
   for (const lease of active) {
     if (lease.task === taskId) {
       const err = new Error(
-        `task ${taskId} already holds an active lease (worker: ${lease.worker}, expires ${lease.expiresAt}). Release it first: baton lease release ${taskId} --reason "re-take"`
+        `task ${taskId} already holds an active lease (worker: ${lease.worker}, expires ${lease.expiresAt}). Release it first: torchpass lease release ${taskId} --reason "re-take"`
       );
       (err as Error & { exitCode?: number }).exitCode = 5;
       throw err;

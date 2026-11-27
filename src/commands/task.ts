@@ -1,12 +1,12 @@
-// baton task command. Spec §5.4 + §6.3.
-// baton task new "<title>" [--touches "<globs>"] [--depends <T-id>] — creates a draft task
-// baton task ready <T-id> — locks the task (writes task_locked event with hash + base_commit)
-// baton task list [--status <s>] — lists tasks with derived status
-// baton task show <T-id> — prints task file
-// baton task lint <T-id> — checks for check strength (P0-13)
-// baton task block <T-id> --reason "<text>" — blocks task (P0-2: stores prior_status)
-// baton task unblock <T-id> --reason "<text>" — restores to prior_status
-// baton task unlock <T-id> --reason "<text>" — returns to draft (for re-ready)
+// torchpass task command. Spec §5.4 + §6.3.
+// torchpass task new "<title>" [--touches "<globs>"] [--depends <T-id>] — creates a draft task
+// torchpass task ready <T-id> — locks the task (writes task_locked event with hash + base_commit)
+// torchpass task list [--status <s>] — lists tasks with derived status
+// torchpass task show <T-id> — prints task file
+// torchpass task lint <T-id> — checks for check strength (P0-13)
+// torchpass task block <T-id> --reason "<text>" — blocks task (P0-2: stores prior_status)
+// torchpass task unblock <T-id> --reason "<text>" — restores to prior_status
+// torchpass task unlock <T-id> --reason "<text>" — returns to draft (for re-ready)
 import { readFile, writeFile, readdir, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import * as yaml from 'yaml';
@@ -168,7 +168,7 @@ export async function taskReady(
     if (backslashGlobs.length > 0) {
       const err = new Error(
         `touches/reads globs must use POSIX forward slashes (backslashes found: ${backslashGlobs.join(', ')}). ` +
-        'Edit the task file, commit, then run baton task ready again.'
+        'Edit the task file, commit, then run torchpass task ready again.'
       );
       (err as Error & { exitCode?: number }).exitCode = 4;
       throw err;
@@ -178,7 +178,7 @@ export async function taskReady(
     const relPath = `project-memory/tasks/${taskId}.md`;
     const existsOnBase = await fileExistsAtRef(repoRoot, baseBranch, relPath);
     if (!existsOnBase) {
-      const err = new Error(`task file ${taskId}.md is not committed on ${baseBranch}. Commit it before baton task ready.`);
+      const err = new Error(`task file ${taskId}.md is not committed on ${baseBranch}. Commit it before torchpass task ready.`);
       (err as Error & { exitCode?: number }).exitCode = 4;
       throw err;
     }
@@ -378,7 +378,7 @@ export async function taskShow(repoRoot: string, taskId: string): Promise<string
         const models = await loadModels(repoRoot);
         const advice = routingAdvice(risk, models);
         if (advice.lines.length > 0) {
-          text += '\n\n<!-- baton routing advisory (advisory in v1) -->\n' + advice.lines.map(l => `<!-- ${l} -->`).join('\n') + '\n';
+          text += '\n\n<!-- torchpass routing advisory (advisory in v1) -->\n' + advice.lines.map(l => `<!-- ${l} -->`).join('\n') + '\n';
         }
       }
     }

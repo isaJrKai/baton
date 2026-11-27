@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { rm, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { runBaton, gitSync, setupTask, writeReport, createRepo } from '../helpers.js';
+import { runTorchpass, gitSync, setupTask, writeReport, createRepo } from '../helpers.js';
 
 const POLICY = `baton_version: 1
 default_branch: main
@@ -25,7 +25,7 @@ describe('v1.3.2: cmd run as argv array', () => {
   let repoDir: string;
 
   beforeEach(async () => {
-    repoDir = await createRepo('baton-cmd-argv-');
+    repoDir = await createRepo('torchpass-cmd-argv-');
     await writeFile(path.join(repoDir, '.baton', 'policy.yml'), POLICY);
     gitSync('git add -A && git commit -m "policy"', repoDir);
   });
@@ -39,14 +39,14 @@ describe('v1.3.2: cmd run as argv array', () => {
       { id: 'scope', type: 'diff_scope', allow: ['src/**'] },
       ...checks,
     ]);
-    runBaton(['task', 'ready', taskId], repoDir);
+    runTorchpass(['task', 'ready', taskId], repoDir);
     gitSync('git add -A && git commit -m "task ready"', repoDir);
-    gitSync(`git checkout -b baton/${taskId}-test`, repoDir);
+    gitSync(`git checkout -b torchpass/${taskId}-test`, repoDir);
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
     await writeFile(path.join(repoDir, 'src', 'feature.ts'), 'export const ok = true;\n');
     gitSync('git add -A && git commit -m "worker output"', repoDir);
     await writeReport(repoDir, taskId, ['src/feature.ts']);
-    return runBaton(['verify', taskId], repoDir);
+    return runTorchpass(['verify', taskId], repoDir);
   }
 
   it('array run executes with tokens verbatim (quoted arg survives)', async () => {
@@ -77,7 +77,7 @@ describe('v1.3.2: cmd run as argv array', () => {
     ]);
     // The task ready gate uses the same token matcher as verify — it refuses
     // the task before any worker can pick it up.
-    const ready = runBaton(['task', 'ready', 'T-0003'], repoDir);
+    const ready = runTorchpass(['task', 'ready', 'T-0003'], repoDir);
     expect(ready.code).toBe(5);
     const output = ready.stdout + ready.stderr;
     expect(output).toContain('not on allowlist');

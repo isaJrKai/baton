@@ -36,7 +36,7 @@ protected_paths:
   - "test/**"
 `;
 
-function runBaton(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
+function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
   const ledgerWriteCommands = new Set(['verify', 'accept', 'reject', 'packet', 'report-check', 'decide']);
   const ledgerWriteTaskSubs = new Set(['ready', 'block', 'unblock', 'unlock']);
   let isLedgerWrite = false;
@@ -66,10 +66,10 @@ function gitSync(cmd: string, cwd: string): string {
 }
 
 async function setupRepo(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'baton-protected-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'torchpass-protected-'));
   gitSync('git init -b main', dir);
-  gitSync('git config user.email test@baton.local', dir);
-  gitSync('git config user.name "Baton Test"', dir);
+  gitSync('git config user.email test@torchpass.local', dir);
+  gitSync('git config user.name "Torchpass Test"', dir);
   await writeFile(path.join(dir, 'README.md'), '# test\n');
   // The LOCKED test the worker is judged by: passes, and is distinguishable
   // from the worker's rewrite (which exits 1).
@@ -118,7 +118,7 @@ async function setupTask(repoDir: string, opts: { allowProtected?: boolean; extr
 async function workerEditsTests(repoDir: string, opts: { addExtraTest?: boolean } = {}): Promise<void> {
   // Worker branch: writes the in-scope source file AND rewrites the test it
   // will be judged by (inside touches scope, so diff_scope alone permits it).
-  gitSync('git checkout -b baton/T-0001-test', repoDir);
+  gitSync('git checkout -b torchpass/T-0001-test', repoDir);
   await mkdir(path.join(repoDir, 'src'), { recursive: true });
   await writeFile(path.join(repoDir, 'src', 'feature.ts'), 'export const feature = 1;\n');
   await writeFile(path.join(repoDir, 'test', 'check.js'), 'process.exit(1);\n'); // worker's "test"
@@ -137,7 +137,7 @@ async function workerEditsTests(repoDir: string, opts: { addExtraTest?: boolean 
     'baton_version: 1',
     'task: T-0001',
     'worker: test',
-    'branch: baton/T-0001-test',
+    'branch: torchpass/T-0001-test',
     `base_commit: ${baseCommit.slice(0, 40)}`,
     `head_commit: ${head.slice(0, 40)}`,
     'claims: []',
@@ -167,11 +167,11 @@ describe('v1.3.1: verify judges workers by the locked tests', () => {
 
   it('worker rewrote the test in scope: checks run on base version, protected_paths fails', async () => {
     await setupTask(repoDir, { allowProtected: false });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     gitSync('git add -A && git commit -m "task ready"', repoDir);
     await workerEditsTests(repoDir);
 
-    const r = runBaton(['verify', 'T-0001'], repoDir);
+    const r = runTorchpass(['verify', 'T-0001'], repoDir);
     // The cmd check ran the LOCKED base test (exit 0) — not the worker's exit-1 rewrite.
     expect(r.stdout).toMatch(/tests\s+cmd\s+behavior\s+PASS/);
     // The tampering is visible and fails the verdict.
@@ -183,11 +183,11 @@ describe('v1.3.1: verify judges workers by the locked tests', () => {
 
   it('same diff with allow_protected: judged by worker versions, cmd check honestly fails', async () => {
     await setupTask(repoDir, { allowProtected: true });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     gitSync('git add -A && git commit -m "task ready"', repoDir);
     await workerEditsTests(repoDir);
 
-    const r = runBaton(['verify', 'T-0001'], repoDir);
+    const r = runTorchpass(['verify', 'T-0001'], repoDir);
     // Explicit opt-in: checks run against the worker's own test (exit 1) — fail.
     expect(r.stdout).toMatch(/tests\s+cmd\s+behavior\s+FAIL/);
     expect(r.stdout).toContain('protected_paths');
@@ -198,10 +198,10 @@ describe('v1.3.1: verify judges workers by the locked tests', () => {
 
   it('worker leaves protected files alone: no protected_paths row, all_pass', async () => {
     await setupTask(repoDir, { allowProtected: false });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     gitSync('git add -A && git commit -m "task ready"', repoDir);
 
-    gitSync('git checkout -b baton/T-0001-test', repoDir);
+    gitSync('git checkout -b torchpass/T-0001-test', repoDir);
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
     await writeFile(path.join(repoDir, 'src', 'feature.ts'), 'export const feature = 1;\n');
     const baseCommit = gitSync('git rev-parse main', repoDir);
@@ -213,7 +213,7 @@ describe('v1.3.1: verify judges workers by the locked tests', () => {
       'baton_version: 1',
       'task: T-0001',
       'worker: test',
-      'branch: baton/T-0001-test',
+      'branch: torchpass/T-0001-test',
       `base_commit: ${baseCommit.slice(0, 40)}`,
       `head_commit: ${head.slice(0, 40)}`,
       'claims: []',
@@ -228,7 +228,7 @@ describe('v1.3.1: verify judges workers by the locked tests', () => {
     ].join('\n'));
     gitSync('git add -A && git commit -m "report"', repoDir);
 
-    const r = runBaton(['verify', 'T-0001'], repoDir);
+    const r = runTorchpass(['verify', 'T-0001'], repoDir);
     expect(r.stdout).not.toContain('protected_paths');
     expect(r.stdout).toContain('Verdict: ALL_PASS');
     expect(r.code).toBe(0);
@@ -236,11 +236,11 @@ describe('v1.3.1: verify judges workers by the locked tests', () => {
 
   it('worker-ADDED protected file is removed from the worktree before checks', async () => {
     await setupTask(repoDir, { allowProtected: false, extraFileExistsCheck: true });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     gitSync('git add -A && git commit -m "task ready"', repoDir);
     await workerEditsTests(repoDir, { addExtraTest: true });
 
-    const r = runBaton(['verify', 'T-0001'], repoDir);
+    const r = runTorchpass(['verify', 'T-0001'], repoDir);
     // The added test file did not exist at the merge-base — verify strips it
     // from the worktree, so the file_exists(exists:false) check passes.
     expect(r.stdout).toMatch(/no_extra_test\s+file_exists\s+artifact\s+PASS/);

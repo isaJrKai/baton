@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.4.0 — Renamed baton → torchpass
+
+The npm name `baton` was already taken by an unrelated package, so the
+published name and command are now `torchpass`. Shallow rename by design:
+
+- npm package + `bin` + all user-facing strings, help text, worker prompts,
+  docs, and the GitHub Action now say torchpass; CLI banners (`TORCHPASS:
+  DONE`, `TORCHPASS GATE: PASS`) changed with tests kept in sync.
+- Worker branch convention is now `torchpass/<TASK_ID>-<slug>`; legacy
+  `baton/<TASK_ID>-*` branches are still auto-detected by verify.
+- On-disk format is UNCHANGED for zero-migration compat: the `.baton/`
+  directory, `baton_version: 1` manifests, and `baton:generated|start|end|ci`
+  pointer markers keep their names.
+- BN stays "Baton Notation" (language proper noun, like JSON); the `bn`
+  command is unchanged.
+
+Historical documents (spec v1.1 + addendum, stage-0 report, old CHANGELOG
+entries, project-memory audit records) intentionally keep the old name.
+
 ## 1.3.4 — Fixes found during BN L1 (E2E + CI red-team pass)
 
 ### fix: `decide accept|reject --allow-branch` was silently ignored

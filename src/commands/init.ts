@@ -1,6 +1,6 @@
-// baton init command. Spec §5.4. Idempotent.
+// torchpass init command. Spec §5.4. Idempotent.
 // Creates folders, templates, .baton/policy.yml, pointer block, gitignore/gitattributes.
-// P0-12: baton upgrade / migrate reserved (exit 4).
+// P0-12: torchpass upgrade / migrate reserved (exit 4).
 import { mkdir, writeFile, readFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import {

@@ -41,7 +41,7 @@ describe('eventHash (v1.3.2 P3)', () => {
 describe('appendLedger chain (v1.3.2 P3)', () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), 'baton-ledger-chain-'));
+    dir = await mkdtemp(path.join(tmpdir(), 'torchpass-ledger-chain-'));
     await mkdir(path.join(dir, 'project-memory'), { recursive: true });
     await mkdir(path.join(dir, '.baton'), { recursive: true });
   });
@@ -87,7 +87,7 @@ describe('appendLedger chain (v1.3.2 P3)', () => {
 describe('doctor chain verification (v1.3.2 P3)', () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), 'baton-ledger-doctor-'));
+    dir = await mkdtemp(path.join(tmpdir(), 'torchpass-ledger-doctor-'));
     await mkdir(path.join(dir, 'project-memory'), { recursive: true });
     await mkdir(path.join(dir, '.baton'), { recursive: true });
     await appendLedger(dir, ev('e-000001', 'task_locked', { task: 'T-0001', hash: 'h1', base_commit: 'b' }) as never);

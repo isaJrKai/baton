@@ -7,11 +7,11 @@
 import { describe, it, expect } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { createRepo, runBaton, gitSync } from '../helpers.js';
+import { createRepo, runTorchpass, gitSync } from '../helpers.js';
 
 const setup = (dir: string) => {
-  runBaton(['init'], dir);  // recreate project-memory dirs lost in the template clone
-  return runBaton(
+  runTorchpass(['init'], dir);  // recreate project-memory dirs lost in the template clone
+  return runTorchpass(
     ['decide', 'BN is a thin layer over existing files', '--key', 'lang.bn.thin-layer', '--areas', 'src/**'],
     dir,
   );
@@ -19,10 +19,10 @@ const setup = (dir: string) => {
 
 describe('decide accept/reject on a feature branch with --allow-branch', () => {
   it('accepts a decision when --allow-branch is passed', async () => {
-    const dir = await createRepo('baton-decide-branch-');
+    const dir = await createRepo('torchpass-decide-branch-');
     expect(setup(dir).code).toBe(0);
     gitSync('git checkout -b feat/bn', dir);
-    const r = runBaton(['decide', 'accept', 'D-0001', '--allow-branch'], dir);
+    const r = runTorchpass(['decide', 'accept', 'D-0001', '--allow-branch'], dir);
     expect(r.stderr, 'accept with --allow-branch must not be refused by the branch guard').toBe('');
     expect(r.code).toBe(0);
     const fm = await readFile(path.join(dir, 'project-memory/decisions/D-0001.md'), 'utf8');
@@ -32,10 +32,10 @@ describe('decide accept/reject on a feature branch with --allow-branch', () => {
   });
 
   it('rejects a decision when --allow-branch is passed', async () => {
-    const dir = await createRepo('baton-decide-branch-');
+    const dir = await createRepo('torchpass-decide-branch-');
     expect(setup(dir).code).toBe(0);
     gitSync('git checkout -b feat/bn', dir);
-    const r = runBaton(['decide', 'reject', 'D-0001', '--allow-branch'], dir);
+    const r = runTorchpass(['decide', 'reject', 'D-0001', '--allow-branch'], dir);
     expect(r.stderr, 'reject with --allow-branch must not be refused by the branch guard').toBe('');
     expect(r.code).toBe(0);
     const fm = await readFile(path.join(dir, 'project-memory/decisions/D-0001.md'), 'utf8');
@@ -45,10 +45,10 @@ describe('decide accept/reject on a feature branch with --allow-branch', () => {
   });
 
   it('still refuses without the override on a feature branch', async () => {
-    const dir = await createRepo('baton-decide-branch-');
+    const dir = await createRepo('torchpass-decide-branch-');
     expect(setup(dir).code).toBe(0);
     gitSync('git checkout -b feat/bn', dir);
-    const r = runBaton(['decide', 'accept', 'D-0001', '--no-allow-branch'], dir);
+    const r = runTorchpass(['decide', 'accept', 'D-0001', '--no-allow-branch'], dir);
     expect(r.code).toBe(4);
     expect(r.stderr).toContain('--allow-branch');
     const fm = await readFile(path.join(dir, 'project-memory/decisions/D-0001.md'), 'utf8');

@@ -1,5 +1,5 @@
 // v1.3 integration: semantic retrieval (BM25).
-// - baton search <query> ranks files by BM25, excludes never_include + secret files
+// - torchpass search <query> ranks files by BM25, excludes never_include + secret files
 // - packet includes the retrieved-context tier
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -11,7 +11,7 @@ import { execSync } from 'node:child_process';
 import { cliRunner } from '../helpers.js';
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
-function runBaton(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
+function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
   const ledgerWriteCommands = new Set(['verify', 'accept', 'reject', 'packet', 'report-check', 'decide']);
   const ledgerWriteTaskSubs = new Set(['ready', 'block', 'unblock', 'unlock']);
   let isLedgerWrite = false;
@@ -36,10 +36,10 @@ function runBaton(args: string[], cwd: string): { stdout: string; stderr: string
 }
 
 async function makeTempRepo(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'baton-retrieval-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'torchpass-retrieval-'));
   execSync('git init -b main', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.email test@baton.local', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.name "Baton Test"', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.email test@torchpass.local', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.name "Torchpass Test"', { cwd: dir, stdio: 'pipe' });
   return dir;
 }
 
@@ -77,7 +77,7 @@ describe('v1.3 retrieval: BM25 search', () => {
   });
 
   it('ranks the matching file first', () => {
-    const r = runBaton(['search', 'widget parser nested tokens'], repoDir);
+    const r = runTorchpass(['search', 'widget parser nested tokens'], repoDir);
     expect(r.code).toBe(0);
     const firstHit = r.stdout.split('\n').find(l => l.includes('  ') && l.trim().length > 0 && /\S+\s+\S+\.\S+/.test(l));
     expect(firstHit).toBeDefined();
@@ -89,19 +89,19 @@ describe('v1.3 retrieval: BM25 search', () => {
   });
 
   it('excludes never_include files from the index', () => {
-    const r = runBaton(['search', 'zanzibar secret lexicon'], repoDir);
+    const r = runTorchpass(['search', 'zanzibar secret lexicon'], repoDir);
     expect(r.code).toBe(0);
     expect(r.stdout).not.toContain('.env.local');
   });
 
   it('respects --glob and --top', () => {
-    const r = runBaton(['search', 'widget parser', '--glob', 'src/*.md', '--top', '3'], repoDir);
+    const r = runTorchpass(['search', 'widget parser', '--glob', 'src/*.md', '--top', '3'], repoDir);
     expect(r.code).toBe(0);
     expect(r.stdout).not.toContain('src/parser.ts');
   });
 
   it('json output is machine readable', () => {
-    const r = runBaton(['search', 'widget parser', '--json'], repoDir);
+    const r = runTorchpass(['search', 'widget parser', '--json'], repoDir);
     expect(r.code).toBe(0);
     const hits = JSON.parse(r.stdout) as { path: string; score: number; snippet: string }[];
     expect(Array.isArray(hits)).toBe(true);
@@ -113,8 +113,8 @@ describe('v1.3 retrieval: BM25 search', () => {
   });
 
   it('falls back to ledger filtering when no query is given (v1.2 behavior)', () => {
-    runBaton(['init'], repoDir);
-    const r = runBaton(['search'], repoDir);
+    runTorchpass(['init'], repoDir);
+    const r = runTorchpass(['search'], repoDir);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('No matching events');
   });
@@ -133,10 +133,10 @@ describe('v1.3 retrieval: packet retrieved-context tier', () => {
       { encoding: 'utf8' },
     );
     execSync('git add -A && git commit -m "init"', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['init'], repoDir);
-    runBaton(['task', 'new', 'repair ledger append durability', '--touches', 'src/**'], repoDir);
+    runTorchpass(['init'], repoDir);
+    runTorchpass(['task', 'new', 'repair ledger append durability', '--touches', 'src/**'], repoDir);
     execSync('git add -A && git commit -m "task"', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "task ready"', { cwd: repoDir, stdio: 'pipe' });
   });
 
@@ -145,7 +145,7 @@ describe('v1.3 retrieval: packet retrieved-context tier', () => {
   });
 
   it('packet contains the retrieved context tier with BM25 hits', async () => {
-    const r = runBaton(['packet', 'T-0001'], repoDir);
+    const r = runTorchpass(['packet', 'T-0001'], repoDir);
     expect(r.code).toBe(0);
     const packetText = await readFile(path.join(repoDir, 'project-memory/packets/T-0001.md'), 'utf8');
     expect(packetText).toContain('Retrieved context');

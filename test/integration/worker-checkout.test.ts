@@ -10,7 +10,7 @@ import { execSync } from 'node:child_process';
 import { cliRunner } from '../helpers.js';
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
-function runBaton(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
+function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
   const ledgerWriteCommands = new Set(['verify', 'accept', 'reject', 'packet', 'report-check', 'decide']);
   const ledgerWriteTaskSubs = new Set(['ready', 'block', 'unblock', 'unlock']);
   let isLedgerWrite = false;
@@ -35,10 +35,10 @@ function runBaton(args: string[], cwd: string): { stdout: string; stderr: string
 }
 
 async function makeTempRepo(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'baton-sibling-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'torchpass-sibling-'));
   execSync('git init -b main', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.email test@baton.local', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.name "Baton Test"', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.email test@torchpass.local', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.name "Torchpass Test"', { cwd: dir, stdio: 'pipe' });
   await writeFile(path.join(dir, 'README.md'), '# test\n');
   execSync('git add -A && git commit -m "init"', { cwd: dir, stdio: 'pipe' });
   return dir;
@@ -49,7 +49,7 @@ describe('Stage 2.5 Item 5: worker checkout is sibling, never .baton/tmp', () =>
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
-    runBaton(['init'], repoDir);
+    runTorchpass(['init'], repoDir);
   });
 
   afterEach(async () => {
@@ -83,13 +83,13 @@ describe('Stage 2.5 Item 5: worker checkout is sibling, never .baton/tmp', () =>
     ].join('\n');
     await writeFile(path.join(repoDir, 'project-memory/tasks/T-0001.md'), taskText);
     execSync('git add -A && git commit -m "task" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
-    runBaton(['task', 'ready', 'T-0001'], repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
-    const result = runBaton(['packet', 'T-0001'], repoDir);
+    const result = runTorchpass(['packet', 'T-0001'], repoDir);
     expect(result.code).toBe(0);
     // Must print sibling worktree command (../wt-T-0001, not .baton/tmp/wt-T-0001)
-    expect(result.stdout).toContain('git worktree add ../wt-T-0001 -b baton/T-0001-<slug> main');
+    expect(result.stdout).toContain('git worktree add ../wt-T-0001 -b torchpass/T-0001-<slug> main');
     expect(result.stdout).not.toContain('.baton/tmp/wt-');
     // Must print ledger commit reminder
     expect(result.stdout).toContain('Ledger updated. Commit on main:');
@@ -98,13 +98,13 @@ describe('Stage 2.5 Item 5: worker checkout is sibling, never .baton/tmp', () =>
   it('startup cleanup never touches sibling ../wt-* worktrees', async () => {
     // Create a sibling worktree manually (simulating what the worker would do)
     const siblingPath = path.join(path.dirname(repoDir), 'wt-T-0001-test');
-    execSync(`git worktree add "${siblingPath}" -b baton/T-0001-test main`, { cwd: repoDir, stdio: 'pipe' });
+    execSync(`git worktree add "${siblingPath}" -b torchpass/T-0001-test main`, { cwd: repoDir, stdio: 'pipe' });
 
     // Verify the sibling worktree exists
     await access(siblingPath);
 
-    // Run any baton command (triggers startup cleanup)
-    const result = runBaton(['task', 'list'], repoDir);
+    // Run any torchpass command (triggers startup cleanup)
+    const result = runTorchpass(['task', 'list'], repoDir);
     expect(result.code).toBe(0);
 
     // The sibling worktree must STILL exist — cleanup must NOT touch it
@@ -123,14 +123,14 @@ describe('Stage 2.5 Item 5: worker checkout is sibling, never .baton/tmp', () =>
 
     // Also create a sibling worktree
     const siblingPath = path.join(path.dirname(repoDir), 'wt-T-0001-real');
-    execSync(`git worktree add "${siblingPath}" -b baton/T-0001-real main`, { cwd: repoDir, stdio: 'pipe' });
+    execSync(`git worktree add "${siblingPath}" -b torchpass/T-0001-real main`, { cwd: repoDir, stdio: 'pipe' });
 
     // Both exist
     await access(stalePath);
     await access(siblingPath);
 
-    // Run a baton command (triggers startup cleanup)
-    runBaton(['task', 'list'], repoDir);
+    // Run a torchpass command (triggers startup cleanup)
+    runTorchpass(['task', 'list'], repoDir);
 
     // The stale .baton/tmp worktree should be REMOVED
     let staleExists = true;
