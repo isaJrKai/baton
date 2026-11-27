@@ -10,6 +10,12 @@ const LOCK_RETRY_MS = (attempt: number): number => Math.min(40 * (attempt + 1), 
 
 interface Owner {
   active: boolean;
+  childQueues: Map<symbol, QueueState>;
+}
+
+interface LockScope {
+  owner: Owner;
+  token: symbol;
 }
 
 interface QueueState {
@@ -17,19 +23,19 @@ interface QueueState {
   pending: number;
 }
 
-const owners = new AsyncLocalStorage<Map<string, Owner>>();
+const owners = new AsyncLocalStorage<Map<string, LockScope>>();
 const localQueues = new Map<string, QueueState>();
 
 /**
  * Acquire this process's FIFO mutex for a repository.
  * Separate async call chains must queue; nested calls in the same owner do not.
  */
-async function acquireLocal(repoKey: string): Promise<() => void> {
-  const previous = localQueues.get(repoKey);
+async function acquireQueued<K>(queues: Map<K, QueueState>, key: K): Promise<() => void> {
+  const previous = queues.get(key);
   let releaseTurn!: () => void;
   const turn = new Promise<void>(resolve => { releaseTurn = resolve; });
   const tail = previous ? previous.tail.then(() => turn) : turn;
-  localQueues.set(repoKey, { tail, pending: (previous?.pending ?? 0) + 1 });
+  queues.set(key, { tail, pending: (previous?.pending ?? 0) + 1 });
 
   if (previous) await previous.tail;
 
@@ -39,12 +45,22 @@ async function acquireLocal(repoKey: string): Promise<() => void> {
     released = true;
     releaseTurn();
 
-    const current = localQueues.get(repoKey);
+    const current = queues.get(key);
     if (!current) return;
     const pending = current.pending - 1;
-    if (pending <= 0) localQueues.delete(repoKey);
-    else localQueues.set(repoKey, { tail: current.tail, pending });
+    if (pending <= 0) queues.delete(key);
+    else queues.set(key, { tail: current.tail, pending });
   };
+}
+
+/** Same-process top-level mutex for a repository. */
+async function acquireLocal(repoKey: string): Promise<() => void> {
+  return acquireQueued(localQueues, repoKey);
+}
+
+/** Serialize sibling nested transactions while allowing deeper re-entrancy. */
+async function acquireNested(owner: Owner, parentToken: symbol): Promise<() => void> {
+  return acquireQueued(owner.childQueues, parentToken);
 }
 
 /** Acquire the filesystem lock used to coordinate separate processes. */
@@ -73,15 +89,30 @@ async function acquireFile(lockPath: string): Promise<void> {
  */
 export async function withLock<T>(repoRoot: string, fn: () => Promise<T>): Promise<T> {
   const repoKey = path.resolve(repoRoot);
-  const inheritedOwner = owners.getStore()?.get(repoKey);
-  if (inheritedOwner?.active) return fn();
+  const inheritedScope = owners.getStore()?.get(repoKey);
+
+  if (inheritedScope?.owner.active) {
+    // A lock scope owns one child slot. Sibling nested calls must queue; the
+    // child gets a fresh token so deeper nesting remains re-entrant.
+    const releaseNested = await acquireNested(inheritedScope.owner, inheritedScope.token);
+    const nestedContext = new Map(owners.getStore() ?? []);
+    nestedContext.set(repoKey, {
+      owner: inheritedScope.owner,
+      token: Symbol('nested-lock-scope'),
+    });
+    try {
+      return await owners.run(nestedContext, fn);
+    } finally {
+      releaseNested();
+    }
+  }
 
   const releaseLocal = await acquireLocal(repoKey);
   const lockPath = path.join(repoKey, '.baton', LOCK_FILE);
   let fileAcquired = false;
-  const owner: Owner = { active: true };
+  const owner: Owner = { active: true, childQueues: new Map() };
   const context = new Map(owners.getStore() ?? []);
-  context.set(repoKey, owner);
+  context.set(repoKey, { owner, token: Symbol('root-lock-scope') });
 
   try {
     await acquireFile(lockPath);
