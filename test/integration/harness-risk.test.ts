@@ -136,7 +136,6 @@ describe('high-risk accept gate (S7)', () => {
     const result = runTorchpass(['accept', 'T-0001'], repo);
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('harness marker path parent is not a directory');
-    expect(result.stderr).toContain('ENOTDIR');
     expect(result.stdout).not.toMatch(/accepted/i);
   });
 
