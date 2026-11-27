@@ -186,7 +186,9 @@ Torchpass runs on your machine, so it is honest about what runs there:
 - `execution.sandbox: docker` runs checks in a constrained container: no network,
   read-only root filesystem, dropped capabilities, no privilege escalation,
   PID/memory/CPU limits, temporary `/tmp`, and only the worker worktree
-  host-mounted. The worktree remains writable for build outputs. This is not a VM;
+  host-mounted. On POSIX hosts the container runs as the invoking UID/GID, so
+  it can use the private worktree without broadening its permissions. This is
+  not a VM;
   the host kernel and Docker daemon remain trusted. `torchpass doctor` warns when
   unsandboxed local checks are enabled outside CI.
 - **Recommendation:** treat local `torchpass verify` as convenience, not security.
