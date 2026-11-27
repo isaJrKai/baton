@@ -69,6 +69,20 @@ verdict.
 - Downstream consumers (`growth`, `status`, MCP tools) read only. No second
   store exists; derived artifacts anchor into the chain.
 
+## 6. Cross-model verification records
+
+When the harness adapter is enabled, a high-risk task's verification record must
+include `verified_commit`, the exact commit SHA independently reviewed.
+`torchpass accept` compares it with the latest successful `verify_run.head_commit`;
+`torchpass done` repeats the check at closeout. A review record for an earlier
+commit cannot approve a later worker change.
+
+The record still contains operator-supplied `model_used` and
+`reviewer_model` values. Commit binding prevents stale review reuse, but does
+not authenticate the external model identity or prove that a model actually
+performed the review. This remains an explicit limitation until reviews are
+captured through an authenticated provider integration.
+
 ## 6. Invariants (machine-checkable where possible)
 
 | ID | Invariant | Checked by |
