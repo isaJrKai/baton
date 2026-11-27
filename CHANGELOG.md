@@ -6,6 +6,8 @@
 
 **Distribution:** Prepared a tag-driven npm staged-publishing workflow using GitHub Actions OIDC. Publishing is staged for maintainer review and 2FA approval; it is not automatically made public by CI. The release workflow verifies the tag/version match, main-branch ancestry, package contents, preflight checks and an installed CLI smoke test.
 
+**GitHub Action:** Fixed the installer to consume its declared `torchpass-*` inputs (rather than obsolete `baton-*` names), validated the source selector, and passed inputs through environment variables instead of interpolating them into shell code.
+
 ## 1.6.3 — CI truth-telling: own the lint tooling; flake diagnostics
 
 CI run #20 proved the Windows fix (10 error annotations down to 2, all
