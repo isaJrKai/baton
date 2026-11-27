@@ -20,8 +20,12 @@ export async function harnessEnabled(repoRoot: string): Promise<boolean> {
   try {
     await access(path.join(repoRoot, HARNESS_ENABLED_MARKER));
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    // Only an absent marker means OFF. Permission errors, invalid path types,
+    // and other I/O failures must propagate so a damaged flag cannot disable
+    // a security gate silently.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
   }
 }
 
