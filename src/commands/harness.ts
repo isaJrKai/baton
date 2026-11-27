@@ -315,7 +315,6 @@ export async function harnessVerify(
   },
 ): Promise<VerifyOutcome | null> {
   await requireHarnessEnabled(repoRoot);
-  const hash = await currentHarnessHash(repoRoot);
 
   if (opts.outcomes && Object.keys(opts.outcomes).length > 0) {
     if (!opts.modelId || !opts.evidencePath) {
@@ -323,19 +322,28 @@ export async function harnessVerify(
     }
     const modelId = assertModelId(opts.modelId);
     const evidence = await readModelEvidence(repoRoot, opts.evidencePath);
-    const outcome = await recordParity(
+
+    // Stamp the owner-reviewed vendor-doc date before hashing canonical
+    // content, otherwise the record becomes stale immediately after writing.
+    if (opts.docsVerified) {
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(opts.docsVerified)
+        || !Number.isFinite(Date.parse(opts.docsVerified + 'T00:00:00.000Z'))) {
+        throw new Error('--docs-verified must be a real date in YYYY-MM-DD format');
+      }
+      const specPath = path.join(repoRoot, '.baton', 'harness', 'targets', `${opts.target}.yaml`);
+      if (!(await exists(specPath))) throw new Error(`target specification not found: ${specPath}`);
+      const text = await readText(specPath);
+      const updated = text.replace(/docs_verified:\\s*"?[^"\\n]*"?/, `docs_verified: "${opts.docsVerified}"`);
+      if (updated === text && !/docs_verified:/.test(text)) {
+        throw new Error('target specification has no docs_verified field');
+      }
+      await atomicWrite(specPath, updated);
+    }
+
+    const hash = await currentHarnessHash(repoRoot);
+    return recordParity(
       repoRoot, opts.target, opts.outcomes, hash, modelId, evidence.path, evidence.sha256,
     );
-    // Owner may also stamp docs_verified in the target spec when recording.
-    if (opts.docsVerified) {
-      const specPath = path.join(repoRoot, '.baton', 'harness', 'targets', `${opts.target}.yaml`);
-      if (await exists(specPath)) {
-        const text = await readText(specPath);
-        const updated = text.replace(/docs_verified:\s*"?[^"\n]*"?/, `docs_verified: "${opts.docsVerified}"`);
-        await atomicWrite(specPath, updated);
-      }
-    }
-    return outcome;
   }
   return null; // display-only handled by harnessParityStatus
 }
