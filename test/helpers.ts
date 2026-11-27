@@ -77,7 +77,12 @@ function getTemplate(): Promise<string> {
 export async function createRepo(prefix = 'torchpass-test-'): Promise<string> {
   const template = await getTemplate();
   const dir = await mkdtemp(path.join(tmpdir(), prefix));
-  execSync(`git clone --quiet "${template}" "${dir}"`, { stdio: 'pipe' });
+  // --no-hardlinks: git clone hardlinks loose objects from the source by
+  // default; on Windows, concurrent clones from the shared template race
+  // with file locking and fail with "hardlink different from source"
+  // (seen on windows-latest runners — CI run #22). Fixtures are tiny, so
+  // the copy cost is negligible.
+  execSync(`git clone --quiet --no-hardlinks "${template}" "${dir}"`, { stdio: 'pipe' });
   // clone does not carry the template's local user config
   execSync('git config user.email test@torchpass.local', { cwd: dir, stdio: 'pipe' });
   execSync('git config user.name "Torchpass Test"', { cwd: dir, stdio: 'pipe' });
