@@ -77,13 +77,18 @@ include `verified_commit`, the exact commit SHA independently reviewed.
 `torchpass done` repeats the check at closeout. A review record for an earlier
 commit cannot approve a later worker change.
 
+Records created before this requirement are not accepted as proof for a
+high-risk task; they must be recreated against the current verified commit.
+
 The record still contains operator-supplied `model_used` and
 `reviewer_model` values. Commit binding prevents stale review reuse, but does
 not authenticate the external model identity or prove that a model actually
 performed the review. This remains an explicit limitation until reviews are
-captured through an authenticated provider integration.
+captured through an authenticated provider integration. Closeout also requires
+the latest Torchpass verification verdict to be `all_pass`; an old passing
+review cannot mask a later failed verification.
 
-## 6. Invariants (machine-checkable where possible)
+## 7. Invariants (machine-checkable where possible)
 
 | ID | Invariant | Checked by |
 | -- | --------- | ---------- |
@@ -99,7 +104,7 @@ captured through an authenticated provider integration.
 | I10 | Generated artifacts (status.html, growth.html) are deterministic, escaped, JS-free | `status-html.ts`, `growth-html.ts` |
 | I11 | Coverage thresholds only ratchet upward | `vitest.config.ts` + CI coverage job |
 
-## 7. Explicit non-goals (what this does NOT protect against)
+## 8. Explicit non-goals (what this does NOT protect against)
 
 - **Host compromise.** If the machine running verify is compromised, verdicts
   and the ledger are forgeries waiting to happen. This is the same boundary
@@ -113,7 +118,7 @@ captured through an authenticated provider integration.
 - **Confidentiality.** Torchpass verifies local work; it does not transport
   or encrypt it. Packets are pasted (or sent via MCP) by you.
 
-## 8. Supply chain (this repo's own hardening)
+## 9. Supply chain (this repo's own hardening)
 
 - Runtime dependencies: `commander`, `picomatch`, `yaml`, `zod` — four,
   deliberately. New runtime deps require written justification.
@@ -126,7 +131,7 @@ captured through an authenticated provider integration.
 - The release path is `npm publish --provenance` once public, so builds are
   attested to this repository.
 
-## 9. Reading the exits (for orchestrators, human or machine)
+## 10. Reading the exits (for orchestrators, human or machine)
 
 | Exit | Meaning |
 | ---- | ------- |
