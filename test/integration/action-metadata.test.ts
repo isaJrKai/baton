@@ -32,7 +32,7 @@ describe('GitHub Action metadata', () => {
     expect(scripts).toContain('npm run preflight');
     expect(scripts).toContain('npm stage publish');
     expect(scripts).toContain('npm install --global --prefix "$install_dir"');
-    expect(scripts).toContain('\"$install_dir/bin/torchpass\" --version');
+    expect(scripts).toContain('"$install_dir/bin/torchpass" --version');
     expect(scripts).toContain('npm install --global "npm@^11.15.0"');
     expect(scripts).not.toMatch(/\bnpm publish\b/);
     expect(scripts).toContain('git merge-base --is-ancestor');
