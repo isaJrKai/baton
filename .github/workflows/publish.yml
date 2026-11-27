@@ -87,7 +87,7 @@ jobs:
           NODE
           )"
           install_dir="$RUNNER_TEMP/torchpass-install"
-          npm install --prefix "$install_dir" "$GITHUB_WORKSPACE/$tarball"
+          npm install --global --prefix "$install_dir" "$GITHUB_WORKSPACE/$tarball"
           "$install_dir/bin/torchpass" --version
           "$install_dir/bin/torchpass" --help
 
