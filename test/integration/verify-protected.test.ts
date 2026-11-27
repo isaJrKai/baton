@@ -178,7 +178,7 @@ describe('v1.3.1: verify judges workers by the locked tests', () => {
     expect(r.stdout).toContain('protected_paths');
     expect(r.stdout).toMatch(/protected_paths\s+protected\S*\s+hygiene\s+FAIL/);
     expect(r.stdout).toContain('Verdict: HAS_FAILURES');
-    expect(r.code).toBe(6);
+    expect(r.code).toBe(6);, 60_000
   });
 
   it('same diff with allow_protected: judged by worker versions, cmd check honestly fails', async () => {
