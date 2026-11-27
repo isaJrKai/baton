@@ -264,7 +264,12 @@ async function readModelEvidence(repoRoot: string, requestedPath: string): Promi
     throw new Error(`evidence must be stored under ${MODEL_EVIDENCE_ROOT}/`);
   }
 
+  const repoReal = await realpath(repoRoot);
   const allowedRoot = await realpath(path.join(repoRoot, MODEL_EVIDENCE_ROOT));
+  const rootRelative = path.relative(repoReal, allowedRoot);
+  if (!rootRelative || rootRelative.startsWith('..') || path.isAbsolute(rootRelative)) {
+    throw new Error('approved model-evidence directory resolves outside the repository');
+  }
   const candidate = await realpath(path.resolve(repoRoot, normalized));
   const relative = path.relative(allowedRoot, candidate);
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
