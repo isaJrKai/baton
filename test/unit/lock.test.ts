@@ -63,6 +63,36 @@ describe('repository lock ownership', () => {
     expect(order).toEqual(['first:start', 'first:end', 'second']);
   });
 
+  it('serializes sibling nested transactions under one outer owner', async () => {
+    const root = await freshRepo();
+    const order: string[] = [];
+    let signalFirstStarted!: () => void;
+    let releaseFirst!: () => void;
+    const firstStarted = new Promise<void>(resolve => { signalFirstStarted = resolve; });
+    const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
+
+    await withLock(root, async () => {
+      const first = withLock(root, async () => {
+        order.push('nested:first:start');
+        signalFirstStarted();
+        await firstGate;
+        order.push('nested:first:end');
+      });
+
+      await firstStarted;
+      const second = withLock(root, async () => {
+        order.push('nested:second');
+      });
+
+      await new Promise<void>(resolve => setImmediate(resolve));
+      expect(order).toEqual(['nested:first:start']);
+
+      releaseFirst();
+      await Promise.all([first, second]);
+      expect(order).toEqual(['nested:first:start', 'nested:first:end', 'nested:second']);
+    });
+  });
+
   it('waits while another process owns the filesystem lock', async () => {
     const root = await freshRepo();
     const lockPath = path.join(root, '.baton', 'lock');
