@@ -51,7 +51,9 @@ networking, makes the container root filesystem read-only, drops Linux
 capabilities, disables privilege escalation, caps PIDs/memory/CPU/open files,
 and gives the process an ephemeral `/tmp` tmpfs. The only host bind mount is
 the isolated worker worktree, which remains writable so checks can produce
-build outputs. This is defence in depth, not a virtual machine: the host
+build outputs. On POSIX hosts the container runs as the invoking UID/GID, so
+dropped capabilities do not require loosening the private worktree permissions.
+This is defence in depth, not a virtual machine: the host
 kernel, Docker daemon and container runtime remain trusted. Docker sandboxing
 is opt-in; `sandbox: none` remains the current default and is not suitable for
 untrusted worker code on a developer workstation.
