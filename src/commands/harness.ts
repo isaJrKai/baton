@@ -232,7 +232,7 @@ export function formatBuildResult(r: BuildResult, verb: string): string {
     for (const a of f.approximations) lines.push(`  ~ ${a}`);
   }
   for (const p of r.parity) {
-    lines.push(`Status (${p.target}): ${p.status.toUpperCase()} — parity ${p.pass}/5 · docs_verified: ${p.docsVerified} · ${p.reason}`);
+    lines.push(`Status (${p.target}, ${p.modelId || 'unattributed'}): ${p.status.toUpperCase()} — parity ${p.pass}/5 · docs_verified: ${p.docsVerified} · ${p.reason}`);
     if (p.status !== 'verified') lines.push(`  Experimental: run torchpass harness verify --target ${p.target} after checking the generated files in the real tool.`);
   }
   if (r.resolvedCritical.length > 0) {
