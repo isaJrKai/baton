@@ -53,8 +53,8 @@ jobs:
           cache: npm
       - name: Install (lockfile-exact)
         run: npm ci
-      - name: Tests
-        run: npm test
+      - name: Full test suite — consecutive double run
+        run: npm run test:double
 
   coverage:
     name: Coverage ratchet gate
