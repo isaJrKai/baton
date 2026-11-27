@@ -191,34 +191,26 @@ export async function accept(
     }
 
     // ---- Phase H5 (§7): high-risk verification gate ----
-    // A high-risk task (auth, payments, migrations, security, money) cannot be
-    // marked done on instruction alone. When harness_adapter is ON, accept
-    // requires a valid verification record: schema-valid, task matches, at
-    // least one passing test, no failing tests, and reviewer_model different
-    // from model_used (S7: a different model reviews the diff).
-    // Flag OFF → gate skipped entirely (the whole phase defaults OFF).
-    try {
-      const { harnessEnabled } = await import('../harness/flag.js');
-      if (await harnessEnabled(repoRoot)) {
-        const taskPath = path.join(repoRoot, 'project-memory/tasks', `${taskId}.md`);
-        const taskText = await readFile(taskPath, 'utf8');
-        const { frontMatter } = parseFrontMatter(taskText);
-        const risk = riskFromFrontMatter(frontMatter);
-        if (risk === 'high') {
-          const check = await checkVerificationRecord(repoRoot, taskId);
-          if (!check.ok) {
-            const err = new Error(
-              `high-risk gate: task ${taskId} is tagged risk: high and cannot be accepted without a verification record. ` +
-              `${check.reason}. Record evidence with a different model reviewing the diff, then re-run: torchpass accept ${taskId}`
-            );
-            (err as Error & { exitCode?: number }).exitCode = 4;
-            throw err;
-          }
+    // Fail closed: only a genuinely absent marker means the optional phase is
+    // OFF. Any other filesystem, task parsing, or verification error aborts
+    // acceptance rather than silently bypassing the cross-model gate.
+    const { harnessEnabled } = await import('../harness/flag.js');
+    if (await harnessEnabled(repoRoot)) {
+      const taskPath = path.join(repoRoot, 'project-memory/tasks', `${taskId}.md`);
+      const taskText = await readFile(taskPath, 'utf8');
+      const { frontMatter } = parseFrontMatter(taskText);
+      const risk = riskFromFrontMatter(frontMatter);
+      if (risk === 'high') {
+        const check = await checkVerificationRecord(repoRoot, taskId);
+        if (!check.ok) {
+          const err = new Error(
+            `high-risk gate: task ${taskId} is tagged risk: high and cannot be accepted without a verification record. ` +
+            `${check.reason}. Record evidence with a different model reviewing the diff, then re-run: torchpass accept ${taskId}`
+          );
+          (err as Error & { exitCode?: number }).exitCode = 4;
+          throw err;
         }
       }
-    } catch (err) {
-      if ((err as Error & { exitCode?: number }).exitCode === 4) throw err;
-      // Harness module unavailable — flag is off or paths missing; gate skipped.
     }
 
     const eventId = await nextEventId(repoRoot);
