@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { createRepo } from '../helpers.js';
+import { createRepo, runTorchpass } from '../helpers.js';
 import { dashboardHtml } from '../../src/commands/dashboard-html.js';
 
 let repoDir: string;
@@ -26,6 +26,15 @@ describe('torchpass dashboard export', () => {
     expect(html).toContain('Read-only snapshot');
     expect(html).toContain("default-src 'none'");
     expect(html).not.toContain('<script');
+  });
+
+  it('registers and runs the dashboard CLI command', () => {
+    const result = runTorchpass(['dashboard'], repoDir);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain('Torchpass dashboard generated.');
+    expect(result.stdout).toContain('.baton/dashboard.html');
+    const html = readFileSync(path.join(repoDir, '.baton', 'dashboard.html'), 'utf8');
+    expect(html).toContain('Torchpass · Control Centre');
   });
 
   it('escapes task content and supports a custom output path', async () => {
