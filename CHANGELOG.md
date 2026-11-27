@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.6.3 — CI truth-telling: own the lint tooling; flake diagnostics
+
+CI run #20 proved the Windows fix (10 error annotations down to 2, all
+VERIFY_DIAG verify failures gone) and caught two real defects:
+
+**Lint gate exit 127.** `npm run lint` worked locally only because an eslint
+binary AND flat config were resolved from a PARENT project's node_modules —
+never declared in this repo. CI's `npm ci` builds the exact lockfile tree, so
+`eslint` did not exist there. Owned now: `eslint`, `@eslint/js`, and
+`typescript-eslint` are explicit devDependencies, and `eslint.config.mjs`
+lives in the repo. Rule policy mirrors the permissive baseline the 412-test
+suite was validated under, documented for incremental tightening.
+
+**Windows Node 22 lane, exit 1 with no test annotation** (Node 20 and 24
+passed the identical suite on the same OS). Consistent with a flaky timing
+assertion or a crashed worker. The timeout/process-tree assertions now embed
+verify stdout, elapsed-ms, and heartbeat values in their assertion messages,
+so if it recurs the annotation names itself.
+
+Diagnostics added in 1.6.1 stay in place until a fully green run lands.
+
 ## 1.6.2 — Windows CI fixed: canonicalAbs walk-up (the 18-red-runs root cause)
 
 The Windows-lane failures that had made every GitHub Actions run red since

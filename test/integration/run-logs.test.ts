@@ -200,8 +200,8 @@ describe('Stage 2.5 Item 2: run logs + process tree kill', () => {
     const start = Date.now();
     const result = runTorchpass(['verify', 'T-0001', '--head', headWithReport, '--yes'], repoDir);
     const elapsed = Date.now() - start;
-    expect(result.code).toBe(6);
-    expect(elapsed).toBeLessThan(10000);  // Should be killed at ~2s, not 300s
+    expect(result.code, 'TIMEOUT_DIAG code6 stdout<<' + result.stdout + '>> stderr<<' + result.stderr + '>>').toBe(6);
+    expect(elapsed, 'TIMEOUT_DIAG elapsed_ms=' + elapsed + ' (kill at ~2s expected; slower = flaky lane)').toBeLessThan(10000);  // Should be killed at ~2s, not 300s
     // v1.2 §6.7: timeout says "timed out after Ns", NOT "exit null"
     expect(result.stdout).toContain('timed out after 2s');
     expect(result.stdout).not.toContain('exit null');
@@ -261,7 +261,7 @@ setInterval(() => {
     execSync('git checkout main', { cwd: repoDir, stdio: 'pipe' });
 
     const result = runTorchpass(['verify', 'T-0001', '--head', headWithReport, '--yes'], repoDir);
-    expect(result.code).toBe(6);
+    expect(result.code, 'TIMEOUT_DIAG2 code6 stdout<<' + result.stdout + '>> stderr<<' + result.stderr + '>>').toBe(6);
     expect(result.stdout).toContain('timed out after 2s');
 
     // After timeout, the grandchild (child.js) should have been killed.
@@ -272,7 +272,7 @@ setInterval(() => {
     const hb1 = await readFile(path.join(repoDir, 'src/heartbeat.txt'), 'utf8').catch(() => 'none');
     await new Promise(r => setTimeout(r, 1000));
     const hb2 = await readFile(path.join(repoDir, 'src/heartbeat.txt'), 'utf8').catch(() => 'none');
-    expect(hb1).toEqual(hb2);  // Grandchild stopped writing = killed
+    expect(hb1 === hb2, 'HEARTBEAT_DIAG hb1=' + hb1 + ' hb2=' + hb2 + ' (equal = grandchild killed)').toBe(true);  // Grandchild stopped writing = killed
 
     // Also verify no leftover node processes from this test
     try {

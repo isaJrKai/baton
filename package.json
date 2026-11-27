@@ -1,6 +1,6 @@
 {
   "name": "torchpass",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "description": "Repo-native continuity and verification kit for AI-assisted development",
   "type": "module",
   "bin": {
@@ -52,12 +52,15 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "9.39.2",
     "@types/node": "22.7.0",
     "@types/picomatch": "^4.0.3",
     "@vitest/coverage-v8": "2.1.9",
+    "eslint": "9.39.2",
     "tsup": "8.3.0",
     "tsx": "4.23.15",
     "typescript": "5.6.2",
+    "typescript-eslint": "8.46.4",
     "vite": "5.4.0",
     "vitest": "2.1.9"
   },
