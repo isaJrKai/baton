@@ -93,6 +93,33 @@ describe('repository lock ownership', () => {
     });
   });
 
+  it('keeps the outer lock until already-started nested work drains', async () => {
+    const root = await freshRepo();
+    const lockPath = path.join(root, '.baton', 'lock');
+    let signalNestedStarted!: () => void;
+    let releaseNested!: () => void;
+    let outerFinished = false;
+    const nestedStarted = new Promise<void>(resolve => { signalNestedStarted = resolve; });
+    const nestedGate = new Promise<void>(resolve => { releaseNested = resolve; });
+
+    const outer = withLock(root, async () => {
+      void withLock(root, async () => {
+        signalNestedStarted();
+        await nestedGate;
+      });
+    }).then(() => { outerFinished = true; });
+
+    await nestedStarted;
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(outerFinished).toBe(false);
+    await expect(access(lockPath)).resolves.toBeUndefined();
+
+    releaseNested();
+    await outer;
+    expect(outerFinished).toBe(true);
+    await expect(access(lockPath)).rejects.toThrow();
+  });
+
   it('waits while another process owns the filesystem lock', async () => {
     const root = await freshRepo();
     const lockPath = path.join(root, '.baton', 'lock');
