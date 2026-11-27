@@ -183,9 +183,12 @@ Torchpass runs on your machine, so it is honest about what runs there:
   the run finishes), so worker code cannot read `~/.ssh`, `~/.npmrc`, or cloud
   credentials. Secret-like environment variables are dropped. `env_passthrough`
   cannot restore the real profile.
-- `execution.sandbox: docker` goes further: each check runs in a container with
-  no network and no path mounted except the worktree. `torchpass doctor` warns when
-  `none` is used outside CI.
+- `execution.sandbox: docker` runs checks in a constrained container: no network,
+  read-only root filesystem, dropped capabilities, no privilege escalation,
+  PID/memory/CPU limits, temporary `/tmp`, and only the worker worktree
+  host-mounted. The worktree remains writable for build outputs. This is not a VM;
+  the host kernel and Docker daemon remain trusted. `torchpass doctor` warns when
+  unsandboxed local checks are enabled outside CI.
 - **Recommendation:** treat local `torchpass verify` as convenience, not security.
   Put the verify gate in CI on an ephemeral runner (see the GitHub Action
   below) — that is the environment where untrusted code execution belongs.
