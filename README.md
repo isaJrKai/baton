@@ -92,13 +92,17 @@ Any MCP client (Claude Desktop, Cursor, your own agent) can consume the project 
 }
 ```
 
-Tools: `list_tasks`, `get_task`, `get_packet`, `status`, `stale`, `conflicts`, `doctor`, `search_events`, plus v1.3: `search_files` (BM25 retrieval), `next_task` (scheduler), `project_done` (DoD gates), `list_workers` (reputation), `lease_take` / `lease_list` / `lease_release` (dispatch), `gate` (CI health).
+Tools: `list_tasks`, `get_task`, `get_packet`, `status`, `stale`, `conflicts`, `doctor`, `search_events`, plus v1.3: `search_files` (BM25 retrieval), `next_task` (scheduler), `project_done` (DoD gates), `list_workers` (reputation), `lease_take` / `lease_list` / `lease_release` (dispatch), `gate` (CI health), `growth_summary` (v1.5.0 verified-work growth metrics).
 
 Deliberately **read-only plus packet issuance** — `verify` executes untrusted worker code (guard G21) and stays on a human's terminal.
 
 ## Retrieval (v1.3)
 
 Packets now carry a **retrieved-context tier**: BM25 over the repo (k1 = 1.5, b = 0.75) ranks files against the task title + touches and adds scored one-line snippets. Same security bar as packet file inclusion — `never_include` globs and per-file secret scans apply, files already present as `reads` are excluded, and `retrieval_snippets: 0` in `.baton/policy.yml` disables the tier. `torchpass search "query"` exposes the same engine on the CLI. Deterministic, no AI call, no network.
+
+## Growth record (v1.5.0)
+
+`torchpass growth` turns the ledger into a **verified-work growth record**: outcomes per task (accepted / rejected / escalated / open), first-pass rate, rework depth (failed verify runs per accepted task), check pass/fail counts, claim verification stats, report-honesty gaps, weekly cadence, and per-worker stats attributed via leases. Bailo-style lifecycle monitoring, Torchpass-native: every number is derived from the hash chain of verified work — never self-reported, no second store. `--json` for machines, `--html` writes a single-file monitor (`.baton/growth.html`, inline CSS + SVG, no JavaScript), and `--snapshot` appends a dated, ledger-anchored section to `project-memory/GROWTH.md` (append-only; tamper-evidence comes from the head event id it cites). The MCP server exposes the same summary as `growth_summary`.
 
 ## Orchestrator core (v1.3)
 

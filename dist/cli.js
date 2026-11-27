@@ -542,8 +542,8 @@ import picomatch from "picomatch";
 function toPosix(p) {
   return p.replace(/\\/g, "/");
 }
-function isMatch(path35, glob) {
-  const posixPath2 = toPosix(path35);
+function isMatch(path37, glob) {
+  const posixPath2 = toPosix(path37);
   const posixGlob = toPosix(glob);
   return picomatch(posixGlob, { dot: true })(posixPath2);
 }
@@ -1419,8 +1419,8 @@ __export(done_exports, {
   done: () => done,
   formatDoneOutput: () => formatDoneOutput
 });
-import { readFile as readFile20, readdir as readdir8 } from "node:fs/promises";
-import path24 from "node:path";
+import { readFile as readFile21, readdir as readdir8 } from "node:fs/promises";
+import path26 from "node:path";
 import * as yaml14 from "yaml";
 function parseFrontMatter10(text) {
   const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -1433,7 +1433,7 @@ async function done(repoRoot) {
   const state = replay(events);
   let taskFiles = [];
   try {
-    taskFiles = (await readdir8(path24.join(repoRoot, "project-memory/tasks"))).filter((f) => f.endsWith(".md"));
+    taskFiles = (await readdir8(path26.join(repoRoot, "project-memory/tasks"))).filter((f) => f.endsWith(".md"));
   } catch {
     taskFiles = [];
   }
@@ -1493,14 +1493,14 @@ async function done(repoRoot) {
   });
   let decisionFiles = [];
   try {
-    decisionFiles = (await readdir8(path24.join(repoRoot, "project-memory/decisions"))).filter((f) => f.endsWith(".md"));
+    decisionFiles = (await readdir8(path26.join(repoRoot, "project-memory/decisions"))).filter((f) => f.endsWith(".md"));
   } catch {
     decisionFiles = [];
   }
   const proposed = [];
   for (const f of decisionFiles) {
     try {
-      const text = await readFile20(path24.join(repoRoot, "project-memory/decisions", f), "utf8");
+      const text = await readFile21(path26.join(repoRoot, "project-memory/decisions", f), "utf8");
       const fm = parseFrontMatter10(text);
       if (fm.status === "proposed") proposed.push(String(fm.id ?? f));
     } catch {
@@ -1514,7 +1514,7 @@ async function done(repoRoot) {
   });
   let stateMd = "";
   try {
-    stateMd = await readFile20(path24.join(repoRoot, "project-memory/STATE.md"), "utf8");
+    stateMd = await readFile21(path26.join(repoRoot, "project-memory/STATE.md"), "utf8");
   } catch {
   }
   const stateLines = stateMd ? stateMd.split("\n").length : 0;
@@ -1542,7 +1542,7 @@ async function done(repoRoot) {
       let highRiskCount = 0;
       for (const f of taskFiles) {
         try {
-          const text = await readFile20(path24.join(repoRoot, "project-memory/tasks", f), "utf8");
+          const text = await readFile21(path26.join(repoRoot, "project-memory/tasks", f), "utf8");
           const fm = parseFrontMatter10(text);
           if (riskFromFrontMatter2(fm) !== "high") continue;
           highRiskCount++;
@@ -1594,17 +1594,17 @@ var init_done = __esm({
 });
 
 // src/io/fs-safe.ts
-import { mkdir as mkdir9, writeFile as writeFile11, readFile as readFile24, rename, realpath, stat as stat2 } from "node:fs/promises";
-import path28 from "node:path";
+import { mkdir as mkdir10, writeFile as writeFile13, readFile as readFile25, rename, realpath, stat as stat2 } from "node:fs/promises";
+import path30 from "node:path";
 async function atomicWrite(file, content) {
-  const dir = path28.dirname(file);
-  await mkdir9(dir, { recursive: true });
+  const dir = path30.dirname(file);
+  await mkdir10(dir, { recursive: true });
   const tmp = `${file}.tmp.${process.pid}`;
-  await writeFile11(tmp, content, "utf8");
+  await writeFile13(tmp, content, "utf8");
   await rename(tmp, file);
 }
 async function readText(file) {
-  const buf = await readFile24(file);
+  const buf = await readFile25(file);
   let text = buf.toString("utf8");
   if (text.charCodeAt(0) === 65279) text = text.slice(1);
   return text;
@@ -1705,7 +1705,7 @@ __export(canonical_exports, {
   loadCanonical: () => loadCanonical
 });
 import { readdir as readdir11, access as access7 } from "node:fs/promises";
-import path32 from "node:path";
+import path34 from "node:path";
 import { parse as parseYaml4 } from "yaml";
 async function exists4(p) {
   try {
@@ -1737,7 +1737,7 @@ async function loadYaml(abs, rel, schema, problems) {
   return parsed.data ?? void 0;
 }
 async function loadCanonical(repoRoot) {
-  const root = path32.join(repoRoot, ".baton", "harness");
+  const root = path34.join(repoRoot, ".baton", "harness");
   const result = {
     root,
     filesPresent: [],
@@ -1760,14 +1760,14 @@ async function loadCanonical(repoRoot) {
     for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       const rel = prefix ? `${prefix}/${e.name}` : e.name;
       if (e.isDirectory()) {
-        await walk(path32.join(dir, e.name), rel);
+        await walk(path34.join(dir, e.name), rel);
       } else {
         result.filesPresent.push(rel);
       }
     }
   };
   await walk(root, "");
-  const abs = (rel) => path32.join(repoRoot, ".baton", "harness", rel);
+  const abs = (rel) => path34.join(repoRoot, ".baton", "harness", rel);
   if (await exists4(abs("rules.md"))) {
     try {
       result.rules = parseRules(await readText(abs("rules.md")));
@@ -1782,7 +1782,7 @@ async function loadCanonical(repoRoot) {
   result.targets = await loadYaml(abs("targets.yaml"), ".baton/harness/targets.yaml", TargetsConfigSchema, result.problems);
   for (const tool of ALL_TARGET_TOOLS) {
     const spec = await loadYaml(
-      abs(path32.join("targets", `${tool}.yaml`)),
+      abs(path34.join("targets", `${tool}.yaml`)),
       `.baton/harness/targets/${tool}.yaml`,
       TargetSpecSchema,
       result.problems
@@ -1795,7 +1795,7 @@ async function loadCanonical(repoRoot) {
     for (const f of entries) {
       const rel = `agents/${f}`;
       try {
-        const text = await readText(path32.join(agentsDir, f));
+        const text = await readText(path34.join(agentsDir, f));
         const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
         if (!m) {
           result.problems.push(`.baton/harness/${rel}: missing frontmatter block`);
@@ -1825,8 +1825,8 @@ async function loadCanonical(repoRoot) {
   if (await exists4(skillsDir)) {
     const dirs = await readdir11(skillsDir);
     for (const d of dirs.sort()) {
-      const skillDir = path32.join(skillsDir, d);
-      const skillFile = path32.join(skillDir, "SKILL.md");
+      const skillDir = path34.join(skillsDir, d);
+      const skillFile = path34.join(skillDir, "SKILL.md");
       if (!await exists4(skillFile)) {
         result.problems.push(`.baton/harness/skills/${d}: no SKILL.md (canonical skills must live at skills/<name>/SKILL.md)`);
         continue;
@@ -1856,7 +1856,7 @@ async function canonicalContents(repoRoot) {
   for (const rel of c.filesPresent) {
     if (GENERATED_BOOKKEEPING.test(rel)) continue;
     try {
-      contents[rel] = await readText(path32.join(repoRoot, ".baton", "harness", rel));
+      contents[rel] = await readText(path34.join(repoRoot, ".baton", "harness", rel));
     } catch {
       contents[rel] = "";
     }
@@ -6733,14 +6733,283 @@ function buildHtml(baseSha, tasksByStatus, needsAttention, staleClaims, recentEv
   return parts.join("\n");
 }
 
+// src/commands/growth.ts
+init_ledger_file();
+import { readFile as readFile18, writeFile as writeFile10 } from "node:fs/promises";
+import path22 from "node:path";
+function isoWeek(ts) {
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return "unknown";
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const dayNum = (t.getUTCDay() + 6) % 7;
+  t.setUTCDate(t.getUTCDate() - dayNum + 3);
+  const firstThursday = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
+  const firstDayNum = (firstThursday.getUTCDay() + 6) % 7;
+  firstThursday.setUTCDate(firstThursday.getUTCDate() - firstDayNum + 3);
+  const week = 1 + Math.round((t.getTime() - firstThursday.getTime()) / (7 * 24 * 3600 * 1e3));
+  return `${t.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+async function computeGrowth(repoRoot) {
+  const { events } = await readLedger(repoRoot);
+  const tasks = /* @__PURE__ */ new Map();
+  const workerByTask = /* @__PURE__ */ new Map();
+  const weeks = /* @__PURE__ */ new Map();
+  const growth = {
+    head_event_id: "",
+    head_ts: "",
+    totals: { locked: 0, accepted: 0, rejected: 0, escalated: 0, open: 0 },
+    first_pass_rate: 0,
+    avg_failed_runs: 0,
+    verify: { runs: 0, all_pass: 0, has_failures: 0, incomplete: 0 },
+    checks: { pass: 0, fail: 0, skip: 0 },
+    claims: { filed: 0, verified: 0, failed: 0, stale: 0 },
+    report_gaps: 0,
+    decisions_accepted: 0,
+    escalations: 0,
+    weeks: [],
+    workers: [],
+    tasks: []
+  };
+  const ensure = (task2) => {
+    let tg = tasks.get(task2);
+    if (!tg) {
+      tg = { task: task2, outcome: "open", verify_runs: 0, failed_runs: 0, first_pass: false, worker: null, locked_at: null, closed_at: null, claims_filed: 0 };
+      tasks.set(task2, tg);
+    }
+    return tg;
+  };
+  const bucket = (ts) => {
+    const week = isoWeek(ts);
+    let wb = weeks.get(week);
+    if (!wb) {
+      wb = { week, accepted: 0, failed_runs: 0 };
+      weeks.set(week, wb);
+    }
+    return wb;
+  };
+  for (const e of events) {
+    growth.head_event_id = e.id;
+    growth.head_ts = e.ts;
+    if ("task" in e) {
+      const tg = ensure(e.task);
+      if (e.type === "task_locked") tg.locked_at = e.ts;
+      else if (e.type === "lease_acquired") workerByTask.set(e.task, e.worker);
+      else if (e.type === "verify_run") {
+        tg.verify_runs++;
+        growth.verify.runs++;
+        growth.verify[e.verdict]++;
+        if (e.verdict !== "all_pass") {
+          tg.failed_runs++;
+          bucket(e.ts).failed_runs++;
+        }
+      } else if (e.type === "claim") {
+        tg.claims_filed++;
+        growth.claims.filed++;
+      } else if (e.type === "check_result") growth.checks[e.result]++;
+      else if (e.type === "report_checked") growth.report_gaps += e.missing_in_report.length + e.extra_in_report.length;
+      else if (e.type === "accepted") {
+        tg.outcome = "accepted";
+        tg.closed_at = e.ts;
+        bucket(e.ts).accepted++;
+      } else if (e.type === "rejected") {
+        tg.outcome = "rejected";
+        tg.closed_at = e.ts;
+      } else if (e.type === "escalated") growth.escalations++;
+    } else if (e.type === "claim_status") growth.claims[e.status]++;
+    else if (e.type === "decision_status" && e.to === "accepted") growth.decisions_accepted++;
+  }
+  const list = [...tasks.values()];
+  for (const tg of list) {
+    tg.worker = workerByTask.get(tg.task) ?? null;
+    tg.first_pass = tg.outcome === "accepted" && tg.failed_runs === 0;
+    const acc = tg.outcome === "accepted";
+    const rej = tg.outcome === "rejected";
+    growth.totals.locked++;
+    if (acc) growth.totals.accepted++;
+    if (rej) growth.totals.rejected++;
+    if (tg.outcome === "open") growth.totals.open++;
+  }
+  growth.totals.escalated = growth.escalations;
+  const accepted = list.filter((t) => t.outcome === "accepted");
+  if (accepted.length > 0) {
+    growth.first_pass_rate = accepted.filter((t) => t.first_pass).length / accepted.length;
+    growth.avg_failed_runs = accepted.reduce((s, t) => s + t.failed_runs, 0) / accepted.length;
+  }
+  const workers2 = /* @__PURE__ */ new Map();
+  for (const tg of list) {
+    if (!tg.worker) continue;
+    let ws = workers2.get(tg.worker);
+    if (!ws) {
+      ws = { worker: tg.worker, accepted: 0, rejected: 0, failed_runs: 0 };
+      workers2.set(tg.worker, ws);
+    }
+    if (tg.outcome === "accepted") ws.accepted++;
+    if (tg.outcome === "rejected") ws.rejected++;
+    ws.failed_runs += tg.failed_runs;
+  }
+  growth.tasks = list.sort((a, b) => a.task.localeCompare(b.task));
+  growth.weeks = [...weeks.values()].sort((a, b) => a.week.localeCompare(b.week));
+  growth.workers = [...workers2.values()].sort((a, b) => b.accepted - a.accepted || a.worker.localeCompare(b.worker));
+  return growth;
+}
+var pct = (rate) => `${Math.round(rate * 100)}%`;
+function formatGrowthText(g) {
+  if (g.totals.locked === 0) {
+    return [
+      "No verified work recorded yet.",
+      "Tasks: 0 locked | 0 accepted | 0 rejected | 0 open",
+      "",
+      "As workers complete locked tasks, this record tracks outcomes,",
+      "first-pass rate, rework depth and per-worker stats from the ledger."
+    ].join("\n");
+  }
+  const lines = [
+    `Torchpass Growth \u2014 verified-work record (ledger ${g.head_event_id}, ${g.head_ts})`,
+    "",
+    `Tasks: ${g.totals.locked} locked | ${g.totals.accepted} accepted | ${g.totals.rejected} rejected | ${g.totals.open} open`,
+    `first-pass rate: ${pct(g.first_pass_rate)} | avg failed verify runs per accepted task: ${g.avg_failed_runs.toFixed(1)}`,
+    `Verify runs: ${g.verify.runs} (${g.verify.all_pass} all_pass / ${g.verify.has_failures} has_failures / ${g.verify.incomplete} incomplete)`,
+    `Check results: ${g.checks.pass} pass / ${g.checks.fail} fail / ${g.checks.skip} skip`,
+    `Claims: ${g.claims.filed} filed | ${g.claims.verified} verified / ${g.claims.failed} failed / ${g.claims.stale} stale`,
+    `Report gaps (missing + extra vs changed files): ${g.report_gaps}`,
+    `Decisions accepted: ${g.decisions_accepted} | escalations: ${g.escalations}`
+  ];
+  if (g.workers.length > 0) {
+    lines.push("", "Workers (lease-attributed):");
+    for (const w of g.workers) lines.push(`  ${w.worker}: ${w.accepted} accepted, ${w.rejected} rejected, ${w.failed_runs} failed verify runs`);
+  }
+  lines.push("", "Week        accepted  failed-verifies");
+  for (const wb of g.weeks) lines.push(`${wb.week}    ${String(wb.accepted).padEnd(9)} ${wb.failed_runs}`);
+  return lines.join("\n");
+}
+async function snapshotGrowth(repoRoot, g) {
+  const growthPath = path22.join(repoRoot, "project-memory", "GROWTH.md");
+  let existing = "";
+  try {
+    existing = await readFile18(growthPath, "utf8");
+  } catch {
+  }
+  const header = existing ? "" : "# Growth Record\n\nAppend-only snapshots of verified-work growth. Each snapshot is anchored to the ledger head event id (e-NNNNNN); tamper-evidence comes from the hash chain it points into. Never edit past sections.\n\n";
+  const section = [
+    `## Growth snapshot \u2014 ${(/* @__PURE__ */ new Date()).toISOString()} (ledger ${g.head_event_id || "empty"})`,
+    "",
+    `- Tasks: ${g.totals.locked} locked | ${g.totals.accepted} accepted | ${g.totals.rejected} rejected | ${g.totals.open} open`,
+    `- first-pass rate: ${pct(g.first_pass_rate)} | avg failed verify runs: ${g.avg_failed_runs.toFixed(1)}`,
+    `- Verify runs: ${g.verify.runs} (${g.verify.all_pass} all_pass / ${g.verify.has_failures} has_failures / ${g.verify.incomplete} incomplete)`,
+    `- Claims: ${g.claims.filed} filed, ${g.claims.verified} verified | report gaps: ${g.report_gaps}`,
+    `- Decisions accepted: ${g.decisions_accepted} | escalations: ${g.escalations}`,
+    ""
+  ].join("\n");
+  await writeFile10(growthPath, header + existing + section, "utf8");
+  return growthPath;
+}
+
+// src/commands/growth-html.ts
+import { mkdir as mkdir8, writeFile as writeFile11 } from "node:fs/promises";
+import path23 from "node:path";
+function escapeHtml2(text) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+}
+var STYLES2 = `
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8f9fa; color: #1a1a1a; line-height: 1.6; max-width: 960px; margin: 0 auto; padding: 20px; }
+h1 { font-size: 1.5rem; margin-bottom: 0.25rem; }
+.meta { color: #6c757d; font-size: 0.875rem; margin-bottom: 1rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin-bottom: 1.25rem; }
+.card { background: #fff; border: 1px solid #dee2e6; border-radius: 6px; padding: 0.75rem 1rem; }
+.card .kpi { font-size: 1.4rem; font-weight: 700; }
+.card .label { color: #6c757d; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #dee2e6; border-radius: 6px; overflow: hidden; margin-bottom: 1.25rem; }
+th, td { text-align: left; padding: 0.4rem 0.75rem; border-bottom: 1px solid #f1f3f5; font-size: 0.875rem; }
+th { background: #f1f3f5; font-weight: 600; }
+section { margin-bottom: 1.5rem; }
+h2 { font-size: 1.1rem; margin-bottom: 0.5rem; }
+.badge { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.acc { background: #d3f9d8; color: #2b8a3e; }
+.rej { background: #ffe3e3; color: #c92a2a; }
+.open { background: #fff9db; color: #e67700; }
+footer { color: #6c757d; font-size: 0.75rem; margin-top: 2rem; }
+@media print { body { background: #fff; } .card, table { border-color: #ccc; } }
+`;
+function kpiCards(g) {
+  const cards = [
+    { kpi: String(g.totals.accepted), label: "Accepted tasks" },
+    { kpi: `${Math.round(g.first_pass_rate * 100)}%`, label: "First-pass rate" },
+    { kpi: g.avg_failed_runs.toFixed(1), label: "Avg failed verify runs" },
+    { kpi: String(g.totals.rejected), label: "Rejected" },
+    { kpi: String(g.totals.escalated), label: "Escalations" },
+    { kpi: `${g.claims.verified}/${g.claims.filed}`, label: "Claims verified" },
+    { kpi: String(g.totals.open), label: "Open tasks" }
+  ];
+  return `<div class="cards">${cards.map(
+    (c) => `<div class="card"><div class="kpi">${escapeHtml2(c.kpi)}</div><div class="label">${escapeHtml2(c.label)}</div></div>`
+  ).join("")}</div>`;
+}
+function weeklyChart(g) {
+  const weeks = g.weeks;
+  if (weeks.length === 0) return "";
+  const w = 720, h = 160, pad = 28;
+  const max = Math.max(1, ...weeks.map((b) => Math.max(b.accepted, b.failed_runs)));
+  const bw = Math.max(18, Math.floor((w - pad * 2) / weeks.length) - 6);
+  let bars = "";
+  weeks.forEach((b, i) => {
+    const x = pad + i * (bw + 6);
+    const ah = Math.round(b.accepted / max * (h - pad * 2));
+    const fh = Math.round(b.failed_runs / max * (h - pad * 2));
+    bars += `<rect x="${x}" y="${h - pad - ah}" width="${bw / 2 - 1}" height="${ah}" fill="#2b8a3e"><title>${escapeHtml2(b.week)} accepted: ${b.accepted}</title></rect>`;
+    bars += `<rect x="${x + bw / 2 + 1}" y="${h - pad - fh}" width="${bw / 2 - 1}" height="${fh}" fill="#c92a2a"><title>${escapeHtml2(b.week)} failed verifies: ${b.failed_runs}</title></rect>`;
+    bars += `<text x="${x + bw / 2}" y="${h - 8}" font-size="10" text-anchor="middle" fill="#6c757d">${escapeHtml2(b.week.slice(2))}</text>`;
+  });
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="accepted tasks and failed verify runs per week">${bars}<line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" stroke="#dee2e6"/></svg>`;
+}
+async function growthHtml(repoRoot, opts = {}) {
+  const g = await computeGrowth(repoRoot);
+  const outPath = opts.out ?? path23.join(repoRoot, ".baton", "growth.html");
+  const workerRows = g.workers.length === 0 ? '<tr><td colspan="4">No leases recorded \u2014 worker attribution unavailable.</td></tr>' : g.workers.map((w) => `<tr><td>${escapeHtml2(w.worker)}</td><td>${w.accepted}</td><td>${w.rejected}</td><td>${w.failed_runs}</td></tr>`).join("");
+  const taskRows = g.tasks.length === 0 ? '<tr><td colspan="5">No tasks recorded yet.</td></tr>' : g.tasks.map((t) => {
+    const cls = t.outcome === "accepted" ? "acc" : t.outcome === "rejected" ? "rej" : "open";
+    return `<tr><td>${escapeHtml2(t.task)}</td><td><span class="badge ${cls}">${escapeHtml2(t.outcome)}</span></td><td>${t.verify_runs}</td><td>${t.failed_runs}</td><td>${escapeHtml2(t.worker ?? "unattributed")}</td></tr>`;
+  }).join("");
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torchpass Growth</title>
+<style>${STYLES2}</style>
+</head>
+<body>
+<h1>Torchpass Growth \u2014 verified-work monitor</h1>
+<p class="meta">Derived from the hash-chained ledger at ${escapeHtml2(g.head_event_id || "empty")} (${escapeHtml2(g.head_ts || "no events")}). Every number is verified work, never self-reported.</p>
+${kpiCards(g)}
+<section>
+  <h2>Weekly cadence \u2014 accepted (green) vs failed verify runs (red)</h2>
+  ${weeklyChart(g) || '<p class="meta">No ledger events yet.</p>'}
+</section>
+<section>
+  <h2>Workers</h2>
+  <table><thead><tr><th>Worker</th><th>Accepted</th><th>Rejected</th><th>Failed verify runs</th></tr></thead><tbody>${workerRows}</tbody></table>
+</section>
+<section>
+  <h2>Tasks</h2>
+  <table><thead><tr><th>Task</th><th>Outcome</th><th>Verify runs</th><th>Failed runs</th><th>Worker</th></tr></thead><tbody>${taskRows}</tbody></table>
+</section>
+<footer>Generated by torchpass growth --html. First-pass rate: ${Math.round(g.first_pass_rate * 100)}%. Report gaps: ${g.report_gaps}.</footer>
+</body>
+</html>`;
+  await mkdir8(path23.dirname(outPath), { recursive: true });
+  await writeFile11(outPath, html, "utf8");
+  return { outputPath: outPath, sizeBytes: Buffer.byteLength(html) };
+}
+
 // src/commands/search.ts
 init_ledger_file();
-import { readFile as readFile18 } from "node:fs/promises";
-import path22 from "node:path";
+import { readFile as readFile19 } from "node:fs/promises";
+import path24 from "node:path";
 import * as yaml12 from "yaml";
 async function loadPolicy2(repoRoot) {
   try {
-    const text = await readFile18(path22.join(repoRoot, ".baton/policy.yml"), "utf8");
+    const text = await readFile19(path24.join(repoRoot, ".baton/policy.yml"), "utf8");
     return PolicySchema.parse(yaml12.parse(text));
   } catch {
     return PolicySchema.parse({ baton_version: 1 });
@@ -6828,8 +7097,8 @@ function formatSearchResults(matches, total, json) {
 init_ledger_file();
 init_ledger_replay();
 init_globs();
-import { readFile as readFile19, readdir as readdir7 } from "node:fs/promises";
-import path23 from "node:path";
+import { readFile as readFile20, readdir as readdir7 } from "node:fs/promises";
+import path25 from "node:path";
 import * as yaml13 from "yaml";
 var IN_FLIGHT = /* @__PURE__ */ new Set(["assigned", "in_review", "needs_work"]);
 function parseFrontMatter9(text) {
@@ -6842,7 +7111,7 @@ function parseFrontMatter9(text) {
   }
 }
 async function loadTaskFiles(repoRoot) {
-  const dir = path23.join(repoRoot, "project-memory/tasks");
+  const dir = path25.join(repoRoot, "project-memory/tasks");
   const out = /* @__PURE__ */ new Map();
   let files;
   try {
@@ -6852,7 +7121,7 @@ async function loadTaskFiles(repoRoot) {
   }
   for (const f of files.filter((f2) => /^T-\d{4}\.md$/.test(f2))) {
     try {
-      const text = await readFile19(path23.join(dir, f), "utf8");
+      const text = await readFile20(path25.join(dir, f), "utf8");
       const fm = parseFrontMatter9(text);
       if (!fm) continue;
       const id = String(fm.id ?? f.replace(/\.md$/, ""));
@@ -6953,8 +7222,8 @@ init_done();
 
 // src/commands/workers.ts
 init_ledger_file();
-import { readFile as readFile21, readdir as readdir9 } from "node:fs/promises";
-import path25 from "node:path";
+import { readFile as readFile22, readdir as readdir9 } from "node:fs/promises";
+import path27 from "node:path";
 import * as yaml15 from "yaml";
 var REPORT_RE = /^R-\d{4}\.md$/;
 function parseFrontMatter11(text) {
@@ -6980,12 +7249,12 @@ async function workers(repoRoot) {
   const workerByTask = /* @__PURE__ */ new Map();
   let dir = [];
   try {
-    dir = await readdir9(path25.join(repoRoot, "project-memory/reports"));
+    dir = await readdir9(path27.join(repoRoot, "project-memory/reports"));
   } catch {
   }
   for (const f of dir.filter((f2) => REPORT_RE.test(f2))) {
     try {
-      const text = await readFile21(path25.join(repoRoot, "project-memory/reports", f), "utf8");
+      const text = await readFile22(path27.join(repoRoot, "project-memory/reports", f), "utf8");
       const fm = parseFrontMatter11(text);
       const task2 = typeof fm?.task === "string" ? fm.task : "";
       const worker = typeof fm?.worker === "string" ? fm.worker : "";
@@ -7034,8 +7303,8 @@ function formatWorkersOutput(list) {
 }
 
 // src/commands/lease.ts
-import { readFile as readFile22 } from "node:fs/promises";
-import path26 from "node:path";
+import { readFile as readFile23 } from "node:fs/promises";
+import path28 from "node:path";
 import * as yaml16 from "yaml";
 init_ledger_file();
 init_lock();
@@ -7045,7 +7314,7 @@ function nowIso9() {
   return (/* @__PURE__ */ new Date()).toISOString();
 }
 async function loadPolicy3(repoRoot) {
-  const text = await readFile22(path26.join(repoRoot, ".baton/policy.yml"), "utf8");
+  const text = await readFile23(path28.join(repoRoot, ".baton/policy.yml"), "utf8");
   return yaml16.parse(text);
 }
 function parseFrontMatter12(text) {
@@ -7054,10 +7323,10 @@ function parseFrontMatter12(text) {
   return yaml16.parse(m[1] ?? "");
 }
 async function loadTaskAreas(repoRoot, taskId) {
-  const taskPath = path26.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
+  const taskPath = path28.join(repoRoot, "project-memory/tasks", `${taskId}.md`);
   let text;
   try {
-    text = await readFile22(taskPath, "utf8");
+    text = await readFile23(taskPath, "utf8");
   } catch {
     const err = new Error(`task ${taskId} not found at ${taskPath}`);
     err.exitCode = 3;
@@ -7153,8 +7422,8 @@ init_stale();
 init_conflicts();
 init_ledger_replay();
 init_ledger_file();
-import { writeFile as writeFile10, mkdir as mkdir8 } from "node:fs/promises";
-import path27 from "node:path";
+import { writeFile as writeFile12, mkdir as mkdir9 } from "node:fs/promises";
+import path29 from "node:path";
 async function gate(repoRoot, opts = {}) {
   const checks = [];
   const doctorResult = await doctor(repoRoot);
@@ -7249,15 +7518,15 @@ jobs:
         run: torchpass gate
 `;
 async function gateInit(repoRoot) {
-  const workflowPath = path27.join(repoRoot, ".github/workflows/torchpass-gate.yml");
+  const workflowPath = path29.join(repoRoot, ".github/workflows/torchpass-gate.yml");
   let created = true;
   try {
-    const { readFile: readFile28 } = await import("node:fs/promises");
-    await readFile28(workflowPath, "utf8");
+    const { readFile: readFile29 } = await import("node:fs/promises");
+    await readFile29(workflowPath, "utf8");
     created = false;
   } catch {
-    await mkdir8(path27.dirname(workflowPath), { recursive: true });
-    await writeFile10(workflowPath, GATE_WORKFLOW, "utf8");
+    await mkdir9(path29.dirname(workflowPath), { recursive: true });
+    await writeFile12(workflowPath, GATE_WORKFLOW, "utf8");
   }
   return { path: ".github/workflows/torchpass-gate.yml", created };
 }
@@ -7268,7 +7537,7 @@ init_stale();
 init_conflicts();
 init_doctor();
 init_done();
-import { readFile as readFile23 } from "node:fs/promises";
+import { readFile as readFile24 } from "node:fs/promises";
 var SERVER_VERSION = "1.3.0";
 var DEFAULT_PROTOCOL_VERSION = "2025-06-18";
 var TOOLS = [
@@ -7317,7 +7586,7 @@ var TOOLS = [
       if (!result.outputPath) {
         throw new Error("packet compiled but no output path was returned");
       }
-      const text = await readFile23(result.outputPath, "utf8");
+      const text = await readFile24(result.outputPath, "utf8");
       const header = `# packet: ${result.outputPath}
 # tokens: ~${result.tokensUsed}/${result.budget}  sha256: ${result.packetSha}
 # omitted: ${result.omitted.length > 0 ? result.omitted.join(", ") : "none"}
@@ -7517,6 +7786,19 @@ Issue packet: torchpass packet ${r.pick.id}`;
       const result = await gate(repoRoot, { strictDone: args.strict_done === true });
       return result.checks.map((c) => `${c.pass ? "PASS" : "FAIL"}  ${c.name}: ${c.detail}`).join("\n") + (result.pass ? "\nGATE: PASS" : "\nGATE: FAIL");
     }
+  },
+  {
+    name: "growth_summary",
+    description: "Verified-work growth metrics derived from the ledger: task outcomes, first-pass rate, rework depth (failed verify runs), weekly cadence, and lease-attributed worker stats. Read-only.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false
+    },
+    handler: async (_args, repoRoot) => {
+      const g = await computeGrowth(repoRoot);
+      return formatGrowthText(g);
+    }
   }
 ];
 function toolListResult() {
@@ -7622,13 +7904,13 @@ async function runMcpServer(repoRoot) {
 // src/commands/harness.ts
 init_fs_safe();
 init_flag();
-import { mkdir as mkdir10, access as access8 } from "node:fs/promises";
-import path33 from "node:path";
+import { mkdir as mkdir11, access as access8 } from "node:fs/promises";
+import path35 from "node:path";
 
 // src/harness/import-claude.ts
 init_fs_safe();
 import { readdir as readdir10, access as access4 } from "node:fs/promises";
-import path29 from "node:path";
+import path31 from "node:path";
 import { parse as parseYaml2 } from "yaml";
 init_types();
 init_rules();
@@ -7919,13 +8201,13 @@ async function importClaude(repoRoot) {
   const detected = [];
   const problems = [];
   const ruleCandidates = [
-    ...await exists2(path29.join(repoRoot, "CLAUDE.md")) ? ["CLAUDE.md"] : [],
-    ...await exists2(path29.join(repoRoot, "AGENTS.md")) ? ["AGENTS.md"] : []
+    ...await exists2(path31.join(repoRoot, "CLAUDE.md")) ? ["CLAUDE.md"] : [],
+    ...await exists2(path31.join(repoRoot, "AGENTS.md")) ? ["AGENTS.md"] : []
   ];
   let rulesSrc = null;
   let rulesText = "";
   for (const candidate of ruleCandidates) {
-    const stripped = stripPointerBlocks(await readText(path29.join(repoRoot, candidate)));
+    const stripped = stripPointerBlocks(await readText(path31.join(repoRoot, candidate)));
     if (stripped.trim().length > 0) {
       rulesSrc = candidate;
       rulesText = stripped;
@@ -7960,11 +8242,11 @@ ${rendered}
       });
     }
   }
-  const claudeSkillsDir = path29.join(repoRoot, ".claude", "skills");
+  const claudeSkillsDir = path31.join(repoRoot, ".claude", "skills");
   if (await exists2(claudeSkillsDir)) {
     detected.push(".claude/skills/");
     for (const d of (await readdir10(claudeSkillsDir)).sort()) {
-      const skillFile = path29.join(claudeSkillsDir, d, "SKILL.md");
+      const skillFile = path31.join(claudeSkillsDir, d, "SKILL.md");
       if (!await exists2(skillFile)) continue;
       const text = await readText(skillFile);
       canonicalWrites.push({ relPath: `skills/${d}/SKILL.md`, content: text });
@@ -7981,12 +8263,12 @@ ${rendered}
       });
     }
   }
-  const commandsDir = path29.join(repoRoot, ".claude", "commands");
+  const commandsDir = path31.join(repoRoot, ".claude", "commands");
   if (await exists2(commandsDir)) {
     detected.push(".claude/commands/");
     for (const f of (await readdir10(commandsDir)).filter((x) => x.endsWith(".md")).sort()) {
       const name = f.replace(/\.md$/, "");
-      const text = await readText(path29.join(commandsDir, f));
+      const text = await readText(path31.join(commandsDir, f));
       const fm = splitFrontmatter(text);
       const description = typeof fm?.fm.description === "string" ? fm.fm.description : `Imported command ${name}`;
       const body = fm ? fm.body : text;
@@ -8012,11 +8294,11 @@ ${body}
       });
     }
   }
-  const agentsDir = path29.join(repoRoot, ".claude", "agents");
+  const agentsDir = path31.join(repoRoot, ".claude", "agents");
   if (await exists2(agentsDir)) {
     detected.push(".claude/agents/");
     for (const f of (await readdir10(agentsDir)).filter((x) => x.endsWith(".md")).sort()) {
-      const text = await readText(path29.join(agentsDir, f));
+      const text = await readText(path31.join(agentsDir, f));
       const fm = splitFrontmatter(text);
       if (!fm) {
         items.push({
@@ -8062,7 +8344,7 @@ ${body}
       });
     }
   }
-  const settingsPath = path29.join(repoRoot, ".claude", "settings.json");
+  const settingsPath = path31.join(repoRoot, ".claude", "settings.json");
   if (await exists2(settingsPath)) {
     detected.push(".claude/settings.json");
     let settings;
@@ -8173,7 +8455,7 @@ ${body}
       }
     }
   }
-  const mcpPath = path29.join(repoRoot, ".mcp.json");
+  const mcpPath = path31.join(repoRoot, ".mcp.json");
   if (await exists2(mcpPath)) {
     detected.push(".mcp.json");
     let mcp;
@@ -8389,18 +8671,18 @@ init_types();
 // src/harness/manifest.ts
 init_fs_safe();
 init_hash();
-import { readFile as readFile25, access as access5, unlink as unlink2 } from "node:fs/promises";
-import path30 from "node:path";
+import { readFile as readFile26, access as access5, unlink as unlink2 } from "node:fs/promises";
+import path32 from "node:path";
 var MANIFEST_REL = ".baton/harness/.generated.json";
 function emptyManifest() {
   return { baton_version: 1, generated_at: (/* @__PURE__ */ new Date()).toISOString(), files: {} };
 }
 async function manifestPath(repoRoot) {
-  return path30.join(repoRoot, MANIFEST_REL);
+  return path32.join(repoRoot, MANIFEST_REL);
 }
 async function loadManifest(repoRoot) {
   try {
-    const raw = JSON.parse(await readFile25(await manifestPath(repoRoot), "utf8"));
+    const raw = JSON.parse(await readFile26(await manifestPath(repoRoot), "utf8"));
     if (raw && raw.baton_version === 1 && typeof raw.files === "object" && raw.files !== null) {
       return raw;
     }
@@ -8414,7 +8696,7 @@ async function saveManifest(repoRoot, manifest) {
 }
 async function diskHash(repoRoot, relPath) {
   try {
-    const buf = await readFile25(path30.join(repoRoot, relPath));
+    const buf = await readFile26(path32.join(repoRoot, relPath));
     return sha256Sync(buf);
   } catch {
     return null;
@@ -8432,7 +8714,7 @@ async function cleanOne(repoRoot, relPath, manifest) {
   if (onDisk === null) return "already_absent";
   const recorded = manifest.files[relPath];
   if (recorded && recorded.sha256 !== onDisk) return "kept_hand_edited";
-  const p = path30.join(repoRoot, relPath);
+  const p = path32.join(repoRoot, relPath);
   try {
     await unlink2(p);
     return "removed";
@@ -8444,8 +8726,8 @@ async function cleanOne(repoRoot, relPath, manifest) {
 // src/harness/parity.ts
 init_fs_safe();
 init_hash();
-import { readFile as readFile26, access as access6 } from "node:fs/promises";
-import path31 from "node:path";
+import { readFile as readFile27, access as access6 } from "node:fs/promises";
+import path33 from "node:path";
 import { parse as parseYaml3 } from "yaml";
 var PARITY_TASK_IDS = ["P1", "P2", "P3", "P4", "P5"];
 async function exists3(p) {
@@ -8461,13 +8743,13 @@ function computeStatus(results) {
   return allPass ? "verified" : "experimental";
 }
 function resultsPath(repoRoot, target) {
-  return path31.join(repoRoot, ".baton", "harness", "parity", `results-${target}.json`);
+  return path33.join(repoRoot, ".baton", "harness", "parity", `results-${target}.json`);
 }
 async function loadParityResult(repoRoot, target) {
   const p = resultsPath(repoRoot, target);
   if (await exists3(p)) {
     try {
-      const raw = JSON.parse(await readFile26(p, "utf8"));
+      const raw = JSON.parse(await readFile27(p, "utf8"));
       if (raw && raw.baton_version === 1 && raw.target === target) return raw;
     } catch {
     }
@@ -8545,18 +8827,18 @@ async function exists5(p) {
   }
 }
 async function harnessEnable(repoRoot) {
-  const root = path33.join(repoRoot, ".baton", "harness");
+  const root = path35.join(repoRoot, ".baton", "harness");
   const created = [];
-  const alreadyOn = await exists5(path33.join(repoRoot, HARNESS_ENABLED_MARKER));
-  await mkdir10(path33.join(root, "targets"), { recursive: true });
-  await mkdir10(path33.join(root, "parity"), { recursive: true });
-  const readmePath = path33.join(root, "README.md");
+  const alreadyOn = await exists5(path35.join(repoRoot, HARNESS_ENABLED_MARKER));
+  await mkdir11(path35.join(root, "targets"), { recursive: true });
+  await mkdir11(path35.join(root, "parity"), { recursive: true });
+  const readmePath = path35.join(root, "README.md");
   if (!await exists5(readmePath)) {
     await atomicWrite(readmePath, HARNESS_README);
     created.push(".baton/harness/README.md");
   }
   if (!alreadyOn) {
-    await atomicWrite(path33.join(root, "enabled"), "harness_adapter=on\n");
+    await atomicWrite(path35.join(root, "enabled"), "harness_adapter=on\n");
     created.push(HARNESS_ENABLED_MARKER);
   }
   return { created, alreadyOn };
@@ -8564,24 +8846,24 @@ async function harnessEnable(repoRoot) {
 async function harnessInit(repoRoot) {
   await requireHarnessEnabled(repoRoot);
   const result = await importClaude(repoRoot);
-  const root = path33.join(repoRoot, ".baton", "harness");
+  const root = path35.join(repoRoot, ".baton", "harness");
   const written = [];
   const skippedExisting = [...result.skippedExisting];
   for (const tool of ALL_TARGET_TOOLS) {
     const rel = `targets/${tool}.yaml`;
-    if (!await exists5(path33.join(root, rel))) {
-      await mkdir10(path33.dirname(path33.join(root, rel)), { recursive: true });
-      await atomicWrite(path33.join(root, rel), defaultTargetSpec(tool));
+    if (!await exists5(path35.join(root, rel))) {
+      await mkdir11(path35.dirname(path35.join(root, rel)), { recursive: true });
+      await atomicWrite(path35.join(root, rel), defaultTargetSpec(tool));
       written.push(`.baton/harness/${rel}`);
     }
   }
   for (const w of result.canonicalWrites) {
-    const p = path33.join(root, w.relPath);
+    const p = path35.join(root, w.relPath);
     if (await exists5(p)) {
       skippedExisting.push(`.baton/harness/${w.relPath} (kept your version)`);
       continue;
     }
-    await mkdir10(path33.dirname(p), { recursive: true });
+    await mkdir11(path35.dirname(p), { recursive: true });
     await atomicWrite(p, w.content);
     written.push(`.baton/harness/${w.relPath}`);
   }
@@ -8595,10 +8877,10 @@ async function harnessInit(repoRoot) {
     { rel: "parity/tasks.yaml", content: DEFAULT_PARITY_TASKS_YAML }
   ];
   for (const d of defaults) {
-    const p = path33.join(root, d.rel);
+    const p = path35.join(root, d.rel);
     if (await exists5(p)) continue;
     if (result.canonicalWrites.some((w) => w.relPath === d.rel)) continue;
-    await mkdir10(path33.dirname(p), { recursive: true });
+    await mkdir11(path35.dirname(p), { recursive: true });
     await atomicWrite(p, d.content);
     written.push(`.baton/harness/${d.rel}`);
   }
@@ -8609,7 +8891,7 @@ async function harnessInit(repoRoot) {
     source_tool: result.sourceTool,
     items: result.items
   });
-  await atomicWrite(path33.join(root, "report.json"), JSON.stringify(report, null, 2) + "\n");
+  await atomicWrite(path35.join(root, "report.json"), JSON.stringify(report, null, 2) + "\n");
   written.push(".baton/harness/report.json");
   return {
     sourceTool: result.sourceTool,
@@ -8623,7 +8905,7 @@ async function harnessInit(repoRoot) {
   };
 }
 async function loadHarnessReport(repoRoot) {
-  const p = path33.join(repoRoot, ".baton", "harness", "report.json");
+  const p = path35.join(repoRoot, ".baton", "harness", "report.json");
   if (!await exists5(p)) {
     const err = new Error(`no report yet \u2014 run: torchpass harness init`);
     err.exitCode = 2;
@@ -8702,7 +8984,7 @@ async function harnessVerify(repoRoot, opts) {
   if (opts.outcomes && Object.keys(opts.outcomes).length > 0) {
     const outcome = await recordParity(repoRoot, opts.target, opts.outcomes, hash);
     if (opts.docsVerified) {
-      const specPath = path33.join(repoRoot, ".baton", "harness", "targets", `${opts.target}.yaml`);
+      const specPath = path35.join(repoRoot, ".baton", "harness", "targets", `${opts.target}.yaml`);
       if (await exists5(specPath)) {
         const text = await readText(specPath);
         const updated = text.replace(/docs_verified:\s*"?[^"\n]*"?/, `docs_verified: "${opts.docsVerified}"`);
@@ -8719,7 +9001,7 @@ async function harnessParityStatus(repoRoot, targets) {
   const out = [];
   for (const t of targets) {
     const s = await parityStatusOf(repoRoot, t, hash);
-    const specPath = path33.join(repoRoot, ".baton", "harness", "targets", `${t}.yaml`);
+    const specPath = path35.join(repoRoot, ".baton", "harness", "targets", `${t}.yaml`);
     let docsVerified = "never";
     if (await exists5(specPath)) {
       const m = (await readText(specPath)).match(/docs_verified:\s*"?([^"\n]+)"?/);
@@ -8774,7 +9056,7 @@ async function harnessClean(repoRoot) {
   }
   const proposals = [];
   for (const rel of rels) {
-    const p = path33.join(repoRoot, `${rel}.proposed`);
+    const p = path35.join(repoRoot, `${rel}.proposed`);
     if (await exists5(p)) proposals.push(`${rel}.proposed`);
   }
   if (removed.length > 0 || absent.length > 0) {
@@ -8792,8 +9074,8 @@ init_flag();
 // src/harness/build.ts
 init_fs_safe();
 init_hash();
-import path34 from "node:path";
-import { mkdir as mkdir11 } from "node:fs/promises";
+import path36 from "node:path";
+import { mkdir as mkdir12 } from "node:fs/promises";
 init_canonical();
 
 // src/harness/emit.ts
@@ -9497,12 +9779,12 @@ async function harnessBuild(repoRoot, opts = {}) {
   if (!dryRun) {
     for (const a of actions.filter((x) => x.action === "write")) {
       const f = unique.find((p) => p.relPath === a.relPath);
-      await mkdir11(path34.dirname(path34.join(repoRoot, f.relPath)), { recursive: true });
-      await atomicWrite(path34.join(repoRoot, f.relPath), f.content);
+      await mkdir12(path36.dirname(path36.join(repoRoot, f.relPath)), { recursive: true });
+      await atomicWrite(path36.join(repoRoot, f.relPath), f.content);
     }
     for (const cf of conflicts2) {
       const f = unique.find((p) => p.relPath === cf.relPath);
-      await atomicWrite(path34.join(repoRoot, cf.proposedPath), f.content);
+      await atomicWrite(path36.join(repoRoot, cf.proposedPath), f.content);
     }
     const now = (/* @__PURE__ */ new Date()).toISOString();
     for (const a of [...actions.filter((x) => x.action !== "unchanged"), ...conflicts2]) {
@@ -9895,6 +10177,27 @@ program.command("status").description("show project status summary").option("--v
   } catch (err) {
     const e = err;
     console.error(`ERROR status: ${e.message}`);
+    process.exit(e.exitCode ?? 1);
+  }
+});
+program.command("growth").description("verified-work growth record: outcomes, first-pass rate, rework depth, per-worker stats").option("--json", "machine output").option("--html", "single-file HTML monitor (default .baton/growth.html)").option("--out <path>", "output file path (default: .baton/growth.html)").option("--snapshot", "append a dated snapshot to project-memory/GROWTH.md (anchored to the ledger head event id)").action(async (opts) => {
+  try {
+    const g = await computeGrowth(process.cwd());
+    if (opts.snapshot) {
+      const p = await snapshotGrowth(process.cwd(), g);
+      console.log(`Growth snapshot appended to ${p} (ledger ${g.head_event_id || "empty"})`);
+    } else if (opts.html) {
+      const result = await growthHtml(process.cwd(), { out: opts.out });
+      console.log(`HTML growth monitor written to ${result.outputPath}`);
+      console.log(`  size: ${(result.sizeBytes / 1024).toFixed(1)} KB`);
+    } else if (opts.json) {
+      console.log(JSON.stringify(g, null, 2));
+    } else {
+      console.log(formatGrowthText(g));
+    }
+  } catch (err) {
+    const e = err;
+    console.error(`ERROR growth: ${e.message}`);
     process.exit(e.exitCode ?? 1);
   }
 });

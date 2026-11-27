@@ -18,6 +18,8 @@ import { status, formatStatusOutput, formatCiSummary } from './commands/status.j
 import { doctor, doctorFix, formatDoctorOutput } from './commands/doctor.js';
 import { logCommand } from './commands/log.js';
 import { statusHtml } from './commands/status-html.js';
+import { computeGrowth, formatGrowthText, snapshotGrowth } from './commands/growth.js';
+import { growthHtml } from './commands/growth-html.js';
 import { search, formatSearchResults, searchFiles, formatFileResults } from './commands/search.js';
 import { next, formatNextOutput } from './commands/next.js';
 import { done, formatDoneOutput } from './commands/done.js';
@@ -509,6 +511,36 @@ program
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR status: ${e.message}`);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+// torchpass growth (v1.5.0)
+program
+  .command('growth')
+  .description('verified-work growth record: outcomes, first-pass rate, rework depth, per-worker stats')
+  .option('--json', 'machine output')
+  .option('--html', 'single-file HTML monitor (default .baton/growth.html)')
+  .option('--out <path>', 'output file path (default: .baton/growth.html)')
+  .option('--snapshot', 'append a dated snapshot to project-memory/GROWTH.md (anchored to the ledger head event id)')
+  .action(async (opts: { json?: boolean; html?: boolean; out?: string; snapshot?: boolean }) => {
+    try {
+      const g = await computeGrowth(process.cwd());
+      if (opts.snapshot) {
+        const p = await snapshotGrowth(process.cwd(), g);
+        console.log(`Growth snapshot appended to ${p} (ledger ${g.head_event_id || 'empty'})`);
+      } else if (opts.html) {
+        const result = await growthHtml(process.cwd(), { out: opts.out });
+        console.log(`HTML growth monitor written to ${result.outputPath}`);
+        console.log(`  size: ${(result.sizeBytes / 1024).toFixed(1)} KB`);
+      } else if (opts.json) {
+        console.log(JSON.stringify(g, null, 2));
+      } else {
+        console.log(formatGrowthText(g));
+      }
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error(`ERROR growth: ${e.message}`);
       process.exit(e.exitCode ?? 1);
     }
   });

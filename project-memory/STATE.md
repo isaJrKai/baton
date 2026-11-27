@@ -4,7 +4,7 @@
 Torchpass is a local-first CLI that turns AI-coding-agent handoffs into a claim-check-report protocol: a planner locks tasks and tests, workers claim and implement on their own branches, and Torchpass verifies their claims by running real checks on a real checkout before anything is accepted or merged. Built for a solo maintainer driving several agent workers (Claude, GLM 5, ...) without trusting their self-reports.
 
 ## Architecture
-- `src/cli.ts` — commander registration; one file per verb under `src/commands/` (task, lease, done, report-check, verify, accept-reject, decide, packet, gate, status, next, conflicts, stale, workers, doctor, search, log, harness, bn, init).
+- `src/cli.ts` — commander registration; one file per verb under `src/commands/` (task, lease, done, report-check, verify, accept-reject, decide, packet, gate, status, next, conflicts, stale, workers, doctor, search, log, growth, harness, bn, init).
 - `src/core/` — ledger state machine and replay (`ledger-replay.ts` is the ONLY writer of derived task status), verdicts, check engine (globs, tokens, secrets), packet compile, retrieval, id rules.
 - `src/lang/` — BN (Baton Notation): lexer → parser → ast → validate → lower. BN compiles INTO the existing task/decision/report files; there is no second store, and only Torchpass writes results.
 - `src/harness/` — canonical harness adapter (`.baton/harness/` → Claude Code / Codex files), behind `harness_adapter`, default OFF.

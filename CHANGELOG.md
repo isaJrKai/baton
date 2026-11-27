@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.5.0 — Growth record: `torchpass growth`
+
+Bailo-inspired lifecycle analytics, Torchpass-native: a verified-work growth
+record derived entirely from the hash-chained ledger — outcomes per task
+(accepted / rejected / escalated / open), first-pass rate, rework depth (failed
+verify runs per accepted task), check pass/fail counts, claim verification
+stats, report-honesty gaps (missing + extra vs changed files), weekly cadence,
+and per-worker stats attributed via `lease_acquired`.
+
+- `torchpass growth` — text record; zero state prints a clean empty record.
+- `--json` — full machine-readable aggregation (tasks, weeks, workers).
+- `--html` — single-file monitor `.baton/growth.html`: KPI cards, weekly SVG
+  chart (accepted vs failed verifies), worker and task tables. Inline CSS, no
+  JavaScript, HTML-escaped, deterministic.
+- `--snapshot` — appends a dated section to `project-memory/GROWTH.md`
+  (append-only) anchored to the ledger head event id, so tamper-evidence comes
+  from the chain it points into. No second store, no schema change.
+- MCP: read-only `growth_summary` tool (17 tools total).
+- 7 new integration tests (growth.test.ts) pin the contract: zero state,
+  first-pass accept, rework counting, rejected not inflating accepted,
+  lease attribution, append-only snapshots, HTML monitor.
+- Suite at 408 (from 401), typecheck + eslint clean.
+
+Fixture note: tasks that commit referee-written ledger appends between verify
+runs must explicitly allow `project-memory/ledger.jsonl` in diff_scope
+(always-denied unless named) and list it in the report's changed_files.
+
 ## 1.4.0 — Renamed baton → torchpass
 
 The npm name `baton` was already taken by an unrelated package, so the

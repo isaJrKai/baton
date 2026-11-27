@@ -18,6 +18,7 @@ import { next } from '../commands/next.js';
 import { done } from '../commands/done.js';
 import { workers } from '../commands/workers.js';
 import { leaseTake, leaseRelease, leaseList } from '../commands/lease.js';
+import { computeGrowth, formatGrowthText } from '../commands/growth.js';
 import { gate } from '../commands/gate.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -275,6 +276,19 @@ const TOOLS: ToolDef[] = [
     handler: async (args, repoRoot) => {
       const result = await gate(repoRoot, { strictDone: args.strict_done === true });
       return result.checks.map(c => `${c.pass ? 'PASS' : 'FAIL'}  ${c.name}: ${c.detail}`).join('\n') + (result.pass ? '\nGATE: PASS' : '\nGATE: FAIL');
+    },
+  },
+  {
+    name: 'growth_summary',
+    description: 'Verified-work growth metrics derived from the ledger: task outcomes, first-pass rate, rework depth (failed verify runs), weekly cadence, and lease-attributed worker stats. Read-only.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+    handler: async (_args, repoRoot) => {
+      const g = await computeGrowth(repoRoot);
+      return formatGrowthText(g);
     },
   },
 ];
