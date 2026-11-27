@@ -10,6 +10,7 @@ const LOCK_RETRY_MS = (attempt: number): number => Math.min(40 * (attempt + 1), 
 
 interface Owner {
   active: boolean;
+  activeTokens: Set<symbol>;
   childQueues: Map<symbol, QueueState>;
 }
 
@@ -65,8 +66,13 @@ async function acquireNested(owner: Owner, parentToken: symbol): Promise<() => v
 
 /** Wait for all child lock scopes started within this scope to finish. */
 async function drainNested(owner: Owner, token: symbol): Promise<void> {
-  const queue = owner.childQueues.get(token);
-  if (queue) await queue.tail;
+  // A queued sibling may append another turn while the current tail is being
+  // awaited. Keep draining until the queue removes itself after its last turn.
+  while (true) {
+    const queue = owner.childQueues.get(token);
+    if (!queue) return;
+    await queue.tail;
+  }
 }
 
 /** Acquire the filesystem lock used to coordinate separate processes. */
@@ -97,11 +103,12 @@ export async function withLock<T>(repoRoot: string, fn: () => Promise<T>): Promi
   const repoKey = path.resolve(repoRoot);
   const inheritedScope = owners.getStore()?.get(repoKey);
 
-  if (inheritedScope?.owner.active) {
+  if (inheritedScope?.owner.active && inheritedScope.owner.activeTokens.has(inheritedScope.token)) {
     // A lock scope owns one child slot. Sibling nested calls must queue; the
     // child gets a fresh token so deeper nesting remains re-entrant.
     const releaseNested = await acquireNested(inheritedScope.owner, inheritedScope.token);
     const nestedToken = Symbol('nested-lock-scope');
+    inheritedScope.owner.activeTokens.add(nestedToken);
     const nestedContext = new Map(owners.getStore() ?? []);
     nestedContext.set(repoKey, {
       owner: inheritedScope.owner,
@@ -113,6 +120,7 @@ export async function withLock<T>(repoRoot: string, fn: () => Promise<T>): Promi
       // A child may have started nested work without awaiting it. Drain that
       // work before releasing this scope's queue slot.
       await drainNested(inheritedScope.owner, nestedToken);
+      inheritedScope.owner.activeTokens.delete(nestedToken);
       releaseNested();
     }
   }
@@ -120,8 +128,8 @@ export async function withLock<T>(repoRoot: string, fn: () => Promise<T>): Promi
   const releaseLocal = await acquireLocal(repoKey);
   const lockPath = path.join(repoKey, '.baton', LOCK_FILE);
   let fileAcquired = false;
-  const owner: Owner = { active: true, childQueues: new Map() };
   const rootToken = Symbol('root-lock-scope');
+  const owner: Owner = { active: true, activeTokens: new Set([rootToken]), childQueues: new Map() };
   const context = new Map(owners.getStore() ?? []);
   context.set(repoKey, { owner, token: rootToken });
 
@@ -133,6 +141,7 @@ export async function withLock<T>(repoRoot: string, fn: () => Promise<T>): Promi
     // Hold the cross-process lock until every nested scope that was already
     // started in this owner has drained, even if its caller forgot to await it.
     await drainNested(owner, rootToken);
+    owner.activeTokens.delete(rootToken);
     owner.active = false;
     if (fileAcquired) {
       try {
