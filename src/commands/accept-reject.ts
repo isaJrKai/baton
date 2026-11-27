@@ -201,7 +201,7 @@ export async function accept(
       const { frontMatter } = parseFrontMatter(taskText);
       const risk = riskFromFrontMatter(frontMatter);
       if (risk === 'high') {
-        const check = await checkVerificationRecord(repoRoot, taskId);
+        const check = await checkVerificationRecord(repoRoot, taskId, commit);
         if (!check.ok) {
           const err = new Error(
             `high-risk gate: task ${taskId} is tagged risk: high and cannot be accepted without a verification record. ` +
