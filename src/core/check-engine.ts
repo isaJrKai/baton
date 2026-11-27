@@ -121,20 +121,47 @@ function lastNLines(text: string, n: number): string {
 }
 
 /**
- * v1.3.2 P1: wrap a cmd argv for docker-sandboxed execution. No network, the
- * worktree is the only mounted path (nothing outside it is visible at all),
- * and the wrapped command runs as the container entrypoint. Pure function —
- * unit tested without docker.
+ * Hardened Docker invocation for check commands.
+ *
+ * The only host bind mount is the isolated worker worktree. The container
+ * root filesystem is read-only; temporary state lives in an ephemeral tmpfs.
+ * Network, Linux capabilities, privilege escalation and unbounded resource
+ * consumption are restricted. This is defence in depth, not a VM boundary:
+ * the host kernel and Docker daemon remain trusted.
  */
 export function dockerWrap(argv: string[], worktree: string, image: string): string[] {
-  return [
-    'docker', 'run', '--rm',
+  const args = [
+    'docker', 'run', '--rm', '--init',
     '--network=none',
-    '-v', `${worktree}:${worktree}`,
+    '--read-only',
+    '--cap-drop=ALL',
+    '--security-opt=no-new-privileges',
+    '--pids-limit=256',
+    '--memory=4g',
+    '--cpus=2',
+    '--ulimit', 'nofile=1024:1024',
+    '--tmpfs', '/tmp:rw,nosuid,nodev,size=256m',
+    '--env=HOME=/tmp',
+    '--env=TMPDIR=/tmp',
+    '--env=TEMP=/tmp',
+    '--env=TMP=/tmp',
+  ];
+
+  // With every capability dropped, container root cannot bypass host worktree
+  // permissions. On POSIX hosts, run as the invoking owner instead of broadening
+  // the worktree's permissions. Docker Desktop handles host identity mapping
+  // on platforms where Node does not expose POSIX uid/gid.
+  if (typeof process.getuid === 'function' && typeof process.getgid === 'function') {
+    args.push('--user', `${process.getuid()}:${process.getgid()}`);
+  }
+
+  args.push(
+    '-v', `${worktree}:${worktree}:rw`,
     '-w', worktree,
     image,
     ...argv,
-  ];
+  );
+  return args;
 }
 
 /**
@@ -217,7 +244,7 @@ async function runCmd(ctx: CheckContext, check: Extract<Check, { type: 'cmd' }>)
     }
   }
   let execArgv = argv;
-  // v1.3.2 P1: docker sandbox — no network, worktree is the only visible path.
+  // Docker checks use the hardened container profile; only the isolated worktree is host-mounted.
   // Fail closed when the image is missing (fail loudly beats silent local run).
   if (ctx.policy.execution.sandbox === 'docker') {
     const image = ctx.policy.execution.docker_image;

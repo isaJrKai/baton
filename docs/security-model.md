@@ -36,13 +36,27 @@ verdict.
 | T3 | Report inflates its own footprint | `changed_files` omits or adds files | Diff-scope comparison; missing/extra files are flagged (honesty gaps) and surfaced in `growth` as `report_gaps` | `src/commands/report-check.ts`, `src/commands/growth.ts` |
 | T4 | Ledger forgery / history rewrite | Direct edit of `ledger.jsonl` | Hash chain: every event carries `prev_hash` = sha256 of the canonical prior entry; `doctor` reports `E_LEDGER_CHAIN_BREAK`; duplicate/non-increasing event ids exit 3 | `src/io/ledger-file.ts`, `src/commands/doctor.ts` |
 | T5 | Ledger writes from wrong branch | Appending from a feature branch mid-review | Branch guard: ledger-writing commands refuse off the base branch (override: `--allow-branch`) | `src/io/branch-guard.ts` |
-| T6 | Arbitrary command execution via checks | Malicious check command in packet | Command allowlist (`.baton/policy.yml` `allowed_commands`); optional Docker sandbox; run logs persisted with sha256 in `check_result` | `src/core/check-engine.ts` |
+| T6 | Arbitrary command execution via checks | Malicious check command in packet | Command allowlist; optional hardened Docker profile: no network, read-only rootfs, dropped capabilities, no-new-privileges, PID/memory/CPU limits, ephemeral tmpfs, and only the worker worktree host-mounted; run logs persisted with sha256 | `src/core/check-engine.ts` |
 | T7 | Secret exfiltration | Credentials in packets, reports, diffs, or HTML artifacts | Secret scan with real-world credential shapes (AWS, GitHub, Slack, Stripe, OpenAI/Anthropic `sk-`, Google `AIza`, JWTs, connection URLs, `.env` assignments); masked output only | `src/core/secrets.ts` |
 | T8 | Worker code phones home | Network I/O in `src/` | Zero-network invariant: no http/https/net/dns/tls/fetch in source; static guard + CI gate + CodeQL | `scripts/guard-network.js`, CI |
 | T9 | Import cycles rot the architecture | Tangled dependencies as the code grows | Zero-dependency cycle guard, deterministic order, CI-gated | `scripts/guard-cycles.js` |
 | T10 | Verification itself invoked by a worker via MCP | `verify` runs untrusted code, so exposing it to an agent connection is dangerous | `verify` is deliberately NOT an MCP tool. The server exposes 14 read-only inspection tools and 3 state-changing tools: `get_packet`, `lease_take`, `lease_release`; `tools/list` marks read-only tools with `readOnlyHint`. Local stdio clients inherit the authority of the process user; there is no per-tool authentication or approval layer. | `src/mcp/server.ts` |
 | T11 | Orchestrator acts on vibes instead of signals | Humans/agents polling status informally | Machine-actionable exits: `done` exits 0 only when all gates pass; gates/stale/conflicts have dedicated exit codes (flag 4, lease 5, verify-fail 6, gate 7, done 1) | `src/commands/{done,gate,verify}.ts` |
 | T12 | Growth metrics gamed by re-running commands | Re-derived numbers drifting from evidence | `growth` derives everything from the ledger only; `--snapshot` sections anchor to the ledger head event id | `src/commands/growth.ts` |
+
+### Docker sandbox boundary
+
+When `execution.sandbox: docker` is selected, Torchpass disables container
+networking, makes the container root filesystem read-only, drops Linux
+capabilities, disables privilege escalation, caps PIDs/memory/CPU/open files,
+and gives the process an ephemeral `/tmp` tmpfs. The only host bind mount is
+the isolated worker worktree, which remains writable so checks can produce
+build outputs. On POSIX hosts the container runs as the invoking UID/GID, so
+dropped capabilities do not require loosening the private worktree permissions.
+This is defence in depth, not a virtual machine: the host
+kernel, Docker daemon and container runtime remain trusted. Docker sandboxing
+is opt-in; `sandbox: none` remains the current default and is not suitable for
+untrusted worker code on a developer workstation.
 
 ## 4. What verify actually does (the integrity loop)
 
@@ -80,7 +94,7 @@ verdict.
 | I5 | No import cycles in `src/` | `guard:cycles` (CI) |
 | I6 | MCP tool list classifies inspection tools as read-only; packet/lease mutations are explicit; no `verify` | MCP integration tests + `mcp/server.ts` |
 | I7 | Ledger writes require base branch (or explicit override) | `branch-guard.ts` |
-| I8 | Check commands require allowlist entry; Docker sandbox optional | `check-engine.ts` + policy |
+| I8 | Check commands require allowlist entry; Docker sandbox is optional and constrained when enabled | `check-engine.ts` + policy |
 | I9 | Secrets are detected and masked in all outputs | `secrets.ts` |
 | I10 | Generated artifacts (status.html, growth.html) are deterministic, escaped, JS-free | `status-html.ts`, `growth-html.ts` |
 | I11 | Coverage thresholds only ratchet upward | `vitest.config.ts` + CI coverage job |

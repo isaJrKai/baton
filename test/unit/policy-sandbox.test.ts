@@ -1,6 +1,7 @@
 // v1.3.2 P1: execution.sandbox policy — none (default) or docker. When docker
-// is selected, cmd checks are wrapped in a no-network container whose only
-// writable view is the worktree. Doctor warns when unsandboxed cmd execution
+// is selected, cmd checks run in a constrained container: no network, readonly
+// rootfs, no capabilities, resource limits and only the worktree host-mounted.
+// Doctor warns when unsandboxed cmd execution
 // is configured outside CI.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { PolicySchema } from '../../src/core/schemas.js';
@@ -26,15 +27,29 @@ describe('execution.sandbox policy (v1.3.2 P1)', () => {
 });
 
 describe('dockerWrap (v1.3.2 P1)', () => {
-  it('wraps argv with no-network and worktree-only mount', () => {
+  it('wraps argv with network, privilege, filesystem and resource restrictions', () => {
     const argv = dockerWrap(['npm', 'test'], '/repo/.baton/tmp/wt-1', 'node:20');
     expect(argv[0]).toBe('docker');
     expect(argv[1]).toBe('run');
     expect(argv).toContain('--rm');
-    expect(argv).toContain('--network=none');
+    for (const flag of [
+      '--network=none', '--read-only', '--cap-drop=ALL',
+      '--security-opt=no-new-privileges', '--pids-limit=256',
+      '--memory=4g', '--cpus=2', '--ulimit', 'nofile=1024:1024',
+      '--tmpfs', '/tmp:rw,nosuid,nodev,size=256m',
+      '--env=HOME=/tmp', '--env=TMPDIR=/tmp', '--env=TEMP=/tmp', '--env=TMP=/tmp',
+      '--init',
+    ]) expect(argv).toContain(flag);
+    if (typeof process.getuid === 'function' && typeof process.getgid === 'function') {
+      const userIndex = argv.indexOf('--user');
+      expect(userIndex).toBeGreaterThan(0);
+      expect(argv[userIndex + 1]).toBe(`${process.getuid()}:${process.getgid()}`);
+    }
     const joined = argv.join(' ');
-    expect(joined).toContain('-v /repo/.baton/tmp/wt-1:/repo/.baton/tmp/wt-1');
+    expect(joined).toContain('-v /repo/.baton/tmp/wt-1:/repo/.baton/tmp/wt-1:rw');
     expect(joined).toContain('-w /repo/.baton/tmp/wt-1');
+    expect(joined).not.toContain('/var/run/docker.sock');
+    expect(argv).not.toContain('--privileged');
     // image directly precedes the wrapped argv
     const imageIdx = argv.indexOf('node:20');
     expect(imageIdx).toBeGreaterThan(0);
