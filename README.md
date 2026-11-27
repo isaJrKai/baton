@@ -174,11 +174,11 @@ The real-client parity protocol, model identity, evidence requirements and adver
 `.github/workflows/verify.yml` (this repo) is a working example. In another repo:
 
 ```yaml
-- uses: isaJrKai/torchpass@v1
+- uses: isaJrKai/baton@v1
   with:
     task-id: T-0001
     torchpass-source: github        # or npm once published
-    torchpass-repo: isaJrKai/torchpass
+    torchpass-repo: isaJrKai/baton
 ```
 
 It runs `torchpass doctor`, then `torchpass verify` for the task at the PR head, and appends a `baton:ci` Markdown summary to the step summary. A failing check fails the job — verified claims, not vibes, gate the PR.
@@ -254,7 +254,7 @@ project-memory/
 - [Build Specification v1.1](docs/spec-v1.1.md) — revision-marked spec: 12 P0 changes, legacy ledger compatibility, stage impact, manual acceptance steps.
 - [Build Specification v1.1.1 Addendum](docs/addendum-v1.1.1.md) — 14-item P0 list, salvage catalog (ADOPT/FIX/DISCARD) of a third-party partial implementation, rejected features.
 - [Stage 0 Trial Report](docs/stage0-trial-report.md) — three real handoffs done by hand; two real defects caught by checks; gate questions answered honestly, limitations included.
-- [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Release and npm deployment](docs/release.md)
 
 ## Development
 
