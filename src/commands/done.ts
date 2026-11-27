@@ -188,8 +188,7 @@ export async function done(repoRoot: string): Promise<DoneResult> {
         let fm: Record<string, unknown>;
         try {
           const text = await readFile(path.join(repoRoot, 'project-memory/tasks', f), 'utf8');
-          const parsed = parseFrontMatter(text);
-          fm = parsed.frontMatter;
+          fm = parseFrontMatter(text);
         } catch (error) {
           // If risk cannot be determined, do not silently omit the task from G8.
           highRiskMissing.push(`${taskId} (cannot determine task risk: ${error instanceof Error ? error.message : String(error)})`);
