@@ -77,6 +77,35 @@ describe('harness verify — parity recording (H7)', () => {
     expect(status.stdout).toContain('EXPERIMENTAL');
   });
 
+  it('does not combine partial outcomes for the same model when evidence changes', async () => {
+    const repo = await baseRepo('h4-model-evidence-identity-');
+    const first = runTorchpass([
+      'harness', 'verify', '--target', 'glm', ...MODEL_ALPHA, '--p1', 'pass', '--p2', 'pass',
+    ], repo);
+    expect(first.code).toBe(1);
+
+    const second = runTorchpass([
+      'harness', 'verify', '--target', 'glm', '--model-id', 'test-provider/model-alpha-v1',
+      '--evidence', 'project-memory/model-evidence/run-beta.md',
+      '--p3', 'pass', '--p4', 'pass', '--p5', 'pass',
+    ], repo);
+    expect(second.code).toBe(1);
+    expect(second.stdout).toContain('2 not recorded');
+    expect(second.stdout).not.toContain('Status: VERIFIED');
+  });
+
+  it('rejects malformed model identities before writing a parity record', async () => {
+    const repo = await baseRepo('h4-model-id-invalid-');
+    const result = runTorchpass([
+      'harness', 'verify', '--target', 'glm',
+      '--model-id', '../untrusted',
+      '--evidence', 'project-memory/model-evidence/run-alpha.md',
+      '--p1', 'pass',
+    ], repo);
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('canonical provider/model-version');
+  });
+
   it('requires model identity and evidence when recording outcomes', async () => {
     const repo = await baseRepo('h4-model-required-');
     const result = runTorchpass([
