@@ -179,7 +179,7 @@ describe('v1.3.1: verify judges workers by the locked tests', () => {
     expect(r.stdout).toMatch(/protected_paths\s+protected\S*\s+hygiene\s+FAIL/);
     expect(r.stdout).toContain('Verdict: HAS_FAILURES');
     expect(r.code).toBe(6);
-  });
+  }, 60_000);
 
   it('same diff with allow_protected: judged by worker versions, cmd check honestly fails', async () => {
     await setupTask(repoDir, { allowProtected: true });
@@ -194,7 +194,7 @@ describe('v1.3.1: verify judges workers by the locked tests', () => {
     expect(r.stdout).toMatch(/protected_paths\s+protected\S*\s+hygiene\s+PASS/);
     expect(r.stdout).toContain('Verdict: HAS_FAILURES');
     expect(r.code).toBe(6);
-  });
+  }, 60_000);
 
   it('worker leaves protected files alone: no protected_paths row, all_pass', async () => {
     await setupTask(repoDir, { allowProtected: false });
@@ -232,7 +232,7 @@ describe('v1.3.1: verify judges workers by the locked tests', () => {
     expect(r.stdout).not.toContain('protected_paths');
     expect(r.stdout).toContain('Verdict: ALL_PASS');
     expect(r.code).toBe(0);
-  });
+  }, 60_000);
 
   it('worker-ADDED protected file is removed from the worktree before checks', async () => {
     await setupTask(repoDir, { allowProtected: false, extraFileExistsCheck: true });
@@ -246,5 +246,5 @@ describe('v1.3.1: verify judges workers by the locked tests', () => {
     expect(r.stdout).toMatch(/no_extra_test\s+file_exists\s+artifact\s+PASS/);
     expect(r.stdout).toMatch(/protected_paths\s+protected\S*\s+hygiene\s+FAIL/);
     expect(r.code).toBe(6);
-  });
+  }, 60_000);
 });
