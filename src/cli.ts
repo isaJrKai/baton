@@ -945,6 +945,8 @@ harness
   .command('verify')
   .description('record parity-suite results per target; verified only after all five pass (H7)')
   .option('--target <tool>', 'claude | codex | gemini | cursor | glm (required when recording)')
+  .option('--model-id <id>', 'exact provider/model-version identity used for this run')
+  .option('--evidence <path>', 'sanitized evidence file under project-memory/model-evidence/')
   .option('--p1 <outcome>', 'P1 outcome: pass | fail | skipped')
   .option('--p2 <outcome>', 'P2 outcome: pass | fail | skipped')
   .option('--p3 <outcome>', 'P3 outcome: pass | fail | skipped')
@@ -953,6 +955,7 @@ harness
   .option('--docs-verified <date>', 'stamp docs_verified in the target spec (owner checked vendor docs today)')
   .action(async (opts: {
     target?: TargetTool;
+    modelId?: string; evidence?: string;
     p1?: string; p2?: string; p3?: string; p4?: string; p5?: string;
     docsVerified?: string;
   }) => {
@@ -972,8 +975,15 @@ harness
         console.error('ERROR harness verify: --target is required when recording outcomes');
         process.exit(2);
       }
+      if (anyOutcomes && opts.target && (!opts.modelId || !opts.evidence)) {
+        console.error('ERROR harness verify: --model-id and --evidence are required when recording outcomes');
+        process.exit(2);
+      }
       if (anyOutcomes && opts.target) {
-        const outcome = await harnessVerify(process.cwd(), { target: opts.target, outcomes, docsVerified: opts.docsVerified });
+        const outcome = await harnessVerify(process.cwd(), {
+          target: opts.target, outcomes, modelId: opts.modelId, evidencePath: opts.evidence,
+          docsVerified: opts.docsVerified,
+        });
         console.log(formatVerifyOutcome(outcome!));
         if (outcome!.status !== 'verified') process.exit(1);
         return;
