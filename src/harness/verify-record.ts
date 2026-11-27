@@ -41,12 +41,16 @@ export function verificationPath(repoRoot: string, taskId: string): string {
  * Rules (S7): schema-valid, task id matches, at least one passing test,
  * reviewer model DIFFERENT from the model that did the work.
  */
-export async function checkVerificationRecord(repoRoot: string, taskId: string): Promise<VerificationCheck> {
+export async function checkVerificationRecord(
+  repoRoot: string,
+  taskId: string,
+  expectedCommit: string,
+): Promise<VerificationCheck> {
   const p = verificationPath(repoRoot, taskId);
   if (!(await exists(p))) {
     return {
       ok: false,
-      reason: `no verification record at ${VERIFICATIONS_DIR}/${taskId}.json — create it (task, model_used, reviewer_model, tests[], date), commit, then re-run`,
+      reason: `no verification record at ${VERIFICATIONS_DIR}/${taskId}.json — create it (task, verified_commit, model_used, reviewer_model, tests[], date), then re-run`,
     };
   }
   let raw: unknown;
@@ -63,6 +67,15 @@ export async function checkVerificationRecord(repoRoot: string, taskId: string):
   const record = parsed.data;
   if (record.task !== taskId) {
     return { ok: false, reason: `verification record is for ${record.task}, not ${taskId}` };
+  }
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(expectedCommit)) {
+    return { ok: false, reason: 'no valid verified commit is available for this task; re-run verification' };
+  }
+  if (record.verified_commit.toLowerCase() !== expectedCommit.toLowerCase()) {
+    return {
+      ok: false,
+      reason: `verification record is bound to commit ${record.verified_commit.slice(0, 12)}, but the latest verified commit is ${expectedCommit.slice(0, 12)}; review and record the exact verified commit`,
+    };
   }
   if (record.reviewer_model.toLowerCase() === record.model_used.toLowerCase()) {
     return { ok: false, reason: 'cross-model review violated: reviewer_model must differ from model_used (a different model reviews the diff)' };
