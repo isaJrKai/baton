@@ -40,22 +40,36 @@ export async function getGitRoot(startDir: string): Promise<string> {
  * reports the long form — path.relative then produces a bogus ../../ escape
  * across two spellings of the SAME directory. .native uses
  * GetFinalPathNameByHandle, which resolves to the long form (strip the
- * extended-length \\?\ prefix it may return). Missing files fall back to
- * their existing parent.
+ * extended-length \\?\ prefix it may return).
+ *
+ * v1.6.2 (Windows CI root cause): the old fallback only canonicalized ONE
+ * missing level (the file, via its parent). When BOTH the file and its parent
+ * chain are missing from disk — the normal case when verify reads a report
+ * from a worker branch ref while main is checked out — the whole missing tail
+ * kept the short-name spelling and path.relative still crossed spellings.
+ * Fix: walk UP from the path until an existing ancestor realpaths, then
+ * re-append the canonicalized missing tail. Exported for unit tests.
  */
-function canonicalAbs(p: string): string {
-  const native = (x: string): string => {
+export function canonicalAbs(input: string): string {
+  const probe0 = path.resolve(input);
+  const tail: string[] = []; // missing components, deepest first
+  let probe = probe0;
+  for (;;) {
     try {
-      return realpathSync.native(x).replace(/^\\\\\?\\/, '');
+      const real = realpathSync.native(probe).replace(/^\\\\\?\\/, '');
+      let out = real;
+      for (let i = tail.length - 1; i >= 0; i--) {
+        const component = tail[i];
+        if (component !== undefined) out = path.join(out, component);
+      }
+      return out;
     } catch {
-      return x;
+      const parent = path.dirname(probe);
+      if (parent === probe) return probe0; // reached the filesystem root — give up
+      tail.push(path.basename(probe));
+      probe = parent;
     }
-  };
-  const direct = native(p);
-  if (direct !== p) return direct;
-  // p (or an ancestor) is missing — canonicalize the parent, keep the name.
-  const parent = native(path.dirname(p));
-  return path.join(parent, path.basename(p));
+  }
 }
 
 /**

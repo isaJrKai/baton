@@ -1,6 +1,6 @@
 {
   "name": "torchpass",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "Repo-native continuity and verification kit for AI-assisted development",
   "type": "module",
   "bin": {

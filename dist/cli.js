@@ -12,6 +12,7 @@ var __export = (target, all) => {
 // src/io/git.ts
 var git_exports = {};
 __export(git_exports, {
+  canonicalAbs: () => canonicalAbs,
   cleanupStaleWorktrees: () => cleanupStaleWorktrees,
   diffNameOnly: () => diffNameOnly,
   diffNameStatus: () => diffNameStatus,
@@ -40,18 +41,26 @@ async function getGitRoot(startDir) {
   }
   return startDir;
 }
-function canonicalAbs(p) {
-  const native = (x) => {
+function canonicalAbs(input) {
+  const probe0 = path.resolve(input);
+  const tail = [];
+  let probe = probe0;
+  for (; ; ) {
     try {
-      return realpathSync.native(x).replace(/^\\\\\?\\/, "");
+      const real = realpathSync.native(probe).replace(/^\\\\\?\\/, "");
+      let out = real;
+      for (let i = tail.length - 1; i >= 0; i--) {
+        const component = tail[i];
+        if (component !== void 0) out = path.join(out, component);
+      }
+      return out;
     } catch {
-      return x;
+      const parent = path.dirname(probe);
+      if (parent === probe) return probe0;
+      tail.push(path.basename(probe));
+      probe = parent;
     }
-  };
-  const direct = native(p);
-  if (direct !== p) return direct;
-  const parent = native(path.dirname(p));
-  return path.join(parent, path.basename(p));
+  }
 }
 function gitTreeRelative(gitRoot, absFile) {
   return path.relative(canonicalAbs(gitRoot), canonicalAbs(absFile)).split(path.sep).join("/");

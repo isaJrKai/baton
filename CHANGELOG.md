@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.6.2 — Windows CI fixed: canonicalAbs walk-up (the 18-red-runs root cause)
+
+The Windows-lane failures that had made every GitHub Actions run red since
+the repo's first push are fixed. Diagnosed with evidence from CI annotations
+(verify stdout embedded in assertion messages in 1.6.1), not guesswork:
+
+**Root cause.** GitHub's Windows runners hand out 8.3 short-name temp paths
+(`C:\Users\RUNNER~1\...`) while `git rev-parse --show-toplevel` reports the
+long form. `canonicalAbs` (the v1.3.x-era realpathSync.native fix) reconciled
+the two spellings only when the target FILE existed on disk. When verify read
+a report from a worker-branch ref while main was checked out, the report file
+AND its `project-memory/reports/` parent were both absent from the working
+tree — the whole missing tail kept the short-name spelling, `path.relative`
+crossed spellings of the same directory, and the tree-ish argument became
+garbage. `git cat-file -e` failed, so `fileExistsAtRef` reported the report
+as missing, the implicit `report_matches` check failed, and verify exited 6
+on every success-path verify that ran from main. diff_scope, cmd, and
+no_secrets all passed — only report_matches was red, which is why earlier
+Windows fixes (autocrlf, 8.3 file-level realpath, POSIX separators) never
+cleared it.
+
+**Fix.** `canonicalAbs` now walks UP from the path until an existing ancestor
+realpaths, then re-appends the missing tail — correct for any depth of
+missing chain, on any filesystem, POSIX and Windows alike. Behavior on
+Linux/macOS is byte-identical (single spelling). Exported and pinned by four
+new unit tests (`test/unit/canonical-abs.test.ts`), including the exact
+missing-file-inside-missing-directory shape from CI.
+
+Suite: 408/408 (+4 new unit tests = 412 test cases total).
+
 ## 1.6.1 — Security: zod 4.6.7 (GHSA-mrhx-c7xc-m3w5) + Windows CI diagnostics
 
 **Security:** `npm audit --omit=dev --audit-level=high` (new in 1.6.0) flagged
