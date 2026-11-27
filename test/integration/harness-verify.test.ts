@@ -157,6 +157,25 @@ describe('harness verify — parity recording (H7)', () => {
     expect(reverified.stdout).toContain('VERIFIED');
   });
 
+  it('rejects a parity record whose status is manually changed without all five passes', async () => {
+    const repo = await baseRepo('h4-result-tamper-');
+    runTorchpass([
+      'harness', 'verify', '--target', 'glm', ...MODEL_ALPHA, '--p1', 'pass',
+    ], repo);
+
+    const files = (await readdir(path.join(repo, '.baton/harness/parity'))).filter(file => file.startsWith('results-glm-'));
+    expect(files).toHaveLength(1);
+    const resultPath = path.join(repo, '.baton/harness/parity', files[0]!);
+    const stored = JSON.parse(await readFile(resultPath, 'utf8')) as { status: string };
+    stored.status = 'verified';
+    await writeFile(resultPath, JSON.stringify(stored, null, 2));
+
+    const status = runTorchpass(['harness', 'verify', '--target', 'glm'], repo);
+    expect(status.code).toBe(1);
+    expect(status.stdout).toContain('no model-bound parity evidence recorded');
+    expect(status.stdout).toContain('EXPERIMENTAL');
+  });
+
   it('editing evidence after recording downgrades the model to experimental', async () => {
     const repo = await baseRepo('h4-evidence-tamper-');
     const accepted = runTorchpass([
@@ -192,12 +211,12 @@ describe('verified/experimental labels surface in build output', () => {
     const repo = await baseRepo('h4-buildlabel-');
     const first = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(first.code).toBe(0);
-    expect(first.stdout).toContain('Status (codex): EXPERIMENTAL');
+    expect(first.stdout).toContain('Status (codex, (no model recorded)): EXPERIMENTAL');
     expect(first.stdout).toContain('parity 0/5');
 
-    runTorchpass(['harness', 'verify', '--target', 'codex', ...ALL_PASS], repo);
+    runTorchpass(['harness', 'verify', '--target', 'codex', ...MODEL_ALPHA, ...ALL_PASS], repo);
     const second = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
-    expect(second.stdout).toContain('Status (codex): VERIFIED');
+    expect(second.stdout).toContain('Status (codex, test-provider/model-alpha-v1): VERIFIED');
     expect(second.stdout).toContain('parity 5/5');
   });
 
@@ -208,5 +227,7 @@ describe('verified/experimental labels surface in build output', () => {
     expect(spec).toContain('docs_verified: "2025-01-15"');
     const status = runTorchpass(['harness', 'verify', '--target', 'codex'], repo);
     expect(status.stdout).toContain('docs_verified: 2025-01-15');
+    expect(status.stdout).toContain('VERIFIED');
+    expect(status.code).toBe(0);
   });
 });
