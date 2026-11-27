@@ -2,7 +2,7 @@
 // experimental labels (H7), staleness (§8 re-run after harness change).
 
 import { describe, it, expect } from 'vitest';
-import { writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { createRepo, runTorchpass } from '../helpers.js';
 
@@ -14,15 +14,22 @@ async function baseRepo(prefix: string): Promise<string> {
   await rm(path.join(repo, 'CLAUDE.md'));
   await writeFile(path.join(repo, '.baton/harness/rules.md'),
     '# Project rules\n\n- Run the test suite before claiming done.\n\n');
+  await mkdir(path.join(repo, 'project-memory/model-evidence'), { recursive: true });
+  await writeFile(path.join(repo, 'project-memory/model-evidence/run-alpha.md'),
+    '# Sanitized model run evidence\n\nP1 through P5 observed in the test fixture.\n');
+  await writeFile(path.join(repo, 'project-memory/model-evidence/run-beta.md'),
+    '# Sanitized alternate model run evidence\n\nP1 through P5 observed in the test fixture.\n');
   return repo;
 }
 
+const MODEL_ALPHA = ['--model-id', 'test-provider/model-alpha-v1', '--evidence', 'project-memory/model-evidence/run-alpha.md'];
+const MODEL_BETA = ['--model-id', 'test-provider/model-beta-v1', '--evidence', 'project-memory/model-evidence/run-beta.md'];
 const ALL_PASS = ['--p1', 'pass', '--p2', 'pass', '--p3', 'pass', '--p4', 'pass', '--p5', 'pass'];
 
 describe('harness verify — parity recording (H7)', () => {
   it('recording all five pass → VERIFIED (exit 0); result file stored with hash', async () => {
     const repo = await baseRepo('h4-verify-');
-    const r = runTorchpass(['harness', 'verify', '--target', 'codex', ...ALL_PASS], repo);
+    const r = runTorchpass(['harness', 'verify', '--target', 'codex', ...MODEL_ALPHA, ...ALL_PASS], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('Status: VERIFIED');
     expect(r.stdout).toContain('P1: pass');
@@ -37,22 +44,68 @@ describe('harness verify — parity recording (H7)', () => {
 
   it('a failed task → EXPERIMENTAL (exit 1), loud reason', async () => {
     const repo = await baseRepo('h4-fail-');
-    const r = runTorchpass(['harness', 'verify', '--target', 'codex', '--p1', 'pass', '--p2', 'fail'], repo);
+    const r = runTorchpass(['harness', 'verify', '--target', 'codex', ...MODEL_ALPHA, '--p1', 'pass', '--p2', 'fail'], repo);
     expect(r.code).toBe(1);
     expect(r.stdout).toContain('Status: EXPERIMENTAL');
     expect(r.stdout).toContain('P2: fail');
     expect(r.stdout).toContain('verified only after all five tasks pass');
   });
 
+  it('keeps different model identities in separate result records', async () => {
+    const repo = await baseRepo('h4-model-isolation-');
+    const first = runTorchpass([
+      'harness', 'verify', '--target', 'glm', ...MODEL_ALPHA, '--p1', 'pass', '--p2', 'pass',
+    ], repo);
+    expect(first.code).toBe(1);
+
+    const second = runTorchpass([
+      'harness', 'verify', '--target', 'glm', ...MODEL_BETA,
+      '--p3', 'pass', '--p4', 'pass', '--p5', 'pass',
+    ], repo);
+    expect(second.code).toBe(1);
+    expect(second.stdout).toContain('2 not recorded');
+    expect(second.stdout).not.toContain('Status: VERIFIED');
+
+    const status = runTorchpass(['harness', 'verify', '--target', 'glm'], repo);
+    expect(status.stdout).toContain('test-provider/model-alpha-v1');
+    expect(status.stdout).toContain('test-provider/model-beta-v1');
+    expect(status.stdout).toContain('EXPERIMENTAL');
+  });
+
+  it('requires model identity and evidence when recording outcomes', async () => {
+    const repo = await baseRepo('h4-model-required-');
+    const result = runTorchpass([
+      'harness', 'verify', '--target', 'glm', '--p1', 'pass',
+    ], repo);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('--model-id and --evidence are required');
+  });
+
+  it('rejects evidence outside the approved directory and rejects missing evidence', async () => {
+    const repo = await baseRepo('h4-evidence-path-');
+    const outside = runTorchpass([
+      'harness', 'verify', '--target', 'glm', ...MODEL_ALPHA,
+      '--evidence', 'README.md', '--p1', 'pass',
+    ], repo);
+    expect(outside.code).not.toBe(0);
+    expect(outside.stderr).toContain('evidence must be stored under');
+
+    const missing = runTorchpass([
+      'harness', 'verify', '--target', 'glm', '--model-id', 'test-provider/model-alpha-v1',
+      '--evidence', 'project-memory/model-evidence/missing.md', '--p1', 'pass',
+    ], repo);
+    expect(missing.code).not.toBe(0);
+  });
+
   it('partial recording stays experimental and lists what is missing', async () => {
     const repo = await baseRepo('h4-partial-');
-    const r = runTorchpass(['harness', 'verify', '--target', 'claude', '--p1', 'pass', '--p2', 'pass'], repo);
+    const r = runTorchpass(['harness', 'verify', '--target', 'claude', ...MODEL_ALPHA, '--p1', 'pass', '--p2', 'pass'], repo);
     expect(r.code).toBe(1);
     expect(r.stdout).toContain('Status: EXPERIMENTAL');
     expect(r.stdout).toContain('3 not recorded');
 
     // later recording completes the suite → verified (results merge, not replace)
-    const r2 = runTorchpass(['harness', 'verify', '--target', 'claude',
+    const r2 = runTorchpass(['harness', 'verify', '--target', 'claude', ...MODEL_ALPHA,
       '--p3', 'pass', '--p4', 'pass', '--p5', 'pass'], repo);
     expect(r2.code).toBe(0);
     expect(r2.stdout).toContain('Status: VERIFIED');
@@ -65,10 +118,10 @@ describe('harness verify — parity recording (H7)', () => {
     const before = runTorchpass(['harness', 'verify'], repo);
     expect(before.code).toBe(1);
     expect(before.stdout).toContain('EXPERIMENTAL');
-    expect(before.stdout).toContain('parity suite never recorded');
+    expect(before.stdout).toContain('no model-bound parity evidence recorded');
     expect(before.stdout).toContain('P1, P2, P3, P4, P5');
 
-    runTorchpass(['harness', 'verify', '--target', 'codex', ...ALL_PASS], repo);
+    runTorchpass(['harness', 'verify', '--target', 'codex', ...MODEL_ALPHA, ...ALL_PASS], repo);
     const after = runTorchpass(['harness', 'verify'], repo);
     expect(after.stdout).toContain('codex');
     expect(after.stdout).toContain('VERIFIED');
@@ -128,7 +181,7 @@ describe('verified/experimental labels surface in build output', () => {
 
   it('docs_verified stamps through verify --docs-verified and shows in status', async () => {
     const repo = await baseRepo('h4-docs-');
-    runTorchpass(['harness', 'verify', '--target', 'codex', ...ALL_PASS, '--docs-verified', '2025-01-15'], repo);
+    runTorchpass(['harness', 'verify', '--target', 'codex', ...MODEL_ALPHA, ...ALL_PASS, '--docs-verified', '2025-01-15'], repo);
     const spec = await readFile(path.join(repo, '.baton/harness/targets/codex.yaml'), 'utf8');
     expect(spec).toContain('docs_verified: "2025-01-15"');
     const status = runTorchpass(['harness', 'verify', '--target', 'codex'], repo);
