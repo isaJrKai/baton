@@ -40,6 +40,11 @@ describe('dockerWrap (v1.3.2 P1)', () => {
       '--env=HOME=/tmp', '--env=TMPDIR=/tmp', '--env=TEMP=/tmp', '--env=TMP=/tmp',
       '--init',
     ]) expect(argv).toContain(flag);
+    if (typeof process.getuid === 'function' && typeof process.getgid === 'function') {
+      const userIndex = argv.indexOf('--user');
+      expect(userIndex).toBeGreaterThan(0);
+      expect(argv[userIndex + 1]).toBe(`${process.getuid()}:${process.getgid()}`);
+    }
     const joined = argv.join(' ');
     expect(joined).toContain('-v /repo/.baton/tmp/wt-1:/repo/.baton/tmp/wt-1:rw');
     expect(joined).toContain('-w /repo/.baton/tmp/wt-1');
