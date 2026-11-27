@@ -7,8 +7,9 @@ trustworthiness, so security reports are treated as highest-priority work.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.6.x   | Yes                |
-| 1.5.x   | Security fixes only |
+| 1.7.x   | Yes                |
+| 1.6.x   | Security fixes only |
+| 1.5.x   | No                 |
 | < 1.5   | No                 |
 
 ## Reporting a vulnerability
@@ -37,7 +38,7 @@ Include, where possible:
   `project-memory/decisions`, `.baton/`, `.github/` that verify treats as
   passing.
 - Secret leakage through packets, reports, or generated artifacts
-  (`status.html`, `growth.html`).
+  (`status.html`, `growth.html`, `dashboard.html`).
 - Network access from `src/` (the zero-network invariant enforced by
   `scripts/guard-network.js` and CI).
 
