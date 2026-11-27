@@ -12,3 +12,6 @@ dist/
 # Coverage + SBOM are generated artifacts (CI uploads them instead)
 coverage/
 torchpass.spdx.json
+
+# Local dashboard snapshot (contains workspace data)
+.baton/dashboard.html
