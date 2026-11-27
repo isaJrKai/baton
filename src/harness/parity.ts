@@ -242,10 +242,13 @@ export async function parityStatusOf(
     // every status read so deleted/edited evidence cannot leave a green label.
     let evidenceValid = false;
     try {
+      const repoReal = await realpath(repoRoot);
       const root = await realpath(path.join(repoRoot, 'project-memory/model-evidence'));
+      const rootRelative = path.relative(repoReal, root);
       const evidence = await realpath(path.resolve(repoRoot, r.evidence_path));
       const relative = path.relative(root, evidence);
-      if (relative && !relative.startsWith('..') && !path.isAbsolute(relative)) {
+      if (rootRelative && !rootRelative.startsWith('..') && !path.isAbsolute(rootRelative)
+        && relative && !relative.startsWith('..') && !path.isAbsolute(relative)) {
         const content = await readFile(evidence, 'utf8');
         evidenceValid = content.trim().length > 0 && sha256Sync(content) === r.evidence_sha256;
       }
