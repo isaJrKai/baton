@@ -17,6 +17,7 @@ describe.skipIf(!enabled)('real Docker execution sandbox', () => {
     const probe = [
       "const fs = require('node:fs');",
       "const net = require('node:net');",
+      "async function main() {",
       "const status = fs.readFileSync('/proc/self/status', 'utf8');",
       "const capEff = status.match(/^CapEff:\\s*([a-f0-9]+)$/mi)?.[1] ?? '';",
       "const noNewPrivs = status.match(/^NoNewPrivs:\\s*(\\d+)$/mi)?.[1] === '1';",
@@ -43,6 +44,8 @@ describe.skipIf(!enabled)('real Docker execution sandbox', () => {
       "  noNewPrivs,",
       "  networkBlocked,",
       "}));",
+      "}",
+      "main().catch(error => { console.error(error); process.exitCode = 1; });",
     ].join('\n');
 
     try {
