@@ -58,8 +58,8 @@ export interface BuildResult {
   resolvedCritical: CriticalItem[];
   /** T3 ladder counts per target + approximation notes. */
   fallback: Array<{ target: TargetTool; summary: ReturnType<typeof fallbackSummary>; approximations: string[] }>;
-  /** H7 labels per target: verified | experimental (+ why). */
-  parity: Array<{ target: TargetTool; status: 'verified' | 'experimental'; pass: number; reason: string; docsVerified: string }>;
+  /** H7 labels per exact model identity: verified | experimental (+ why). */
+  parity: Array<{ target: TargetTool; modelId: string; status: 'verified' | 'experimental'; pass: number; reason: string; docsVerified: string }>;
   /** T9 notices. */
   trustSteps: string[];
   manifestUpdated: boolean;
@@ -152,12 +152,14 @@ export async function harnessBuild(
   try {
     const hash = stateHash(await canonicalContents(repoRoot));
     for (const t of targets) {
-      const s = await parityStatusOf(repoRoot, t, hash);
+      const statuses = await parityStatusOf(repoRoot, t, hash);
       const spec = canonical.targetSpecs[t];
-      parity.push({
-        target: t, status: s.status, pass: s.pass, reason: s.reason,
-        docsVerified: spec?.docs_verified ?? 'never',
-      });
+      for (const status of statuses) {
+        parity.push({
+          target: t, modelId: status.modelId, status: status.status, pass: status.pass,
+          reason: status.reason, docsVerified: spec?.docs_verified ?? 'never',
+        });
+      }
     }
   } catch {
     // Parity status is informational — never block the build on it.
