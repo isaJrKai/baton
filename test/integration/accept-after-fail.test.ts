@@ -137,4 +137,4 @@ describe('accept refuses to bind a failed verify verdict', () => {
     expect(a2.code).toBe(0);
     expect(a2.stdout).toContain(fixedHead.slice(0, 12));
   }, 30_000);
-}););
+});
