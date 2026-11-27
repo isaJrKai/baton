@@ -191,8 +191,8 @@ describe('torchpass done G8 — high-risk verification records at closeout', () 
     await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'), validRecord('T-0001', verifiedCommit));
     const d2 = runTorchpass(['done', '--json'], repo);
     expect(d2.stdout).toContain('"id": "G8"');
-    expect(d2.stdout).toContain('all verified');, 60_000
-  });
+    expect(d2.stdout).toContain('all verified');
+  }, 60_000);;
 
   it('flag OFF: G8 reports the gate as skipped, not failed', async () => {
     const repo = await createRepo('h5-g8off-');
