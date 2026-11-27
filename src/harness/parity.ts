@@ -137,7 +137,7 @@ export async function loadParityResults(repoRoot: string, target: TargetTool): P
 }
 
 export async function saveParityResult(repoRoot: string, result: ParityResult): Promise<void> {
-  await atomicWrite(resultsPath(repoRoot, result.target), JSON.stringify(result, null, 2) + '\n');
+  await atomicWrite(resultsPath(repoRoot, result.target, result.model_id), JSON.stringify(result, null, 2) + '\n');
 }
 
 export interface VerifyOutcome {
@@ -187,7 +187,7 @@ export async function recordParity(
     results,
     status,
   };
-  await atomicWrite(resultsPath(repoRoot, target, modelId), JSON.stringify(result, null, 2) + '\n');
+  await saveParityResult(repoRoot, result);
   const missing = PARITY_TASK_IDS.filter(id => results[id] === undefined);
   const failed = PARITY_TASK_IDS.filter(id => results[id] === 'fail' || results[id] === 'skipped');
   const stale = existing.harness_hash !== '' && existing.harness_hash !== currentHarnessHash;
