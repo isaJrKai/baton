@@ -174,11 +174,12 @@ The real-client parity protocol, model identity, evidence requirements and adver
 `.github/workflows/verify.yml` (this repo) is a working example. In another repo:
 
 ```yaml
-- uses: isaJrKai/baton@v1
+- uses: isaJrKai/baton@v1.7.0
   with:
     task-id: T-0001
     torchpass-source: github        # or npm once published
     torchpass-repo: isaJrKai/baton
+    torchpass-ref: v1.7.0
 ```
 
 It runs `torchpass doctor`, then `torchpass verify` for the task at the PR head, and appends a `baton:ci` Markdown summary to the step summary. A failing check fails the job — verified claims, not vibes, gate the PR.
