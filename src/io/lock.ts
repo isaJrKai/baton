@@ -63,6 +63,12 @@ async function acquireNested(owner: Owner, parentToken: symbol): Promise<() => v
   return acquireQueued(owner.childQueues, parentToken);
 }
 
+/** Wait for all child lock scopes started within this scope to finish. */
+async function drainNested(owner: Owner, token: symbol): Promise<void> {
+  const queue = owner.childQueues.get(token);
+  if (queue) await queue.tail;
+}
+
 /** Acquire the filesystem lock used to coordinate separate processes. */
 async function acquireFile(lockPath: string): Promise<void> {
   for (let attempt = 0; attempt < LOCK_ATTEMPTS; attempt++) {
@@ -95,14 +101,18 @@ export async function withLock<T>(repoRoot: string, fn: () => Promise<T>): Promi
     // A lock scope owns one child slot. Sibling nested calls must queue; the
     // child gets a fresh token so deeper nesting remains re-entrant.
     const releaseNested = await acquireNested(inheritedScope.owner, inheritedScope.token);
+    const nestedToken = Symbol('nested-lock-scope');
     const nestedContext = new Map(owners.getStore() ?? []);
     nestedContext.set(repoKey, {
       owner: inheritedScope.owner,
-      token: Symbol('nested-lock-scope'),
+      token: nestedToken,
     });
     try {
       return await owners.run(nestedContext, fn);
     } finally {
+      // A child may have started nested work without awaiting it. Drain that
+      // work before releasing this scope's queue slot.
+      await drainNested(inheritedScope.owner, nestedToken);
       releaseNested();
     }
   }
@@ -111,14 +121,18 @@ export async function withLock<T>(repoRoot: string, fn: () => Promise<T>): Promi
   const lockPath = path.join(repoKey, '.baton', LOCK_FILE);
   let fileAcquired = false;
   const owner: Owner = { active: true, childQueues: new Map() };
+  const rootToken = Symbol('root-lock-scope');
   const context = new Map(owners.getStore() ?? []);
-  context.set(repoKey, { owner, token: Symbol('root-lock-scope') });
+  context.set(repoKey, { owner, token: rootToken });
 
   try {
     await acquireFile(lockPath);
     fileAcquired = true;
     return await owners.run(context, fn);
   } finally {
+    // Hold the cross-process lock until every nested scope that was already
+    // started in this owner has drained, even if its caller forgot to await it.
+    await drainNested(owner, rootToken);
     owner.active = false;
     if (fileAcquired) {
       try {
