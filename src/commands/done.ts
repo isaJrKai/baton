@@ -196,13 +196,17 @@ export async function done(repoRoot: string): Promise<DoneResult> {
         }
         if (riskFromFrontMatter(fm) !== 'high') continue;
         highRiskCount++;
-        const verifiedCommit = state.tasks.get(taskId)?.latestVerifyHead ?? '';
-        const check = await checkVerificationRecord(repoRoot, taskId, verifiedCommit);
+        const taskState = state.tasks.get(taskId);
+        if (!taskState?.latestVerifyHead || taskState.latestVerifyVerdict !== 'all_pass') {
+          highRiskMissing.push(`${taskId} (latest Torchpass verification is missing or did not pass)`);
+          continue;
+        }
+        const check = await checkVerificationRecord(repoRoot, taskId, taskState.latestVerifyHead);
         if (!check.ok) highRiskMissing.push(`${taskId} (${check.reason?.slice(0, 160)})`);
       }
       gates.push({
         id: 'G8',
-        label: 'High-risk tasks have verification records',
+        label: 'High-risk reviews match successful verified commits',
         pass: highRiskMissing.length === 0,
         detail: highRiskMissing.length > 0
           ? highRiskMissing.join('; ')
