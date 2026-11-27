@@ -86,6 +86,20 @@ describe('harness verify — parity recording (H7)', () => {
     expect(result.stderr).toContain('--model-id and --evidence are required');
   });
 
+  it('rejects model evidence containing a secret-like value', async () => {
+    const repo = await baseRepo('h4-evidence-secret-');
+    await writeFile(path.join(repo, 'project-memory/model-evidence/secret.md'),
+      '# Redaction required\\n\\nAPI_KEY=sk-abcdefghijklmnopqrstuvwxyz0123456789\\n');
+    const result = runTorchpass([
+      'harness', 'verify', '--target', 'glm',
+      '--model-id', 'test-provider/model-alpha-v1',
+      '--evidence', 'project-memory/model-evidence/secret.md',
+      '--p1', 'pass',
+    ], repo);
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('secret-like value');
+  });
+
   it('rejects evidence outside the approved directory and rejects missing evidence', async () => {
     const repo = await baseRepo('h4-evidence-path-');
     const outside = runTorchpass([
@@ -211,7 +225,7 @@ describe('verified/experimental labels surface in build output', () => {
     const repo = await baseRepo('h4-buildlabel-');
     const first = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(first.code).toBe(0);
-    expect(first.stdout).toContain('Status (codex, (no model recorded)): EXPERIMENTAL');
+    expect(first.stdout).toContain('Status (codex, unattributed): EXPERIMENTAL');
     expect(first.stdout).toContain('parity 0/5');
 
     runTorchpass(['harness', 'verify', '--target', 'codex', ...MODEL_ALPHA, ...ALL_PASS], repo);
