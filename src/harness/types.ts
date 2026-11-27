@@ -93,8 +93,10 @@ export type PermissionRule = z.infer<typeof PermissionRuleSchema>;
 
 export const PermissionsSchema = z.object({
   baton_version: z.literal(1),
-  /** Default mode per capability. Unset capabilities default to `ask` (H4). */
-  defaults: z.record(CapabilitySchema, PermissionModeSchema).optional(),
+  /** Default mode per capability. Unset capabilities default to `ask` (H4).
+   * zod 4: record() with an enum key schema infers a FULL record (all keys
+   * required); partialRecord() restores the "any subset" semantics used here. */
+  defaults: z.partialRecord(CapabilitySchema, PermissionModeSchema).optional(),
   rules: z.array(PermissionRuleSchema).optional(),
 }).strict();
 export type PermissionsConfig = z.infer<typeof PermissionsSchema>;

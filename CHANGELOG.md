@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.6.1 — Security: zod 4.6.7 (GHSA-mrhx-c7xc-m3w5) + Windows CI diagnostics
+
+**Security:** `npm audit --omit=dev --audit-level=high` (new in 1.6.0) flagged
+zod < 4.6.6 — memory exhaustion while validating oversized constrained
+collections (GHSA-mrhx-c7xc-m3w5, high). Upgraded zod 3.23.8 → 4.6.7 (major).
+Three call sites adapted, each behavior-preserving and covered by the suite:
+
+- `core/schemas.ts` — `.default({})` on an object schema must now be a full
+  output value; the explicit default produces the identical runtime result
+  zod 3 derived from inner defaults.
+- `harness/types.ts` — `z.record(enum, …)` now infers a FULL record; switched
+  to `z.partialRecord` for the "any subset of capabilities" semantics.
+- `lang/validate.ts` — zod 4 widened `issue.path` to `PropertyKey[]`;
+  boundary widened to match. E_MISSING detection now also recognizes zod 4's
+  "received undefined" wording (zod 3's "Required" still accepted).
+
+Suite: 408/408 after the upgrade. Audit gate: 0 runtime vulnerabilities.
+
+**Windows CI diagnostics (not a fix yet):** every GitHub Actions run since the
+repo's first push shows red CI — root cause: ONLY the windows-latest lanes
+fail; Ubuntu and macOS pass all 408 tests. Every failing test is a verify
+that must return ALL_PASS (exit 0) on Windows but returns 6; all of them
+include a `diff_scope` check (the one passing success-path verify has none).
+Six failing assertions now carry the verify's full stdout/stderr in the
+assertion message, so the next CI run's annotations name the failing check
+and its reason directly. Fix lands in 1.6.2 once the evidence is in.
+
 ## 1.6.0 — Enterprise hardening: assurance, supply chain, governance
 
 Quality release modeled on Bailo's (gchq/Bailo) engineering discipline —

@@ -52,7 +52,7 @@ describe('accept refuses to bind a failed verify verdict', () => {
     await writeReport(repoDir, 'T-0001', ['src/impl.ts']);
     gitSync('git checkout main', repoDir);
     const v1 = runTorchpass(['verify', 'T-0001'], repoDir);
-    expect(v1.code).toBe(0);
+    expect(v1.code, 'VERIFY_DIAG stdout<<' + v1.stdout + '>> stderr<<' + v1.stderr + '>>').toBe(0);
     expect(v1.stdout).toContain('ALL_PASS');
     gitSync('git add -A && git commit -m "ledger: verify pass" --allow-empty', repoDir);
 
@@ -101,7 +101,7 @@ describe('accept refuses to bind a failed verify verdict', () => {
     await writeReport(repoDir, 'T-0001', ['src/impl.ts']);
     gitSync('git checkout main', repoDir);
     const v1 = runTorchpass(['verify', 'T-0001'], repoDir);
-    expect(v1.code).toBe(0);
+    expect(v1.code, 'VERIFY_DIAG stdout<<' + v1.stdout + '>> stderr<<' + v1.stderr + '>>').toBe(0);
     gitSync('git add -A && git commit -m "ledger: verify pass" --allow-empty', repoDir);
 
     // Break it: failing re-verify (needs_work after fix).

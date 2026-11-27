@@ -621,8 +621,10 @@ var init_types = __esm({
     });
     PermissionsSchema = z2.object({
       baton_version: z2.literal(1),
-      /** Default mode per capability. Unset capabilities default to `ask` (H4). */
-      defaults: z2.record(CapabilitySchema, PermissionModeSchema).optional(),
+      /** Default mode per capability. Unset capabilities default to `ask` (H4).
+       * zod 4: record() with an enum key schema infers a FULL record (all keys
+       * required); partialRecord() restores the "any subset" semantics used here. */
+      defaults: z2.partialRecord(CapabilitySchema, PermissionModeSchema).optional(),
       rules: z2.array(PermissionRuleSchema).optional()
     }).strict();
     ModelsSchema = z2.object({
@@ -3274,7 +3276,11 @@ var PolicySchema = z.object({
     // isolation only). docker = wrap cmd checks in a no-network container whose
     // only mounted path is the worktree. doctor warns when none is used outside CI.
     sandbox: z.enum(["none", "docker"]).default("none")
-  }).default({}),
+    // zod 4: `.default({})` no longer satisfies an object schema whose output
+    // type has fields, even when every field has its own inner default. The
+    // explicit full default below produces the identical runtime result that
+    // zod 3 derived from the inner defaults.
+  }).default({ mode: "local", acknowledged: false, timeout_seconds: 300, docker_image: "", sandbox: "none" }),
   allowed_commands: z.array(z.string()).default([]),
   env_passthrough: z.array(z.string()).default([]),
   // P0-14: extended never_include defaults
@@ -3536,7 +3542,7 @@ function issueToError(kind, line, issue) {
       'use the list form: ["npx", "tsc"]'
     );
   }
-  if (issue.code === "invalid_type" && msg.toLowerCase().includes("required")) {
+  if (issue.code === "invalid_type" && (msg.toLowerCase().includes("required") || msg.includes("received undefined"))) {
     if (field === "touches") {
       return bnError("E_MISSING", line, 1, `${kind} needs at least one 'touches'`);
     }

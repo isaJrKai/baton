@@ -1,6 +1,6 @@
 {
   "name": "torchpass",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Repo-native continuity and verification kit for AI-assisted development",
   "type": "module",
   "bin": {
@@ -49,7 +49,7 @@
     "commander": "12.1.0",
     "picomatch": "4.0.7",
     "yaml": "2.9.1",
-    "zod": "3.23.8"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "22.7.0",

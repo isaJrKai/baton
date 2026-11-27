@@ -127,7 +127,7 @@ describe('Stage 2.5 Item 1: merge-base', () => {
     // NOT from newMainTip. If it diffed from newMainTip, the CONSTRAINTS.md change
     // would appear as an out-of-scope change and scope would FAIL.
     const result = runTorchpass(['verify', 'T-0001', '--head', headWithReport], repoDir);
-    expect(result.code).toBe(0);
+    expect(result.code, 'VERIFY_DIAG stdout<<' + result.stdout + '>> stderr<<' + result.stderr + '>>').toBe(0);
     expect(result.stdout).toContain('ALL_PASS');
     expect(result.stdout).toContain('scope');
     expect(result.stdout).toContain('PASS');
@@ -203,7 +203,7 @@ describe('Stage 2.5 Item 1: merge-base', () => {
 
     // Verify must use merge-base, so the ledger.jsonl change on main does NOT appear in diff
     const result = runTorchpass(['verify', 'T-0001', '--head', headWithReport], repoDir);
-    expect(result.code).toBe(0);
+    expect(result.code, 'VERIFY_DIAG stdout<<' + result.stdout + '>> stderr<<' + result.stderr + '>>').toBe(0);
     expect(result.stdout).toContain('ALL_PASS');
     // The ledger.jsonl change on main must NOT appear as a scope violation
     expect(result.stdout).not.toContain('ledger.jsonl');

@@ -38,7 +38,10 @@ function valueForSchema(block: Block): Record<string, unknown> {
 }
 
 /** Map one zod issue to a plain-English BnError with the specific code. */
-function issueToError(kind: Block['kind'], line: number, issue: { path: (string | number)[]; message: string; code: string }): BnError {
+// zod 4 widened issue.path to PropertyKey[] (symbols possible in theory);
+// only string keys are meaningful for field naming, and the filter below
+// already handles that. Accept the full width at the boundary.
+function issueToError(kind: Block['kind'], line: number, issue: { path: PropertyKey[]; message: string; code: string }): BnError {
   const field = issue.path.filter(p => typeof p === 'string').join('.');
   const msg = issue.message;
 
@@ -52,7 +55,10 @@ function issueToError(kind: Block['kind'], line: number, issue: { path: (string 
       `a command can't contain ; & | < > \` $ ( ) or newlines — ${field} was: ${msg.replace('cmd run contains forbidden characters: ', '')}`,
       'use the list form: ["npx", "tsc"]');
   }
-  if (issue.code === 'invalid_type' && msg.toLowerCase().includes('required')) {
+  // zod 3 said "Required"; zod 4 says "Invalid input: expected X, received
+  // undefined". Accept both wordings so the E_MISSING mapping is
+  // schema-version-independent.
+  if (issue.code === 'invalid_type' && (msg.toLowerCase().includes('required') || msg.includes('received undefined'))) {
     if (field === 'touches') {
       return bnError('E_MISSING', line, 1, `${kind} needs at least one 'touches'`);
     }
