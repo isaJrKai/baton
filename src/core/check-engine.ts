@@ -130,7 +130,7 @@ function lastNLines(text: string, n: number): string {
  * the host kernel and Docker daemon remain trusted.
  */
 export function dockerWrap(argv: string[], worktree: string, image: string): string[] {
-  return [
+  const args = [
     'docker', 'run', '--rm', '--init',
     '--network=none',
     '--read-only',
@@ -145,11 +145,23 @@ export function dockerWrap(argv: string[], worktree: string, image: string): str
     '--env=TMPDIR=/tmp',
     '--env=TEMP=/tmp',
     '--env=TMP=/tmp',
+  ];
+
+  // With every capability dropped, container root cannot bypass host worktree
+  // permissions. On POSIX hosts, run as the invoking owner instead of broadening
+  // the worktree's permissions. Docker Desktop handles host identity mapping
+  // on platforms where Node does not expose POSIX uid/gid.
+  if (typeof process.getuid === 'function' && typeof process.getgid === 'function') {
+    args.push('--user', `${process.getuid()}:${process.getgid()}`);
+  }
+
+  args.push(
     '-v', `${worktree}:${worktree}:rw`,
     '-w', worktree,
     image,
     ...argv,
-  ];
+  );
+  return args;
 }
 
 /**
