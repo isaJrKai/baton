@@ -31,9 +31,9 @@ describe('GitHub Action metadata', () => {
     expect(steps.some(step => step.uses === 'actions/setup-node@v5' && step.with?.['node-version'] === '24')).toBe(true);
     expect(scripts).toContain('npm run preflight');
     expect(scripts).toContain('npm stage publish');
-    expect(scripts).toContain('npm install --global --prefix \"$install_dir\"');
+    expect(scripts).toContain('npm install --global --prefix "$install_dir"');
     expect(scripts).toContain('\"$install_dir/bin/torchpass\" --version');
-    expect(scripts).toContain('npm install --global \"npm@^11.15.0\"');
+    expect(scripts).toContain('npm install --global "npm@^11.15.0"');
     expect(scripts).not.toMatch(/\bnpm publish\b/);
     expect(scripts).toContain('git merge-base --is-ancestor');
   });
