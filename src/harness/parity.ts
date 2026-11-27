@@ -9,7 +9,7 @@
 // Results live in .baton/harness/parity/results-<target>.json and carry the
 // hash of the canonical harness they were recorded against.
 
-import { readFile, readdir, access } from 'node:fs/promises';
+import { readFile, readdir, access, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { atomicWrite } from '../io/fs-safe.js';
@@ -91,6 +91,7 @@ function isParityResult(raw: unknown, target: TargetTool, modelId?: string): raw
   return r.baton_version === 1
     && r.target === target
     && typeof r.model_id === 'string'
+    && /^[a-z0-9][a-z0-9._-]{0,63}\/[a-z0-9][a-z0-9._:/-]{0,127}$/i.test(r.model_id)
     && typeof r.evidence_path === 'string'
     && typeof r.evidence_sha256 === 'string'
     && /^[a-f0-9]{64}$/i.test(r.evidence_sha256)
@@ -128,7 +129,8 @@ export async function loadParityResults(repoRoot: string, target: TargetTool): P
   for (const file of files.filter(name => name.startsWith(prefix) && name.endsWith('.json')).sort()) {
     try {
       const raw: unknown = JSON.parse(await readFile(path.join(dir, file), 'utf8'));
-      if (isParityResult(raw, target)) results.push(raw);
+      if (isParityResult(raw, target)
+        && file === `results-${target}-${modelKey(raw.model_id)}.json`) results.push(raw);
     } catch {
       // Ignore malformed records; the target remains experimental for that model.
     }
@@ -190,7 +192,7 @@ export async function recordParity(
   await saveParityResult(repoRoot, result);
   const missing = PARITY_TASK_IDS.filter(id => results[id] === undefined);
   const failed = PARITY_TASK_IDS.filter(id => results[id] === 'fail' || results[id] === 'skipped');
-  const stale = existing.harness_hash !== '' && existing.harness_hash !== currentHarnessHash;
+  const stale = false; // newly recorded results are bound to currentHarnessHash
   return {
     target, modelId, evidencePath, evidenceSha256, status, results,
     recordedAt: result.recorded_at as string,
@@ -213,20 +215,43 @@ export async function parityStatusOf(
       reason: 'no model-bound parity evidence recorded',
     }];
   }
-  return records.map(r => {
+  return Promise.all(records.map(async r => {
     const pass = PARITY_TASK_IDS.filter(id => r.results[id] === 'pass').length;
     const stale = r.recorded_at !== null && r.harness_hash !== currentHarnessHash;
     if (stale) {
       return {
         modelId: r.model_id, evidencePath: r.evidence_path, evidenceSha256: r.evidence_sha256,
-        status: 'experimental', recordedAt: r.recorded_at, stale, pass,
+        status: 'experimental' as const, recordedAt: r.recorded_at, stale, pass,
         reason: 'harness changed since the parity run — re-verify',
       };
     }
+
+    // A result file alone is not enough: re-hash the evidence artifact on
+    // every status read so deleted/edited evidence cannot leave a green label.
+    let evidenceValid = false;
+    try {
+      const root = await realpath(path.join(repoRoot, 'project-memory/model-evidence'));
+      const evidence = await realpath(path.resolve(repoRoot, r.evidence_path));
+      const relative = path.relative(root, evidence);
+      if (relative && !relative.startsWith('..') && !path.isAbsolute(relative)) {
+        const content = await readFile(evidence, 'utf8');
+        evidenceValid = content.trim().length > 0 && sha256Sync(content) === r.evidence_sha256;
+      }
+    } catch {
+      evidenceValid = false;
+    }
+    if (!evidenceValid) {
+      return {
+        modelId: r.model_id, evidencePath: r.evidence_path, evidenceSha256: r.evidence_sha256,
+        status: 'experimental' as const, recordedAt: r.recorded_at, stale: false, pass,
+        reason: 'evidence file missing or SHA-256 mismatch',
+      };
+    }
+
     if (r.status === 'verified') {
       return {
         modelId: r.model_id, evidencePath: r.evidence_path, evidenceSha256: r.evidence_sha256,
-        status: 'verified', recordedAt: r.recorded_at, stale: false, pass: 5,
+        status: 'verified' as const, recordedAt: r.recorded_at, stale: false, pass: 5,
         reason: 'all five parity tasks passed for this model',
       };
     }
@@ -234,10 +259,10 @@ export async function parityStatusOf(
     const failed = PARITY_TASK_IDS.filter(id => r.results[id] === 'fail' || r.results[id] === 'skipped').length;
     return {
       modelId: r.model_id, evidencePath: r.evidence_path, evidenceSha256: r.evidence_sha256,
-      status: 'experimental', recordedAt: r.recorded_at, stale: false, pass,
+      status: 'experimental' as const, recordedAt: r.recorded_at, stale: false, pass,
       reason: (failed > 0 ? String(failed) + ' failed' : '')
         + (failed > 0 && missing > 0 ? ', ' : '')
         + (missing > 0 ? String(missing) + ' not recorded' : ''),
     };
-  });
+  }));
 }
