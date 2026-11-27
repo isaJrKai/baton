@@ -243,9 +243,14 @@ describe('harness verify covers extended targets (S-ext-4)', () => {
     expect(status.stdout).toContain('gemini');
     expect(status.stdout).toContain('EXPERIMENTAL');
 
-    // Recording all five parity tasks flips gemini to VERIFIED.
+    // Record parity against a named real-client run and retained evidence.
+    await mkdir(path.join(repo, 'project-memory/model-evidence'), { recursive: true });
+    await writeFile(path.join(repo, 'project-memory/model-evidence/gemini-run.md'),
+      '# Sanitized Gemini parity run\\n\\nP1-P5 exercised in the integration fixture.\\n');
     const rec = runTorchpass([
       'harness', 'verify', '--target', 'gemini',
+      '--model-id', 'test-provider/gemini-model-v1',
+      '--evidence', 'project-memory/model-evidence/gemini-run.md',
       '--p1', 'pass', '--p2', 'pass', '--p3', 'pass', '--p4', 'pass', '--p5', 'pass',
     ], repo);
     expect(rec.code).toBe(0);

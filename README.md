@@ -147,6 +147,10 @@ torchpass doctor        # clean; ID allocation continues from the repaired tail
 
 `--fix` refuses to run when the ledger has malformed (unparseable) lines — repair never guesses.
 
+## Multi-model validation
+
+The real-client parity protocol, model identity, evidence requirements and adversarial scenarios are documented in [docs/model-validation.md](docs/model-validation.md). A target's parity status is tracked per exact provider/model-version, with a hashed sanitized evidence artifact; the harness does not launch or authenticate external models.
+
 ## Stage history
 
 | Version | Stage | Contents |
