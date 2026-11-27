@@ -184,14 +184,21 @@ export async function done(repoRoot: string): Promise<DoneResult> {
       const highRiskMissing: string[] = [];
       let highRiskCount = 0;
       for (const f of taskFiles) {
+        const taskId = f.replace(/\.md$/, '');
+        let fm: Record<string, unknown>;
         try {
           const text = await readFile(path.join(repoRoot, 'project-memory/tasks', f), 'utf8');
-          const fm = parseFrontMatter(text);
-          if (riskFromFrontMatter(fm) !== 'high') continue;
-          highRiskCount++;
-          const check = await checkVerificationRecord(repoRoot, f.replace(/\.md$/, ''));
-          if (!check.ok) highRiskMissing.push(`${f.replace(/\.md$/, '')} (${check.reason?.slice(0, 120)})`);
-        } catch { /* malformed task files are doctor's job */ }
+          fm = parseFrontMatter(text);
+        } catch (error) {
+          // If risk cannot be determined, do not silently omit the task from G8.
+          highRiskMissing.push(`${taskId} (cannot determine task risk: ${error instanceof Error ? error.message : String(error)})`);
+          continue;
+        }
+        if (riskFromFrontMatter(fm) !== 'high') continue;
+        highRiskCount++;
+        const verifiedCommit = state.tasks.get(taskId)?.latestVerifyHead ?? '';
+        const check = await checkVerificationRecord(repoRoot, taskId, verifiedCommit);
+        if (!check.ok) highRiskMissing.push(`${taskId} (${check.reason?.slice(0, 160)})`);
       }
       gates.push({
         id: 'G8',
