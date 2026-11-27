@@ -326,14 +326,17 @@ export async function harnessVerify(
     // Stamp the owner-reviewed vendor-doc date before hashing canonical
     // content, otherwise the record becomes stale immediately after writing.
     if (opts.docsVerified) {
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(opts.docsVerified)
-        || !Number.isFinite(Date.parse(opts.docsVerified + 'T00:00:00.000Z'))) {
+      const date = opts.docsVerified;
+      const parsedDate = new Date(date + 'T00:00:00.000Z');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)
+        || !Number.isFinite(parsedDate.getTime())
+        || parsedDate.toISOString().slice(0, 10) !== date) {
         throw new Error('--docs-verified must be a real date in YYYY-MM-DD format');
       }
-      const specPath = path.join(repoRoot, '.baton', 'harness', 'targets', `${opts.target}.yaml`);
-      if (!(await exists(specPath))) throw new Error(`target specification not found: ${specPath}`);
+      const specPath = path.join(repoRoot, '.baton', 'harness', 'targets', opts.target + '.yaml');
+      if (!(await exists(specPath))) throw new Error('target specification not found: ' + specPath);
       const text = await readText(specPath);
-      const updated = text.replace(/docs_verified:\\s*"?[^"\\n]*"?/, `docs_verified: "${opts.docsVerified}"`);
+      const updated = text.replace(/docs_verified:\s*"?[^"\n]*"?/, 'docs_verified: "' + date + '"');
       if (updated === text && !/docs_verified:/.test(text)) {
         throw new Error('target specification has no docs_verified field');
       }
