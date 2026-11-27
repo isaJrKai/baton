@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { dockerWrap } from '../../src/core/check-engine.js';
@@ -13,11 +13,9 @@ describe.skipIf(!enabled)('real Docker execution sandbox', () => {
     const hostSecretDirectory = mkdtempSync(path.join(os.tmpdir(), 'torchpass-host-only-'));
     const hostSecret = path.join(hostSecretDirectory, 'secret.txt');
 
-    // The container has all Linux capabilities dropped, so it cannot bypass
-    // host directory permissions. This isolated, synthetic fixture contains
-    // no secrets and uses the sticky bit to permit container read/write access.
-    chmodSync(worktree, 0o1777);
-    writeFileSync(path.join(worktree, 'host-input.txt'), 'mounted-worktree', { mode: 0o644 });
+    // Keep mkdtemp's private directory permissions: the container must run as
+    // the host owner to access its worktree without granting broader access.
+    writeFileSync(path.join(worktree, 'host-input.txt'), 'mounted-worktree', { mode: 0o600 });
     writeFileSync(hostSecret, 'must-not-be-visible-in-container', { mode: 0o600 });
 
     const probe = [
@@ -27,9 +25,8 @@ describe.skipIf(!enabled)('real Docker execution sandbox', () => {
       "const status = fs.readFileSync('/proc/self/status', 'utf8');",
       "const capEff = status.match(/^CapEff:\\s*([a-f0-9]+)$/mi)?.[1] ?? '';",
       "const noNewPrivs = status.match(/^NoNewPrivs:\\s*(\\d+)$/mi)?.[1] === '1';",
-      "let rootFsReadOnly = false;",
-      "try { fs.writeFileSync('/root/torchpass-read-only-probe', 'unexpected'); }",
-      "catch (error) { rootFsReadOnly = error.code === 'EROFS'; }",
+      "const rootMount = fs.readFileSync('/proc/mounts', 'utf8').split('\\n').map(line => line.split(' ')).find(parts => parts[1] === '/');",
+      "const rootFsReadOnly = rootMount?.[3]?.split(',').includes('ro') ?? false;",
       "fs.writeFileSync('/tmp/torchpass-tmpfs-probe', 'tmpfs');",
       "fs.writeFileSync('container-output.txt', fs.readFileSync('host-input.txt', 'utf8'));",
       "const hostPathVisible = fs.existsSync(" + JSON.stringify(hostSecret) + ");",
