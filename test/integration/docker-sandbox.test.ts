@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { dockerWrap } from '../../src/core/check-engine.js';
@@ -10,9 +10,15 @@ const enabled = process.env.TORCHPASS_DOCKER_TESTS === '1';
 describe.skipIf(!enabled)('real Docker execution sandbox', () => {
   it('enforces host isolation and runtime restrictions inside a real container', () => {
     const worktree = mkdtempSync(path.join(os.tmpdir(), 'torchpass-docker-wt-'));
-    const hostSecret = path.join(os.tmpdir(), 'torchpass-host-only-' + process.pid + '-' + Date.now());
-    writeFileSync(path.join(worktree, 'host-input.txt'), 'mounted-worktree');
-    writeFileSync(hostSecret, 'must-not-be-visible-in-container');
+    const hostSecretDirectory = mkdtempSync(path.join(os.tmpdir(), 'torchpass-host-only-'));
+    const hostSecret = path.join(hostSecretDirectory, 'secret.txt');
+
+    // The container has all Linux capabilities dropped, so it cannot bypass
+    // host directory permissions. This isolated, synthetic fixture contains
+    // no secrets and uses the sticky bit to permit container read/write access.
+    chmodSync(worktree, 0o1777);
+    writeFileSync(path.join(worktree, 'host-input.txt'), 'mounted-worktree', { mode: 0o644 });
+    writeFileSync(hostSecret, 'must-not-be-visible-in-container', { mode: 0o600 });
 
     const probe = [
       "const fs = require('node:fs');",
@@ -74,7 +80,7 @@ describe.skipIf(!enabled)('real Docker execution sandbox', () => {
       expect(readFileSync(path.join(worktree, 'container-output.txt'), 'utf8')).toBe('mounted-worktree');
     } finally {
       rmSync(worktree, { recursive: true, force: true });
-      rmSync(hostSecret, { force: true });
+      rmSync(hostSecretDirectory, { recursive: true, force: true });
     }
   }, 45_000);
 });
