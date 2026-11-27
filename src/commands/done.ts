@@ -204,11 +204,11 @@ export async function done(repoRoot: string): Promise<DoneResult> {
         id: 'G8',
         label: 'High-risk tasks have verification records',
         pass: highRiskMissing.length === 0,
-        detail: highRiskCount === 0
-          ? 'no high-risk tasks'
-          : highRiskMissing.length === 0
-            ? `${highRiskCount} high-risk task(s), all verified`
-            : highRiskMissing.join('; '),
+        detail: highRiskMissing.length > 0
+          ? highRiskMissing.join('; ')
+          : highRiskCount === 0
+            ? 'no high-risk tasks'
+            : `${highRiskCount} high-risk task(s), all verified`,
       });
     } else {
       gates.push({
