@@ -5,7 +5,13 @@ Torchpass is distributed as a local-first CLI. The dashboard is generated on the
 ## Release path
 
 1. Confirm that the unscoped npm name `torchpass` is available or already belongs to the publishing account.
-2. npm requires a package record to exist before its Trusted Publisher can be configured. If `torchpass` is not yet registered to the account, perform a one-time staged bootstrap from the checked-out release using an authenticated maintainer session (`npm login`, then `npm stage publish`); inspect and approve that staged first version with npm 2FA. Do not use an unknown third-party package under the same name.
+2. npm requires a package record to exist before its Trusted Publisher can be configured. If `torchpass` is not yet registered to the account, perform a one-time staged bootstrap from the checked-out release using an authenticated maintainer session:
+   ```bash
+   npm install --global "npm@^11.5.1"
+   npm login
+   npm stage publish
+   ```
+   Inspect and approve that staged first version with npm 2FA. Do not use an unknown third-party package under the same name.
 3. In npm package settings, configure a GitHub Actions trusted publisher:
    - npm package: `torchpass`
    - GitHub owner/user: `isaJrKai`
