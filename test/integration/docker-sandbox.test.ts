@@ -47,10 +47,12 @@ describe.skipIf(!enabled)('real Docker execution sandbox', () => {
 
     try {
       const args = dockerWrap(['node', '-e', probe], worktree, 'node:22-alpine');
-      const result = spawnSync(args[0]!, args.slice(1), {
+      expect(args[0]).toBe('docker');
+      const result = spawnSync('docker', args.slice(1), {
         encoding: 'utf8',
         timeout: 30_000,
         windowsHide: true,
+        shell: false,
       });
       expect(result.error, result.stderr || result.error?.message).toBeUndefined();
       expect(result.status, result.stderr || result.stdout).toBe(0);
