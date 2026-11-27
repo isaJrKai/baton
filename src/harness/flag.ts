@@ -10,20 +10,39 @@
 // command exits 4 while the marker is absent. Tests write/remove the marker
 // directly. Nothing is auto-enabled, ever (§11).
 
-import { access } from 'node:fs/promises';
+import { access, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 export const HARNESS_DIR = '.baton/harness';
 export const HARNESS_ENABLED_MARKER = `${HARNESS_DIR}/enabled`;
 
 export async function harnessEnabled(repoRoot: string): Promise<boolean> {
+  const batonDir = path.join(repoRoot, '.baton');
+  const harnessDir = path.join(repoRoot, HARNESS_DIR);
+
+  // Check each parent explicitly. Windows may map a child lookup beneath a
+  // regular file to ENOENT rather than ENOTDIR; treating that as OFF would
+  // silently bypass the high-risk gate. Missing directories are OFF, but an
+  // existing non-directory parent is filesystem corruption and fails closed.
+  for (const dir of [batonDir, harnessDir]) {
+    let info;
+    try {
+      info = await stat(dir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      throw error;
+    }
+    if (!info.isDirectory()) {
+      const failure = new Error(`harness marker path parent is not a directory: ${dir}`) as NodeJS.ErrnoException;
+      failure.code = 'ENOTDIR';
+      throw failure;
+    }
+  }
+
   try {
     await access(path.join(repoRoot, HARNESS_ENABLED_MARKER));
     return true;
   } catch (error) {
-    // Only an absent marker means OFF. Permission errors, invalid path types,
-    // and other I/O failures must propagate so a damaged flag cannot disable
-    // a security gate silently.
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw error;
   }
