@@ -3,7 +3,7 @@
 // Also verifies unknown methods return -32601 and in-flight calls complete before exit.
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn, execSync } from 'node:child_process';
@@ -14,7 +14,7 @@ const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../.
 interface McpResponse {
   jsonrpc: '2.0';
   id?: number | string | null;
-  result?: { serverInfo?: { name: string; version: string }; protocolVersion?: string; tools?: { name: string }[]; content?: { type: string; text: string }[]; isError?: boolean };
+  result?: { serverInfo?: { name: string; version: string }; protocolVersion?: string; tools?: { name: string; description?: string; annotations?: { readOnlyHint?: boolean } }[]; content?: { type: string; text: string }[]; isError?: boolean };
   error?: { code: number; message: string };
 }
 
@@ -65,6 +65,8 @@ describe('Stage 5: torchpass mcp (stdio JSON-RPC)', () => {
     ]);
     expect(init.id).toBe(1);
     expect(init.result?.serverInfo?.name).toBe('torchpass');
+    const manifest = JSON.parse(await readFile(path.join(CLI_DIR, 'package.json'), 'utf8')) as { version: string };
+    expect(init.result?.serverInfo?.version).toBe(manifest.version);
     expect(init.result?.protocolVersion).toBeTruthy();
   });
 
@@ -72,7 +74,23 @@ describe('Stage 5: torchpass mcp (stdio JSON-RPC)', () => {
     const [tools] = await mcpExchange(repoDir, [
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
     ]);
-    const names = (tools.result?.tools ?? []).map(t => t.name);
+    const listed = tools.result?.tools ?? [];
+    const names = listed.map(t => t.name);
+    expect(names).toHaveLength(17);
+    const byName = new Map(listed.map(t => [t.name, t]));
+    const expectedReadOnly = [
+      'list_tasks', 'get_task', 'status', 'stale', 'conflicts', 'doctor',
+      'search_events', 'search_files', 'next_task', 'project_done', 'list_workers',
+      'lease_list', 'gate', 'growth_summary',
+    ];
+    expect(listed.filter(t => t.annotations?.readOnlyHint === true).map(t => t.name).sort())
+      .toEqual([...expectedReadOnly].sort());
+    for (const name of ['get_packet', 'lease_take', 'lease_release']) {
+      expect(byName.get(name)?.annotations?.readOnlyHint).toBe(false);
+    }
+    expect(byName.get('get_packet')?.description).toContain('Writes the packet');
+    expect(byName.get('lease_take')?.description).toContain('Writes lease_acquired');
+    expect(byName.get('lease_release')?.description).toContain('Writes lease_released');
     expect(names).toContain('list_tasks');
     expect(names).toContain('get_task');
     expect(names).toContain('get_packet');
