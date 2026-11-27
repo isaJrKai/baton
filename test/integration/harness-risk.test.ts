@@ -5,7 +5,7 @@
 // behaves exactly as before (regression guarantee).
 
 import { describe, it, expect } from 'vitest';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createRepo, runTorchpass, gitSync, setupTask, writeReport } from '../helpers.js';
 async function flagOn(repo: string): Promise<void> {
@@ -120,6 +120,23 @@ describe('high-risk accept gate (S7)', () => {
     const ok = runTorchpass(['accept', 'T-0001'], repo);
     expect(ok.code).toBe(0);
     expect(ok.stdout).toMatch(/accepted/i);
+  }, 30_000);
+
+  it('fails closed when the harness marker path is damaged (ENOTDIR)', async () => {
+    const repo = await createRepo('h5-flag-io-');
+    await flagOn(repo);
+    await flowToReview(repo, 'T-0001', 'high');
+
+    // Simulate filesystem corruption after enablement. Windows can report a
+    // child lookup under a regular file as ENOENT, not ENOTDIR; checking each
+    // parent directory explicitly must reject it on every supported OS.
+    await rm(path.join(repo, '.baton/harness'), { recursive: true, force: true });
+    await writeFile(path.join(repo, '.baton/harness'), 'not a directory');
+
+    const result = runTorchpass(['accept', 'T-0001'], repo);
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('harness marker path parent is not a directory');
+    expect(result.stdout).not.toMatch(/accepted/i);
   });
 
   it('medium-risk tasks are NOT gated (advisory routing only)', async () => {
