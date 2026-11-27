@@ -7,7 +7,7 @@ Torchpass is distributed as a local-first CLI. The dashboard is generated on the
 1. Confirm that the unscoped npm name `torchpass` is available or already belongs to the publishing account.
 2. npm requires a package record to exist before its Trusted Publisher can be configured. If `torchpass` is not yet registered to the account, perform a one-time staged bootstrap from the checked-out release using an authenticated maintainer session:
    ```bash
-   npm install --global "npm@^11.5.1"
+   npm install --global "npm@^11.15.0"
    npm login
    npm stage publish
    ```
@@ -23,7 +23,7 @@ Torchpass is distributed as a local-first CLI. The dashboard is generated on the
 5. GitHub Actions validates the tag/version, ancestry, lockfile install, full preflight, package contents and an installed CLI smoke test. It then runs `npm stage publish` using short-lived OIDC credentials.
 6. Review the staged package and approve it with npm 2FA. The staged workflow intentionally does not make a public release without that maintainer approval.
 
-The workflow requires npm CLI 11.5.1+ and Node 22.14.0+; it uses Node 24. No long-lived npm write token is stored in GitHub Actions.
+The workflow requires npm CLI 11.15.0+ for staged publishing (trusted publishing itself requires 11.5.1+) and Node 22.14.0+; it uses Node 24. No long-lived npm write token is stored in GitHub Actions.
 
 ## Install after approval
 
