@@ -88,14 +88,26 @@ function resultsPath(repoRoot: string, target: TargetTool, modelId: string): str
 function isParityResult(raw: unknown, target: TargetTool, modelId?: string): raw is ParityResult {
   if (!raw || typeof raw !== 'object') return false;
   const r = raw as Partial<ParityResult>;
-  return r.baton_version === 1
-    && r.target === target
-    && typeof r.model_id === 'string'
-    && /^[a-z0-9][a-z0-9._-]{0,63}\/[a-z0-9][a-z0-9._:/-]{0,127}$/i.test(r.model_id)
-    && typeof r.evidence_path === 'string'
-    && typeof r.evidence_sha256 === 'string'
-    && /^[a-f0-9]{64}$/i.test(r.evidence_sha256)
-    && (!modelId || r.model_id.trim().toLowerCase() === modelId.trim().toLowerCase());
+  if (r.baton_version !== 1 || r.target !== target
+    || typeof r.model_id !== 'string'
+    || !/^[a-z0-9][a-z0-9._-]{0,63}\\/[a-z0-9][a-z0-9._:/-]{0,127}$/i.test(r.model_id)
+    || typeof r.evidence_path !== 'string'
+    || typeof r.evidence_sha256 !== 'string'
+    || !/^[a-f0-9]{64}$/i.test(r.evidence_sha256)
+    || typeof r.harness_hash !== 'string'
+    || !/^[a-f0-9]{64}$/i.test(r.harness_hash)
+    || typeof r.recorded_at !== 'string'
+    || !Number.isFinite(Date.parse(r.recorded_at))
+    || (r.status !== 'verified' && r.status !== 'experimental')
+    || !r.results || typeof r.results !== 'object' || Array.isArray(r.results)
+    || (modelId && r.model_id.trim().toLowerCase() !== modelId.trim().toLowerCase())) return false;
+
+  const entries = Object.entries(r.results);
+  if (entries.some(([key, value]) =>
+    !PARITY_TASK_IDS.includes(key as ParityTaskId)
+    || (value !== 'pass' && value !== 'fail' && value !== 'skipped'))) return false;
+
+  return r.status === computeStatus(r.results);
 }
 
 /** Load the accumulated result for one exact model identity. */
