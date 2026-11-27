@@ -21,6 +21,7 @@ import { logCommand } from './commands/log.js';
 import { statusHtml } from './commands/status-html.js';
 import { computeGrowth, formatGrowthText, snapshotGrowth } from './commands/growth.js';
 import { growthHtml } from './commands/growth-html.js';
+import { dashboardHtml } from './commands/dashboard-html.js';
 import { search, formatSearchResults, searchFiles, formatFileResults } from './commands/search.js';
 import { next, formatNextOutput } from './commands/next.js';
 import { done, formatDoneOutput } from './commands/done.js';
@@ -1017,6 +1018,25 @@ program
   .action(() => {
     console.error('migration not needed at v1; files carry baton_version: 1');
     process.exit(4);
+  });
+
+// torchpass dashboard — local, read-only control-centre snapshot.
+program
+  .command('dashboard')
+  .description('generate a local control-centre dashboard from the verified ledger')
+  .option('--out <path>', 'output path (default: .baton/dashboard.html)')
+  .action(async (opts: { out?: string }) => {
+    try {
+      const result = await dashboardHtml(process.cwd(), { out: opts.out });
+      console.log('Torchpass dashboard generated.');
+      console.log(`  File: ${result.outputPath}`);
+      console.log(`  Size: ${result.sizeBytes} bytes`);
+      console.log('  Read-only snapshot — regenerate with: torchpass dashboard');
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error(`ERROR dashboard: ${e.message}`);
+      process.exit(e.exitCode ?? 1);
+    }
   });
 
 program.parse(process.argv);

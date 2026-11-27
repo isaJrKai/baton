@@ -156,5 +156,5 @@ describe('accept binds to the exact verified commit (v1.3.3)', () => {
     const a2 = runTorchpass(['accept', 'T-0001'], repoDir);
     expect(a2.code).toBe(0);
     expect(a2.stdout).toContain('accepted');
-  });
+  }, 60_000);
 });

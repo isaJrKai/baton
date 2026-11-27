@@ -68,6 +68,7 @@ Torchpass never merges. Accept records the verdict; merge through your normal PR
 | `torchpass stale` | Claims whose anchor files changed since verification |
 | `torchpass conflicts` | Decision and claim conflicts (`--ack` / `--unack`) |
 | `torchpass status` | Summary; `--html` single-file page; `--ci` Markdown table for PR comments |
+| `torchpass dashboard` | Generate a responsive, read-only control-centre snapshot at `.baton/dashboard.html` (`--out <path>` to choose another location) |
 | `torchpass doctor` | Structural integrity: ledger, hashes, duplicates, orphan worktrees. `--fix` repairs ledger ID collisions from merged branches |
 | `torchpass log` | Ledger history |
 | `torchpass search <query>` | v1.3: BM25 retrieval over repo files (`--top`, `--glob`, `--json`). Without a query: filtered ledger search (`--task`, `--type`, `--last`, `--limit`, `--offset`) |
@@ -103,6 +104,10 @@ Packets now carry a **retrieved-context tier**: BM25 over the repo (k1 = 1.5, b 
 ## Growth record (v1.5.0)
 
 `torchpass growth` turns the ledger into a **verified-work growth record**: outcomes per task (accepted / rejected / escalated / open), first-pass rate, rework depth (failed verify runs per accepted task), check pass/fail counts, claim verification stats, report-honesty gaps, weekly cadence, and per-worker stats attributed via leases. Bailo-style lifecycle monitoring, Torchpass-native: every number is derived from the hash chain of verified work — never self-reported, no second store. `--json` for machines, `--html` writes a single-file monitor (`.baton/growth.html`, inline CSS + SVG, no JavaScript), and `--snapshot` appends a dated, ledger-anchored section to `project-memory/GROWTH.md` (append-only; tamper-evidence comes from the head event id it cites). The MCP server exposes the same summary as `growth_summary`.
+
+## Dashboard
+
+`torchpass dashboard` generates a self-contained, responsive control-centre snapshot from the current repository. The main view prioritizes the task queue, execution activity, scheduler recommendation, verification integrity and items needing attention; worker outcome attribution stays secondary. The dashboard is intentionally read-only: state-changing operations remain in the CLI and keep their existing verification and policy gates. It uses no network access, external assets, JavaScript or additional dependencies. Regenerate the file after repository state changes. This is a local snapshot, not a hosted live service.
 
 ## Orchestrator core (v1.3)
 
