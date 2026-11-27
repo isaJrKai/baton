@@ -46,6 +46,7 @@ async function makeTempRepo(): Promise<string> {
 
 describe('Stage 2.5 Item 5: worker checkout is sibling, never .baton/tmp', () => {
   let repoDir: string;
+  const siblingWorktrees: string[] = [];
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
@@ -53,10 +54,15 @@ describe('Stage 2.5 Item 5: worker checkout is sibling, never .baton/tmp', () =>
   });
 
   afterEach(async () => {
-    // Clean up any sibling worktrees
-    try {
-      execSync(`rm -rf ${path.join(path.dirname(repoDir), 'wt-*')}`, { stdio: 'pipe' });
-    } catch { /* ignore */ }
+    // Remove registered worktrees through Git before deleting their directories.
+    // Shell glob/rm commands are not portable to Windows cmd.exe and previously
+    // left stale siblings behind, breaking the required second full-suite run.
+    for (const siblingPath of siblingWorktrees.splice(0)) {
+      try {
+        execSync(`git worktree remove --force "${siblingPath}"`, { cwd: repoDir, stdio: 'pipe' });
+      } catch { /* path may already have been cleaned */ }
+      await rm(siblingPath, { recursive: true, force: true });
+    }
     await rm(repoDir, { recursive: true, force: true });
   });
 
@@ -98,6 +104,7 @@ describe('Stage 2.5 Item 5: worker checkout is sibling, never .baton/tmp', () =>
   it('startup cleanup never touches sibling ../wt-* worktrees', async () => {
     // Create a sibling worktree manually (simulating what the worker would do)
     const siblingPath = path.join(path.dirname(repoDir), 'wt-T-0001-test');
+    siblingWorktrees.push(siblingPath);
     execSync(`git worktree add "${siblingPath}" -b torchpass/T-0001-test main`, { cwd: repoDir, stdio: 'pipe' });
 
     // Verify the sibling worktree exists
@@ -123,6 +130,7 @@ describe('Stage 2.5 Item 5: worker checkout is sibling, never .baton/tmp', () =>
 
     // Also create a sibling worktree
     const siblingPath = path.join(path.dirname(repoDir), 'wt-T-0001-real');
+    siblingWorktrees.push(siblingPath);
     execSync(`git worktree add "${siblingPath}" -b torchpass/T-0001-real main`, { cwd: repoDir, stdio: 'pipe' });
 
     // Both exist

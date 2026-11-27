@@ -28,7 +28,9 @@ Node >= 20 (CI matrix: Ubuntu/macOS/Windows x Node 20/22/24).
    Enforced by `scripts/guard-network.js` in CI and CodeQL.
 3. **Source files stay under 300 lines.** Split before you grow past it.
 4. **The double-test rule.** No upload without the full suite passing twice
-   in a row. A suite that passes once and fails once is a bug, not a fluke.
+   in a row. Run `npm run test:double`; CI runs the same command on all nine
+   OS/Node combinations. A suite that passes once and fails once is a bug,
+   not a fluke.
 5. **Honest artifacts only.** Never edit `project-memory/ledger.jsonl` by
    hand; the ledger is append-only via sanctioned commands. Never rewrite
    history in docs, verdicts, or the changelog.
