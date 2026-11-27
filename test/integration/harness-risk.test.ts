@@ -12,9 +12,14 @@ async function flagOn(repo: string): Promise<void> {
   runTorchpass(['harness', 'enable'], repo);
 }
 
-function validRecord(taskId: string, opts: { model?: string; reviewer?: string; testResult?: 'pass' | 'fail' } = {}): string {
+function validRecord(
+  taskId: string,
+  verifiedCommit: string,
+  opts: { model?: string; reviewer?: string; testResult?: 'pass' | 'fail' } = {},
+): string {
   return JSON.stringify({
     task: taskId,
+    verified_commit: verifiedCommit,
     model_used: opts.model ?? 'cheap-model',
     reviewer_model: opts.reviewer ?? 'strong-model',
     tests: [{ name: 'suite', result: opts.testResult ?? 'pass' }],
@@ -87,6 +92,7 @@ describe('high-risk accept gate (S7)', () => {
     const repo = await createRepo('h5-gate-');
     await flagOn(repo);
     await flowToReview(repo, 'T-0001', 'high');
+    const verifiedCommit = gitSync('git rev-parse HEAD', repo);
 
     // 1) no record → refuse
     const blocked = runTorchpass(['accept', 'T-0001'], repo);
@@ -96,27 +102,34 @@ describe('high-risk accept gate (S7)', () => {
 
     // 2) record file named for T-0001 but containing another task's record → refuse
     await mkdir(path.join(repo, 'project-memory/verifications'), { recursive: true });
-    await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'), validRecord('T-0002'));
+    await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'), validRecord('T-0002', verifiedCommit));
     const wrongTask = runTorchpass(['accept', 'T-0001'], repo);
     expect(wrongTask.code).toBe(4);
     expect(wrongTask.stderr).toContain('is for T-0002, not T-0001');
 
     // 3) self-review (reviewer == model) → refuse
     await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'),
-      validRecord('T-0001', { model: 'same-model', reviewer: 'same-model' }));
+      validRecord('T-0001', verifiedCommit, { model: 'same-model', reviewer: 'same-model' }));
     const selfReview = runTorchpass(['accept', 'T-0001'], repo);
     expect(selfReview.code).toBe(4);
     expect(selfReview.stderr).toContain('cross-model review violated');
 
     // 4) no passing test → refuse
     await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'),
-      validRecord('T-0001', { testResult: 'fail' }));
+      validRecord('T-0001', verifiedCommit, { testResult: 'fail' }));
     const failing = runTorchpass(['accept', 'T-0001'], repo);
     expect(failing.code).toBe(4);
     expect(failing.stderr).toContain('verification record');
 
-    // 5) valid record (different reviewer, passing tests) → accept succeeds
-    await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'), validRecord('T-0001'));
+    // 5) a record for a different commit cannot approve this worker diff
+    await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'),
+      validRecord('T-0001', 'f'.repeat(40)));
+    const staleReview = runTorchpass(['accept', 'T-0001'], repo);
+    expect(staleReview.code).toBe(4);
+    expect(staleReview.stderr).toContain('latest verified commit');
+
+    // 6) valid record (different reviewer, passing tests) → accept succeeds
+    await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'), validRecord('T-0001', verifiedCommit));
     const ok = runTorchpass(['accept', 'T-0001'], repo);
     expect(ok.code).toBe(0);
     expect(ok.stdout).toMatch(/accepted/i);
@@ -153,10 +166,11 @@ describe('torchpass done G8 — high-risk verification records at closeout', () 
     const repo = await createRepo('h5-g8-');
     await flagOn(repo);
     await flowToReview(repo, 'T-0001', 'high');
+    const verifiedCommit = gitSync('git rev-parse HEAD', repo);
     runTorchpass(['accept', 'T-0001', '--override', 'test'], repo); // needs override? T-0001 is in_review → plain accept works... but no record → blocked
     // accept was blocked (no record) — put the task through with a record
     await mkdir(path.join(repo, 'project-memory/verifications'), { recursive: true });
-    await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'), validRecord('T-0001'));
+    await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'), validRecord('T-0001', verifiedCommit));
     const accepted = runTorchpass(['accept', 'T-0001'], repo);
     expect(accepted.code).toBe(0);
 
@@ -167,8 +181,14 @@ describe('torchpass done G8 — high-risk verification records at closeout', () 
     expect(d1.stdout).toContain('"id": "G8"');
     expect(d1.stdout).toContain('"pass": false');
 
-    // restore record → G8 passes
-    await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'), validRecord('T-0001'));
+    // A review record for a different commit must still fail closeout.
+    await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'),
+      validRecord('T-0001', 'e'.repeat(40)));
+    const stale = runTorchpass(['done', '--json'], repo);
+    expect(stale.stdout).toContain('latest verified commit');
+
+    // Restore evidence for the exact verified commit → G8 passes.
+    await writeFile(path.join(repo, 'project-memory/verifications/T-0001.json'), validRecord('T-0001', verifiedCommit));
     const d2 = runTorchpass(['done', '--json'], repo);
     expect(d2.stdout).toContain('"id": "G8"');
     expect(d2.stdout).toContain('all verified');

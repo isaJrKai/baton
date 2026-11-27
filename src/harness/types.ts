@@ -211,6 +211,8 @@ export type RiskLevel = z.infer<typeof RiskLevelSchema>;
 // ---------- Verification record (H5, §7) ----------
 export const VerificationRecordSchema = z.object({
   task: z.string().regex(/^T-\d{4}$/),
+  /** Exact commit SHA that the independent reviewer assessed. */
+  verified_commit: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i),
   model_used: z.string().min(1).max(120),
   reviewer_model: z.string().min(1).max(120),
   tests: z.array(z.object({

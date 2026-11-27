@@ -184,29 +184,40 @@ export async function done(repoRoot: string): Promise<DoneResult> {
       const highRiskMissing: string[] = [];
       let highRiskCount = 0;
       for (const f of taskFiles) {
+        const taskId = f.replace(/\.md$/, '');
+        let fm: Record<string, unknown>;
         try {
           const text = await readFile(path.join(repoRoot, 'project-memory/tasks', f), 'utf8');
-          const fm = parseFrontMatter(text);
-          if (riskFromFrontMatter(fm) !== 'high') continue;
-          highRiskCount++;
-          const check = await checkVerificationRecord(repoRoot, f.replace(/\.md$/, ''));
-          if (!check.ok) highRiskMissing.push(`${f.replace(/\.md$/, '')} (${check.reason?.slice(0, 120)})`);
-        } catch { /* malformed task files are doctor's job */ }
+          fm = parseFrontMatter(text);
+        } catch (error) {
+          // If risk cannot be determined, do not silently omit the task from G8.
+          highRiskMissing.push(`${taskId} (cannot determine task risk: ${error instanceof Error ? error.message : String(error)})`);
+          continue;
+        }
+        if (riskFromFrontMatter(fm) !== 'high') continue;
+        highRiskCount++;
+        const taskState = state.tasks.get(taskId);
+        if (!taskState?.latestVerifyHead || taskState.latestVerifyVerdict !== 'all_pass') {
+          highRiskMissing.push(`${taskId} (latest Torchpass verification is missing or did not pass)`);
+          continue;
+        }
+        const check = await checkVerificationRecord(repoRoot, taskId, taskState.latestVerifyHead);
+        if (!check.ok) highRiskMissing.push(`${taskId} (${check.reason?.slice(0, 160)})`);
       }
       gates.push({
         id: 'G8',
-        label: 'High-risk tasks have verification records',
+        label: 'High-risk reviews match successful verified commits',
         pass: highRiskMissing.length === 0,
-        detail: highRiskCount === 0
-          ? 'no high-risk tasks'
-          : highRiskMissing.length === 0
-            ? `${highRiskCount} high-risk task(s), all verified`
-            : highRiskMissing.join('; '),
+        detail: highRiskMissing.length > 0
+          ? highRiskMissing.join('; ')
+          : highRiskCount === 0
+            ? 'no high-risk tasks'
+            : `${highRiskCount} high-risk task(s), all verified`,
       });
     } else {
       gates.push({
         id: 'G8',
-        label: 'High-risk tasks have verification records',
+        label: 'High-risk reviews match successful verified commits',
         pass: true,
         detail: 'harness_adapter OFF — gate skipped (enable: torchpass harness enable)',
       });
