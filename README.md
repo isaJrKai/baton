@@ -31,8 +31,10 @@ Handing a task to an AI model today works like this: you paste a long briefing, 
 
 ## Quickstart
 
+> Until the npm package release is available, install the current CLI directly from this repository with `npm install -g github:isaJrKai/baton`.
+
 ```bash
-npm install -g github:isaJrKai/torchpass
+npm install -g github:isaJrKai/baton
 torchpass init                      # scaffold project-memory/, .baton/policy.yml, pointer blocks
 
 torchpass decide "Globs use picomatch with dot:true" --key core.globs --areas "src/core/**"
