@@ -77,7 +77,7 @@ Torchpass never merges. Accept records the verdict; merge through your normal PR
 | `torchpass gate` | v1.3: CI health gate (doctor + stale + conflicts + task flow); exit 7 on fail; `--init` writes the workflow |
 | `torchpass harness enable\|init\|build\|diff\|report\|verify\|clean` | Phase H (flag `harness_adapter`, default OFF): one canonical harness in `.baton/harness/` compiled into Claude Code / Codex / Gemini CLI / Cursor / GLM files; import report, secret-scanned builds, conflict-safe, parity-verified (new targets start experimental) |
 | `torchpass workers` | v1.3: worker reputation from report front matter + ledger outcomes (score = 10·accepted − 5·rejected − 1·verify_fails) |
-| `torchpass mcp` | MCP server on stdio (read-only tools; see below) |
+| `torchpass mcp` | Local stdio MCP server (inspection tools are read-only; packet/lease tools write state) |
 | `torchpass upgrade / migrate` | Reserved for v2 (exits 4) |
 
 ## MCP server
@@ -94,7 +94,7 @@ Any MCP client (Claude Desktop, Cursor, your own agent) can consume the project 
 
 Tools: `list_tasks`, `get_task`, `get_packet`, `status`, `stale`, `conflicts`, `doctor`, `search_events`, plus v1.3: `search_files` (BM25 retrieval), `next_task` (scheduler), `project_done` (DoD gates), `list_workers` (reputation), `lease_take` / `lease_list` / `lease_release` (dispatch), `gate` (CI health), `growth_summary` (v1.5.0 verified-work growth metrics).
 
-Deliberately **read-only plus packet issuance** — `verify` executes untrusted worker code (guard G21) and stays on a human's terminal.
+The tool list explicitly marks **14 read-only inspection tools** and **3 state-changing tools**: `get_packet` writes a packet and ledger event; `lease_take` and `lease_release` change lease state and write ledger events. `verify` is deliberately not exposed because it executes untrusted worker code (guard G21). This is a **local stdio server**, not a remote service: every connected MCP client inherits the privileges of the process user. Do not expose it through an unauthenticated network bridge.
 
 ## Retrieval (v1.3)
 

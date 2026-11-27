@@ -3,6 +3,7 @@
 // v1.1.1: 14 P0 changes applied.
 
 import { Command } from 'commander';
+import { TORCHPASS_VERSION } from './version.js';
 import { init } from './commands/init.js';
 import { bnCheck } from './commands/bn.js';
 import { decideNew, decideAccept, decideReject } from './commands/decide.js';
@@ -37,7 +38,7 @@ const program = new Command();
 program
   .name('torchpass')
   .description('Torchpass — repo-native continuity and verification kit for AI-assisted development')
-  .version('1.3.0');
+  .version(TORCHPASS_VERSION);
 
 // v1.2 G8: on startup, clean up stale .baton/tmp/wt-* worktrees from killed verify runs.
 // NEVER touches sibling ../wt-* worker worktrees (G45).
@@ -634,7 +635,7 @@ program
 // torchpass mcp — Stage 5 (Reach): Model Context Protocol server (stdio, read-only tools)
 program
   .command('mcp')
-  .description('run the MCP server on stdio (read-only tools over the ledger)')
+  .description('run the local stdio MCP server; inspection is read-only, packet issuance and lease operations write local state')
   .action(async () => {
     try {
       await runMcpServer(process.cwd());
