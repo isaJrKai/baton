@@ -9,6 +9,18 @@ export default defineConfig({
     // spawn node dist/cli.js instead of npx tsx src/cli.ts per command.
     globalSetup: './test/global-setup.ts',
     testTimeout: 10000,
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html', 'lcov'],
+      reportsDirectory: 'coverage',
+      // Ratchet (v1.6.0): thresholds are pinned at the measured baseline
+      // (24.29 stmts/lines, 73.52 branches, 38.81 funcs) with ~1pt headroom.
+      // POLICY: these numbers may only move UP. Note the measured in-process
+      // number undercounts real coverage — the 408 integration tests exercise
+      // the CLI by spawning node dist/cli.js as subprocesses, which in-process
+      // v8 instrumentation cannot see. See CONTRIBUTING.md "Coverage ratchet".
+      thresholds: { statements: 23, lines: 23, functions: 37, branches: 72 },
+    },
   },
   resolve: {
     extensions: ['.ts', '.js', '.mjs', '.json'],

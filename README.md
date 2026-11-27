@@ -196,6 +196,11 @@ Torchpass runs on your machine, so it is honest about what runs there:
 
 ## Security model
 
+The full trust document lives in [docs/security-model.md](docs/security-model.md):
+principals and trust boundaries, a 12-row threat model each mapped to its
+enforcing file, the ledger evidence model, machine-checkable invariants, and
+explicit non-goals. Highlights:
+
 - All git access goes through one wrapper allowlisting read-only subcommands plus `worktree add --detach / remove / list`; `git config` is explicitly forbidden (G6/G7).
 - Verification runs only in temporary detached worktrees under `.baton/tmp/`, never your working directory (G8). Orphaned worktrees from killed runs are cleaned by PID on startup.
 - Workers are judged by the locked tests: `protected_paths` (test globs by default) are restored from the merge-base before checks run, and a worker's edit to them fails `protected_paths` unless the task was created with `--allow-protected`.
@@ -229,18 +234,26 @@ project-memory/
 
 ## Documentation
 
+- [Security model](docs/security-model.md) — trust boundaries, threat model, invariants, non-goals. Read this before trusting a verdict in automation.
 - [Build Specification v1.1](docs/spec-v1.1.md) — revision-marked spec: 12 P0 changes, legacy ledger compatibility, stage impact, manual acceptance steps.
 - [Build Specification v1.1.1 Addendum](docs/addendum-v1.1.1.md) — 14-item P0 list, salvage catalog (ADOPT/FIX/DISCARD) of a third-party partial implementation, rejected features.
 - [Stage 0 Trial Report](docs/stage0-trial-report.md) — three real handoffs done by hand; two real defects caught by checks; gate questions answered honestly, limitations included.
+- [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 
 ## Development
 
 ```bash
 npm ci
-npm run typecheck
-npm test              # typecheck + vitest (integration tests build real git repos)
+npm run preflight    # typecheck + lint + guards + build + covered tests
+npm test             # typecheck + vitest (integration tests build real git repos)
 npm run guard:network # G24: no network imports in src/
+npm run guard:cycles  # no import cycles in src/ (zero-dep tooling)
+npm run sbom          # SPDX bill of materials -> torchpass.spdx.json
 ```
+
+Coverage is measured and gated by a ratchet (thresholds only move up); see
+CONTRIBUTING.md. CI runs the same gates plus `npm audit`, an SPDX SBOM
+artifact, CodeQL, and a 3-OS x Node 20/22/24 matrix.
 
 Status: Stage 1 (Packets), Stage 2 (Verify), Stage 3 (Freshness), Stage 4 (View), Stage 5 (Reach: MCP + GitHub Action) implemented; v1.3 adds the retrieval tier and the orchestrator core (scheduler, escalation, reputation, DoD gate); v1.3.1 hardens the merge story and locks the tests workers are judged by. Feature-frozen until the tool has 10 real handoffs behind it. Node >= 20.
 

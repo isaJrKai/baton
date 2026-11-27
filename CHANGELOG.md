@@ -1,5 +1,59 @@
 # Changelog
 
+## 1.6.0 — Enterprise hardening: assurance, supply chain, governance
+
+Quality release modeled on Bailo's (gchq/Bailo) engineering discipline —
+Bailo's product is model governance; we took the process, not the product.
+Zero CLI behavior changes; the four runtime dependencies are untouched.
+
+**Assurance (you cannot gate what you do not measure):**
+- Coverage is now measured and gated. `@vitest/coverage-v8` (dev-only) added;
+  `vitest run --coverage` fails below the ratchet. Baseline measured at
+  24.29% lines / 73.52% branches / 38.81% functions — honest number, with a
+  documented caveat: the 408 integration tests exercise the built CLI as
+  subprocesses, which in-process instrumentation cannot see, so real coverage
+  is materially higher. Thresholds are a RATCHET: they only move up.
+- `guard:cycles` — zero-dependency import-cycle detector for src/ (Bailo runs
+  madge; we own the tooling). Current src: 64 files, no cycles. CI-gated.
+- `npm run preflight` — one command runs the full local gauntlet: typecheck,
+  lint, network guard, cycle guard, build, covered tests.
+
+**CI (least privilege, lockfile-exact, multi-version):**
+- ci.yml rebuilt: top-level `permissions: contents: read`, checkout with
+  `persist-credentials: false`, `npm ci` everywhere (never `npm install`),
+  matrix expanded to Ubuntu/macOS/Windows x Node 20/22/24, split into static
+  gates, test matrix, coverage-ratchet, audit, and SBOM jobs.
+- `npm audit --omit=dev --audit-level=high` gates CI on runtime-dep
+  advisories; dev-dep advisories are visible but non-blocking.
+- SPDX SBOM (`npm sbom`) generated per main-branch commit and uploaded as an
+  artifact — consumers can pin and diff the bill of materials over time.
+- CodeQL (`security-extended`, javascript-typescript) on push/PR plus a
+  weekly schedule. Dependabot weekly for npm + GitHub Actions.
+- verify.yml (the example workflow) also gets least-privilege permissions.
+
+**Governance (the files an enterprise evaluator reads first):**
+- SECURITY.md — private vulnerability reporting via GitHub, supported
+  versions, in-scope/out-of-scope definitions, response targets, release
+  integrity commitments.
+- CONTRIBUTING.md — dev setup, the non-negotiable rules (zero new runtime
+  deps, no network in src, <=300-line sources, double-test rule, protected
+  on-disk format strings), the dogfooded worker loop, the coverage-ratchet
+  policy.
+- SUPPORT.md + CODE_OF_CONDUCT.md — where help lives; honesty rules elevated
+  to conduct rules.
+- docs/security-model.md — the trust document: principals and trust
+  boundaries, 12-row threat model each mapped to its enforcing file, the
+  verify integrity loop, ledger evidence model, 11 machine-checkable
+  invariants, explicit non-goals (host/remote compromise is out of scope —
+  the same boundary git draws), and the exit-code table for orchestrators.
+
+**Packaging:**
+- package.json: repository/bugs/homepage/author/keywords metadata; `files`
+  now ships dist + docs + governance docs in the npm tarball; publishConfig
+  sets `access: public` and `provenance: true` for attested publishing.
+- .nvmrc (22) for reproducible local dev; .gitignore covers coverage/ and
+  torchpass.spdx.json.
+
 ## 1.5.0 — Growth record: `torchpass growth`
 
 Bailo-inspired lifecycle analytics, Torchpass-native: a verified-work growth

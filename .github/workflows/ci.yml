@@ -6,34 +6,123 @@ on:
   pull_request:
     branches: [main]
 
+# Least privilege by default. Jobs that need more declare it locally
+# (none do today). This is the enterprise baseline: nothing can write
+# to the repo, packages, or releases from CI.
+permissions:
+  contents: read
+
 jobs:
+  static:
+    name: Static gates (lint, guards, typecheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install (lockfile-exact)
+        run: npm ci
+      - name: Network guard (no network modules in src/)
+        run: npm run guard:network
+      - name: Import-cycle guard
+        run: npm run guard:cycles
+      - name: Lint (zero warnings tolerated)
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+
   test:
+    name: Tests (${{ matrix.os }}, Node ${{ matrix.node-version }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        node-version: [20, 22]
+        node-version: [20, 22, 24]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
-      - name: Install dependencies
-        run: npm install
-      - name: G24 network guard
-        run: npm run guard:network
-      - name: Typecheck
-        run: npm run typecheck
+          cache: npm
+      - name: Install (lockfile-exact)
+        run: npm ci
       - name: Tests
         run: npm test
 
+  coverage:
+    name: Coverage ratchet gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install (lockfile-exact)
+        run: npm ci
+      - name: Tests with coverage (thresholds fail the build)
+        run: npx vitest run --coverage
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-lcov
+          path: coverage/lcov.info
+          retention-days: 14
+
+  audit:
+    name: Dependency audit (runtime deps)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install (lockfile-exact)
+        run: npm ci
+      # Gate on runtime dependencies only (what ships to users). Dev-dep
+      # advisories are reported but do not block unrelated work.
+      - name: npm audit (prod deps, high+ blocks)
+        run: npm audit --omit=dev --audit-level=high
+
+  sbom:
+    name: SBOM (SPDX)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install (lockfile-exact)
+        run: npm ci
+      # Software Bill of Materials for every commit on main: the supply-chain
+      # artifact a consumer (human or agent) can pin and diff over time.
+      - name: Generate SPDX SBOM
+        run: npm sbom --sbom-format spdx > torchpass.spdx.json
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: torchpass-sbom
+          path: torchpass.spdx.json
+          retention-days: 90
+
 # Cross-platform note:
 # - run-process.ts uses spawn() with argv array (no shell), which works cross-platform.
-# - However, `npm test` on Windows invokes `npm.cmd` — our cmd checks use `node --test`
-#   and `node <file>` directly, which work cross-platform because they resolve via PATH.
-# - The git wrapper uses `git` (not `git.exe`), which resolves via PATH on all platforms.
+# - `npm test` on Windows invokes `npm.cmd`; the cmd checks use `node --test` and
+#   `node <file>` directly, which resolve via PATH on all platforms.
 # - Path separators: all internal paths are POSIX-normalized via toPosix() before matching.
-# - Status: UNTESTED on Windows/macOS in this environment (Linux only).
-#   The CI matrix above will produce the first real cross-platform results when run.
+# - Status: Linux verified locally every release; macOS/Windows verified here first.

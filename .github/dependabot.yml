@@ -1,0 +1,26 @@
+# Dependabot: automated dependency hygiene (Bailo-style discipline).
+# Runtime deps (npm) get weekly checks; GitHub Actions get pinned-version
+# bump checks. Security updates of any severity are raised immediately
+# regardless of the schedule.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      dev-dependencies:
+        dependency-type: development
+        update-types: ['version-update:semver-patch', 'version-update:semver-minor']
+    ignore:
+      # Dev-only tooling: patch/minor noise stays grouped; majors are reviewed by hand.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(ci)

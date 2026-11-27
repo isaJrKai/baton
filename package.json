@@ -1,18 +1,45 @@
 {
   "name": "torchpass",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Repo-native continuity and verification kit for AI-assisted development",
   "type": "module",
   "bin": {
     "torchpass": "./dist/cli.js"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/isaJrKai/baton.git"
+  },
+  "bugs": {
+    "url": "https://github.com/isaJrKai/baton/issues"
+  },
+  "homepage": "https://github.com/isaJrKai/baton#readme",
+  "author": {
+    "name": "isaJrKai"
+  },
+  "keywords": [
+    "ai-agents",
+    "ai-safety",
+    "agent-handoff",
+    "verification",
+    "cli",
+    "mcp",
+    "ledger",
+    "tamper-evident",
+    "torchpass",
+    "ai-assisted-development"
+  ],
   "scripts": {
     "build": "tsup src/cli.ts --format esm --dts --clean",
     "dev": "tsx src/cli.ts",
     "test": "npm run typecheck && vitest run",
+    "test:coverage": "npm run typecheck && vitest run --coverage",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --max-warnings 0",
     "guard:network": "node scripts/guard-network.js",
+    "guard:cycles": "node scripts/guard-cycles.js",
+    "sbom": "npm sbom --sbom-format spdx > torchpass.spdx.json && echo wrote torchpass.spdx.json",
+    "preflight": "npm run typecheck && npm run lint && npm run guard:network && npm run guard:cycles && npm run build && vitest run --coverage",
     "prepare": "npm run build"
   },
   "engines": {
@@ -27,6 +54,7 @@
   "devDependencies": {
     "@types/node": "22.7.0",
     "@types/picomatch": "^4.0.3",
+    "@vitest/coverage-v8": "2.1.9",
     "tsup": "8.3.0",
     "tsx": "4.23.15",
     "typescript": "5.6.2",
@@ -34,11 +62,21 @@
     "vitest": "2.1.9"
   },
   "allowScripts": {
+    "esbuild@0.23.2": true,
     "esbuild@0.23.1": true,
     "esbuild@0.21.5": true
   },
   "license": "MIT",
   "files": [
-    "dist"
-  ]
+    "dist",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
 }

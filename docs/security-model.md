@@ -1,0 +1,128 @@
+# Torchpass Security Model
+
+Audience: engineering teams (and agent platforms) deciding whether AI-written
+code can be merged based on Torchpass verdicts. This document states what
+Torchpass trusts, what it refuses to trust, and where every control is
+enforced in code. It is a claim about the codebase, not an aspiration — every
+control below names the file that implements it.
+
+## 1. The one-sentence trust position
+
+**Worker self-reports are never trusted; verdicts come only from checks run
+locally, on a real checkout, under fences.**
+
+A worker model (Claude, GPT, Cursor, anything) that says "all tests pass"
+produces zero evidence. `torchpass verify` runs the task's locked checks on a
+real checkout and records the outcome. Nothing a worker writes can move a
+verdict.
+
+## 2. Principals and trust boundaries
+
+| Principal | Trust level | Why |
+| --------- | ----------- | --- |
+| AI worker (branch + diff + report) | **Untrusted** | LLM output; the entire threat model starts here |
+| Report contents (`changed_files`, claims) | **Untrusted** | Cross-checked against the actual diff (`report check`), gaps flagged as honesty gaps |
+| Locked checks (defined at `task ready`) | **Trusted** | Frozen when the task is marked ready; workers cannot amend them in-flight |
+| `torchpass verify` process | **Trusted** | Runs on the operator's machine against the real repository |
+| `project-memory/ledger.jsonl` | **Evidence** | Append-only, hash-chained; tampering is detectable, not preventable, at host level |
+| Host OS, git remote, CI runner | **Assumed** | Out of scope (§7); a compromised host defeats everything, as it defeats git itself |
+
+## 3. Threat model
+
+| # | Threat | Vector | Control | Enforced in |
+| - | ------ | ------ | ------- | ----------- |
+| T1 | Worker lies about passing tests | "tests pass" in the report | Verdict is computed from check runs, never parsed from prose | `src/commands/verify.ts`, `src/core/verdicts.ts` |
+| T2 | Worker touches referee territory (tests, task specs, ledger) | Edit `test/`, `project-memory/tasks/**`, `project-memory/decisions/**`, `project-memory/ledger.jsonl`, `.baton/**` | Fenced paths auto-fail the verify unless explicitly named in the task scope | `src/core/check-engine.ts` (always-denied list) |
+| T3 | Report inflates its own footprint | `changed_files` omits or adds files | Diff-scope comparison; missing/extra files are flagged (honesty gaps) and surfaced in `growth` as `report_gaps` | `src/commands/report-check.ts`, `src/commands/growth.ts` |
+| T4 | Ledger forgery / history rewrite | Direct edit of `ledger.jsonl` | Hash chain: every event carries `prev_hash` = sha256 of the canonical prior entry; `doctor` reports `E_LEDGER_CHAIN_BREAK`; duplicate/non-increasing event ids exit 3 | `src/io/ledger-file.ts`, `src/commands/doctor.ts` |
+| T5 | Ledger writes from wrong branch | Appending from a feature branch mid-review | Branch guard: ledger-writing commands refuse off the base branch (override: `--allow-branch`) | `src/io/branch-guard.ts` |
+| T6 | Arbitrary command execution via checks | Malicious check command in packet | Command allowlist (`.baton/policy.yml` `allowed_commands`); optional Docker sandbox; run logs persisted with sha256 in `check_result` | `src/core/check-engine.ts` |
+| T7 | Secret exfiltration | Credentials in packets, reports, diffs, or HTML artifacts | Secret scan with real-world credential shapes (AWS, GitHub, Slack, Stripe, OpenAI/Anthropic `sk-`, Google `AIza`, JWTs, connection URLs, `.env` assignments); masked output only | `src/core/secrets.ts` |
+| T8 | Worker code phones home | Network I/O in `src/` | Zero-network invariant: no http/https/net/dns/tls/fetch in source; static guard + CI gate + CodeQL | `scripts/guard-network.js`, CI |
+| T9 | Import cycles rot the architecture | Tangled dependencies as the code grows | Zero-dependency cycle guard, deterministic order, CI-gated | `scripts/guard-cycles.js` |
+| T10 | Verification itself invoked by a worker via MCP | `verify` runs untrusted code, so exposing it read-only is still dangerous | `verify` is deliberately NOT an MCP tool; the server exposes 17 read-only tools only | `src/mcp/server.ts` |
+| T11 | Orchestrator acts on vibes instead of signals | Humans/agents polling status informally | Machine-actionable exits: `done` exits 0 only when all gates pass; gates/stale/conflicts have dedicated exit codes (flag 4, lease 5, verify-fail 6, gate 7, done 1) | `src/commands/{done,gate,verify}.ts` |
+| T12 | Growth metrics gamed by re-running commands | Re-derived numbers drifting from evidence | `growth` derives everything from the ledger only; `--snapshot` sections anchor to the ledger head event id | `src/commands/growth.ts` |
+
+## 4. What verify actually does (the integrity loop)
+
+1. Resolves the worker branch (`torchpass/<TASK_ID>-*`; legacy `baton/<TASK_ID>-*`
+   from before v1.4.0 is auto-detected for in-flight repos).
+2. Creates an isolated worktree (`.baton/tmp/wt-<taskId>-<runId>-<pid>`).
+3. Runs the task's **locked** checks: command allowlist enforced, output
+   persisted to `.baton/runs/<run>/<check>.log`, `{path, sha256}` recorded in
+   the `check_result`.
+4. Enforces fences and diff scope; scans for secrets.
+5. Computes the verdict (`ALL_PASS` / `HAS_FAILURES` / `INCOMPLETE`) from the
+   check results — and only appends the verdict to the ledger if the write
+   happens on the base branch (T5).
+
+## 5. The ledger (evidence, not a database)
+
+- `project-memory/ledger.jsonl`, JSON lines, max 64 KiB per line.
+- Append-only via sanctioned commands under a file lock held across
+  read-write-fsync transactions (`src/io/lock.ts`).
+- Every event: `prev_hash` (sha256 over the prior event's canonical JSON,
+  excluding its own `prev_hash`), deterministic key order.
+- Fork-tolerant: a `prev_hash` must match **some** earlier entry, so a union
+  merge of two branches that both appended remains verifiable.
+- Downstream consumers (`growth`, `status`, MCP tools) read only. No second
+  store exists; derived artifacts anchor into the chain.
+
+## 6. Invariants (machine-checkable where possible)
+
+| ID | Invariant | Checked by |
+| -- | --------- | ---------- |
+| I1 | Verdicts derive from check results, never from report prose | test suite + `verdicts.ts` |
+| I2 | Ledger is append-only and hash-chained; breaks are detectable | `doctor`, `E_LEDGER_CHAIN_BREAK` |
+| I3 | Fenced paths auto-fail worker diffs | `check-engine.ts` always-denied list |
+| I4 | No network modules in `src/` | `guard:network` (CI) |
+| I5 | No import cycles in `src/` | `guard:cycles` (CI) |
+| I6 | MCP server exposes read-only tools only; no `verify` | `mcp/server.ts` |
+| I7 | Ledger writes require base branch (or explicit override) | `branch-guard.ts` |
+| I8 | Check commands require allowlist entry; Docker sandbox optional | `check-engine.ts` + policy |
+| I9 | Secrets are detected and masked in all outputs | `secrets.ts` |
+| I10 | Generated artifacts (status.html, growth.html) are deterministic, escaped, JS-free | `status-html.ts`, `growth-html.ts` |
+| I11 | Coverage thresholds only ratchet upward | `vitest.config.ts` + CI coverage job |
+
+## 7. Explicit non-goals (what this does NOT protect against)
+
+- **Host compromise.** If the machine running verify is compromised, verdicts
+  and the ledger are forgeries waiting to happen. This is the same boundary
+  git itself draws.
+- **Remote compromise.** A malicious git remote or CI runner can rewrite
+  history. Mitigate with signed pushes and branch protection on your forge;
+  Torchpass signatures (tags, provenance) are additive evidence.
+- **Compromised locked checks.** If a malicious command is allowlisted in
+  `.baton/policy.yml`, verify executes it. The allowlist is operator-owned;
+  review it like you review CI config, because it is CI config.
+- **Confidentiality.** Torchpass verifies local work; it does not transport
+  or encrypt it. Packets are pasted (or sent via MCP) by you.
+
+## 8. Supply chain (this repo's own hardening)
+
+- Runtime dependencies: `commander`, `picomatch`, `yaml`, `zod` — four,
+  deliberately. New runtime deps require written justification.
+- CI (`.github/workflows/ci.yml`): least-privilege `permissions: contents:
+  read`, `persist-credentials: false`, lockfile-exact `npm ci`, 3-OS ×
+  Node 20/22/24 matrix, coverage ratchet, `npm audit --omit=dev
+  --audit-level=high`, SPDX SBOM artifact per main-branch commit.
+- CodeQL weekly (`security-extended`) on javascript-typescript.
+- Dependabot weekly for npm and GitHub Actions.
+- The release path is `npm publish --provenance` once public, so builds are
+  attested to this repository.
+
+## 9. Reading the exits (for orchestrators, human or machine)
+
+| Exit | Meaning |
+| ---- | ------- |
+| 0 | The requested signal is trustworthy (verify passed, done gates passed) |
+| 1 | `done` gates not satisfied — not ready |
+| 3 | Ledger anomaly (duplicate event id, non-increasing id) — stop and investigate |
+| 4 | Flagged / needs escalation (branch guard, upgrade stub, etc.) |
+| 5 | Lease conflict — exclusive dispatch rights held elsewhere |
+| 6 | Verify failed — the work is not good yet |
+| 7 | Gate failed — CI health gate (doctor + stale + conflicts + flow) says no |
+
+An orchestrator should treat exit 0 as the only "act on it" signal.
+Everything else is information.

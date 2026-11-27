@@ -9,3 +9,6 @@ project-memory/sessions/
 node_modules/
 dist/
 .vite/
+# Coverage + SBOM are generated artifacts (CI uploads them instead)
+coverage/
+torchpass.spdx.json
