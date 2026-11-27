@@ -217,7 +217,7 @@ export async function done(repoRoot: string): Promise<DoneResult> {
     } else {
       gates.push({
         id: 'G8',
-        label: 'High-risk tasks have verification records',
+        label: 'High-risk reviews match successful verified commits',
         pass: true,
         detail: 'harness_adapter OFF — gate skipped (enable: torchpass harness enable)',
       });
