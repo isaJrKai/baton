@@ -11,9 +11,11 @@
 // Constitution refs: H1 (canonical source of truth), H6 (never auto-trust),
 // H8 (never overwrite hand-edited/canonical files), H10 (honest report).
 
-import { mkdir, access } from 'node:fs/promises';
+import { mkdir, access, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { atomicWrite, readText } from '../io/fs-safe.js';
+import { sha256Sync } from '../io/hash.js';
+import { scan } from '../core/secrets.js';
 import { requireHarnessEnabled, HARNESS_ENABLED_MARKER } from '../harness/flag.js';
 import { importClaude } from '../harness/import-claude.js';
 import {
@@ -243,6 +245,41 @@ export function formatBuildResult(r: BuildResult, verb: string): string {
 }
 
 /** sha256 over the current canonical harness state (parity staleness key). */
+const MODEL_EVIDENCE_ROOT = 'project-memory/model-evidence';
+
+function assertModelId(modelId: string): string {
+  const value = modelId.trim();
+  if (!/^[a-z0-9][a-z0-9._-]{0,63}\/[a-z0-9][a-z0-9._:/-]{0,127}$/i.test(value)) {
+    throw new Error('model id must be a canonical provider/model-version value (for example provider/model-version)');
+  }
+  return value;
+}
+
+/** Read only a sanitized, repo-contained evidence artifact and digest its exact bytes. */
+async function readModelEvidence(repoRoot: string, requestedPath: string): Promise<{ path: string; sha256: string }> {
+  if (path.isAbsolute(requestedPath)) throw new Error('evidence path must be repo-relative');
+  const normalized = requestedPath.replace(/\\/g, '/');
+  const prefix = MODEL_EVIDENCE_ROOT + '/';
+  if (!normalized.startsWith(prefix) || normalized.split('/').some(part => part === '..' || part === '.')) {
+    throw new Error(`evidence must be stored under ${MODEL_EVIDENCE_ROOT}/`);
+  }
+
+  const allowedRoot = await realpath(path.join(repoRoot, MODEL_EVIDENCE_ROOT));
+  const candidate = await realpath(path.resolve(repoRoot, normalized));
+  const relative = path.relative(allowedRoot, candidate);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new Error('evidence path resolves outside the approved model-evidence directory');
+  }
+
+  const content = await readFile(candidate, 'utf8');
+  if (!content.trim()) throw new Error('model evidence file is empty');
+  const findings = scan(content);
+  if (findings.length > 0) {
+    throw new Error(`model evidence contains ${findings.length} secret-like value(s); sanitize it before recording`);
+  }
+  return { path: normalized, sha256: sha256Sync(content) };
+}
+
 export async function currentHarnessHash(repoRoot: string): Promise<string> {
   const { canonicalContents } = await import('../harness/canonical.js');
   const { sha256Sync: sha } = await import('../io/hash.js');
@@ -255,6 +292,7 @@ export async function currentHarnessHash(repoRoot: string): Promise<string> {
 
 export interface VerifyDisplay {
   target: string;
+  modelId: string;
   status: 'verified' | 'experimental';
   pass: number;
   reason: string;
@@ -268,13 +306,26 @@ export interface VerifyDisplay {
  */
 export async function harnessVerify(
   repoRoot: string,
-  opts: { target: TargetTool; outcomes?: Partial<Record<ParityTaskId, ParityOutcome>>; docsVerified?: string },
+  opts: {
+    target: TargetTool;
+    outcomes?: Partial<Record<ParityTaskId, ParityOutcome>>;
+    modelId?: string;
+    evidencePath?: string;
+    docsVerified?: string;
+  },
 ): Promise<VerifyOutcome | null> {
   await requireHarnessEnabled(repoRoot);
   const hash = await currentHarnessHash(repoRoot);
 
   if (opts.outcomes && Object.keys(opts.outcomes).length > 0) {
-    const outcome = await recordParity(repoRoot, opts.target, opts.outcomes, hash);
+    if (!opts.modelId || !opts.evidencePath) {
+      throw new Error('recording parity requires --model-id and --evidence');
+    }
+    const modelId = assertModelId(opts.modelId);
+    const evidence = await readModelEvidence(repoRoot, opts.evidencePath);
+    const outcome = await recordParity(
+      repoRoot, opts.target, opts.outcomes, hash, modelId, evidence.path, evidence.sha256,
+    );
     // Owner may also stamp docs_verified in the target spec when recording.
     if (opts.docsVerified) {
       const specPath = path.join(repoRoot, '.baton', 'harness', 'targets', `${opts.target}.yaml`);
@@ -302,7 +353,9 @@ export async function harnessParityStatus(repoRoot: string, targets: readonly Ta
       const m = (await readText(specPath)).match(/docs_verified:\s*"?([^"\n]+)"?/);
       if (m?.[1]) docsVerified = m[1].trim();
     }
-    out.push({ target: t, status: s.status, pass: s.pass, reason: s.reason, docsVerified });
+    for (const run of s) {
+      out.push({ target: t, modelId: run.modelId, status: run.status, pass: run.pass, reason: run.reason, docsVerified });
+    }
   }
   return out;
 }
@@ -310,6 +363,8 @@ export async function harnessParityStatus(repoRoot: string, targets: readonly Ta
 export function formatVerifyOutcome(o: VerifyOutcome): string {
   const lines: string[] = [];
   lines.push(`Torchpass harness parity — target: ${o.target}`);
+  lines.push(`Model: ${o.modelId}`);
+  lines.push(`Evidence: ${o.evidencePath} (sha256: ${o.evidenceSha256})`);
   for (const id of PARITY_TASK_IDS) {
     const res = o.results[id];
     lines.push(`  ${id}: ${res ?? 'not recorded'}`);
@@ -319,7 +374,7 @@ export function formatVerifyOutcome(o: VerifyOutcome): string {
     const missing = o.missing.length > 0 ? ` ${o.missing.length} not recorded` : '';
     const failed = o.failed.length > 0 ? ` ${o.failed.length} failed/skipped` : '';
     lines.push(`  Reason:${missing}${failed} — a target is verified only after all five tasks pass (H7).`);
-    lines.push('  Record evidence with: torchpass harness verify --target ' + o.target + ' --p1 pass --p2 pass --p3 pass --p4 pass --p5 pass');
+    lines.push('  Record evidence with: torchpass harness verify --target ' + o.target + ' --model-id <provider/model-version> --evidence project-memory/model-evidence/<file> --p1 pass --p2 pass --p3 pass --p4 pass --p5 pass');
   }
   lines.push(`Recorded at: ${o.recordedAt}`);
   return lines.join('\n');
@@ -328,7 +383,8 @@ export function formatVerifyOutcome(o: VerifyOutcome): string {
 export function formatParityStatus(rows: VerifyDisplay[]): string {
   const lines: string[] = ['Torchpass harness target status (H7: verified only after parity passes):'];
   for (const r of rows) {
-    lines.push(`  ${r.target.padEnd(8)} ${r.status.toUpperCase().padEnd(12)} parity ${r.pass}/5 · docs_verified: ${r.docsVerified} · ${r.reason}`);
+    const model = r.modelId || '(no model recorded)';
+    lines.push(`  ${r.target.padEnd(8)} ${model.padEnd(28)} ${r.status.toUpperCase().padEnd(12)} parity ${r.pass}/5 · docs_verified: ${r.docsVerified} · ${r.reason}`);
   }
   lines.push('Parity tasks: ' + PARITY_TASK_IDS.join(', '));
   return lines.join('\n');
