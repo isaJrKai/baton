@@ -1,61 +1,155 @@
-// Lock file implementation. G11 + P0-8.
-// O_EXCL create + retry with backoff. Held across read-write-fsync transaction.
-// Re-entrant within same process: same-process same-root re-acquisition is a no-op.
-// This avoids deadlock when a command (e.g., decideNew) holds the lock and then
-// calls appendLedger which also tries to acquire.
+// Repository lock. Serializes same-process transactions and uses O_EXCL for
+// cross-process exclusion. Re-entrancy is scoped to the owning async call chain.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { open, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
 const LOCK_FILE = 'lock';
-const heldLocks = new Set<string>();
+const LOCK_ATTEMPTS = 50;
+const LOCK_RETRY_MS = (attempt: number): number => Math.min(40 * (attempt + 1), 2000);
+
+interface Owner {
+  active: boolean;
+  activeTokens: Set<symbol>;
+  childQueues: Map<symbol, QueueState>;
+}
+
+interface LockScope {
+  owner: Owner;
+  token: symbol;
+}
+
+interface QueueState {
+  tail: Promise<void>;
+  pending: number;
+}
+
+const owners = new AsyncLocalStorage<Map<string, LockScope>>();
+const localQueues = new Map<string, QueueState>();
 
 /**
- * Acquire .baton/lock. Retries with exponential backoff up to ~2s.
- * Re-entrant: if this process already holds the lock for this repoRoot,
- * returns immediately. Caller MUST call unlock() in a finally block.
+ * Acquire this process's FIFO mutex for a repository.
+ * Separate async call chains must queue; nested calls in the same owner do not.
  */
-export async function lock(repoRoot: string): Promise<void> {
-  const lockKey = path.resolve(repoRoot);
-  if (heldLocks.has(lockKey)) return;
-  const lockPath = path.join(repoRoot, '.baton', LOCK_FILE);
-  for (let i = 0; i < 50; i++) {
+async function acquireQueued<K>(queues: Map<K, QueueState>, key: K): Promise<() => void> {
+  const previous = queues.get(key);
+  let releaseTurn!: () => void;
+  const turn = new Promise<void>(resolve => { releaseTurn = resolve; });
+  const tail = previous ? previous.tail.then(() => turn) : turn;
+  queues.set(key, { tail, pending: (previous?.pending ?? 0) + 1 });
+
+  if (previous) await previous.tail;
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    releaseTurn();
+
+    const current = queues.get(key);
+    if (!current) return;
+    const pending = current.pending - 1;
+    if (pending <= 0) queues.delete(key);
+    else queues.set(key, { tail: current.tail, pending });
+  };
+}
+
+/** Same-process top-level mutex for a repository. */
+async function acquireLocal(repoKey: string): Promise<() => void> {
+  return acquireQueued(localQueues, repoKey);
+}
+
+/** Serialize sibling nested transactions while allowing deeper re-entrancy. */
+async function acquireNested(owner: Owner, parentToken: symbol): Promise<() => void> {
+  return acquireQueued(owner.childQueues, parentToken);
+}
+
+/** Wait for all child lock scopes started within this scope to finish. */
+async function drainNested(owner: Owner, token: symbol): Promise<void> {
+  // A queued sibling may append another turn while the current tail is being
+  // awaited. Keep draining until the queue removes itself after its last turn.
+  while (true) {
+    const queue = owner.childQueues.get(token);
+    if (!queue) return;
+    await queue.tail;
+  }
+}
+
+/** Acquire the filesystem lock used to coordinate separate processes. */
+async function acquireFile(lockPath: string): Promise<void> {
+  for (let attempt = 0; attempt < LOCK_ATTEMPTS; attempt++) {
     try {
-      const fh = await open(lockPath, 'wx');
-      await fh.close();
-      heldLocks.add(lockKey);
+      const handle = await open(lockPath, 'wx');
+      await handle.close();
       return;
-    } catch (err: unknown) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code !== 'EEXIST') throw err;
-      await new Promise(r => setTimeout(r, Math.min(40 * (i + 1), 2000)));
+    } catch (error: unknown) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'EEXIST') throw error;
+      await new Promise(resolve => setTimeout(resolve, LOCK_RETRY_MS(attempt)));
     }
   }
-  throw new Error(`could not acquire .baton/lock after 50 attempts (file: ${lockPath})`);
+  throw new Error(`could not acquire .baton/lock after ${LOCK_ATTEMPTS} attempts (file: ${lockPath})`);
 }
 
 /**
- * Release .baton/lock. Only unlinks if this process is the holder.
- */
-export async function unlock(repoRoot: string): Promise<void> {
-  const lockKey = path.resolve(repoRoot);
-  if (!heldLocks.has(lockKey)) return;
-  heldLocks.delete(lockKey);
-  const lockPath = path.join(repoRoot, '.baton', LOCK_FILE);
-  try {
-    await unlink(lockPath);
-  } catch {
-    // Already removed — fine
-  }
-}
-
-/**
- * Run a function while holding the lock. Always releases in finally.
+ * Run a function while holding .baton/lock.
+ *
+ * - Nested calls in the same active async call chain are re-entrant.
+ * - Independent calls in this process are FIFO-serialized.
+ * - Separate processes coordinate through the O_EXCL lock file.
+ * - The lock is released on success or failure.
  */
 export async function withLock<T>(repoRoot: string, fn: () => Promise<T>): Promise<T> {
-  await lock(repoRoot);
+  const repoKey = path.resolve(repoRoot);
+  const inheritedScope = owners.getStore()?.get(repoKey);
+
+  if (inheritedScope?.owner.active && inheritedScope.owner.activeTokens.has(inheritedScope.token)) {
+    // A lock scope owns one child slot. Sibling nested calls must queue; the
+    // child gets a fresh token so deeper nesting remains re-entrant.
+    const releaseNested = await acquireNested(inheritedScope.owner, inheritedScope.token);
+    const nestedToken = Symbol('nested-lock-scope');
+    inheritedScope.owner.activeTokens.add(nestedToken);
+    const nestedContext = new Map(owners.getStore() ?? []);
+    nestedContext.set(repoKey, {
+      owner: inheritedScope.owner,
+      token: nestedToken,
+    });
+    try {
+      return await owners.run(nestedContext, fn);
+    } finally {
+      // A child may have started nested work without awaiting it. Drain that
+      // work before releasing this scope's queue slot.
+      await drainNested(inheritedScope.owner, nestedToken);
+      inheritedScope.owner.activeTokens.delete(nestedToken);
+      releaseNested();
+    }
+  }
+
+  const releaseLocal = await acquireLocal(repoKey);
+  const lockPath = path.join(repoKey, '.baton', LOCK_FILE);
+  let fileAcquired = false;
+  const rootToken = Symbol('root-lock-scope');
+  const owner: Owner = { active: true, activeTokens: new Set([rootToken]), childQueues: new Map() };
+  const context = new Map(owners.getStore() ?? []);
+  context.set(repoKey, { owner, token: rootToken });
+
   try {
-    return await fn();
+    await acquireFile(lockPath);
+    fileAcquired = true;
+    return await owners.run(context, fn);
   } finally {
-    await unlock(repoRoot);
+    // Hold the cross-process lock until every nested scope that was already
+    // started in this owner has drained, even if its caller forgot to await it.
+    await drainNested(owner, rootToken);
+    owner.activeTokens.delete(rootToken);
+    owner.active = false;
+    if (fileAcquired) {
+      try {
+        await unlink(lockPath);
+      } catch {
+        // The owner may have been interrupted after the lock was removed.
+      }
+    }
+    releaseLocal();
   }
 }
