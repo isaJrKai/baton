@@ -2,9 +2,10 @@
 // Spec §5/§15: the MCP server consumes the same ledger, schemas, and CLI core.
 // Transport: stdio, newline-delimited JSON-RPC 2.0 (per MCP spec). No SDK dependency.
 //
-// Tool surface is deliberately READ-ONLY plus packet issuance (the consume side of
-// the workflow). Verify is NOT exposed: it executes untrusted worker code (G21)
-// and must run under a human's terminal, not an agent connection.
+// Inspection tools are read-only. get_packet issues a packet and writes a ledger event;
+// lease_take and lease_release mutate lease state and write ledger events. The MCP
+// annotations expose this distinction to clients. Verify is NOT exposed because it
+// executes untrusted worker code (G21) and must stay under a trusted operator.
 // Every response is text content; errors are reported as isError text, never thrown.
 import * as readline from 'node:readline';
 import { packet } from '../commands/packet.js';
@@ -22,8 +23,9 @@ import { computeGrowth, formatGrowthText } from '../commands/growth.js';
 import { gate } from '../commands/gate.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { TORCHPASS_VERSION } from '../version.js';
 
-const SERVER_VERSION = '1.3.0';
+const SERVER_VERSION = TORCHPASS_VERSION;
 const DEFAULT_PROTOCOL_VERSION = '2025-06-18';
 
 interface JsonRpcRequest {
@@ -293,12 +295,21 @@ const TOOLS: ToolDef[] = [
   },
 ];
 
+// Read-only is an explicit allowlist: any newly added tool is non-read-only
+// until reviewed and deliberately classified here.
+const READ_ONLY_TOOLS = new Set([
+  'list_tasks', 'get_task', 'status', 'stale', 'conflicts', 'doctor',
+  'search_events', 'search_files', 'next_task', 'project_done', 'list_workers',
+  'lease_list', 'gate', 'growth_summary',
+]);
+
 function toolListResult() {
   return {
     tools: TOOLS.map(t => ({
       name: t.name,
       description: t.description,
       inputSchema: t.inputSchema,
+      annotations: { readOnlyHint: READ_ONLY_TOOLS.has(t.name) },
     })),
   };
 }
@@ -374,8 +385,8 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
         const name = String(params.name ?? '');
         const args = (params.arguments ?? {}) as Record<string, unknown>;
         pending++;
-        // Serialize tool calls: several tools write the ledger (lease_take,
-        // packet issuance) — concurrent execution would race on the ledger.
+        // Serialize tool calls: get_packet, lease_take and lease_release write the
+        // ledger; serial execution preserves deterministic event allocation.
         toolQueue = toolQueue
           .then(() => callTool(name, args, repoRoot))
           .then(result => writeMessage({ jsonrpc: '2.0', id, result }))
