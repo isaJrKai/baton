@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { access, mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { withLock } from '../../src/io/lock.js';
+
+const roots: string[] = [];
+
+async function freshRepo(): Promise<string> {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'torchpass-lock-'));
+  await mkdir(path.join(root, '.baton'), { recursive: true });
+  roots.push(root);
+  return root;
+}
+
+afterEach(async () => {
+  for (const root of roots.splice(0)) {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+describe('repository lock ownership', () => {
+  it('keeps the file lock until the outermost nested transaction exits', async () => {
+    const root = await freshRepo();
+    const lockPath = path.join(root, '.baton', 'lock');
+
+    await withLock(root, async () => {
+      await withLock(root, async () => undefined);
+      await expect(access(lockPath)).resolves.toBeUndefined();
+    });
+
+    await expect(access(lockPath)).rejects.toThrow();
+  });
+
+  it('serializes independent concurrent transactions in the same process', async () => {
+    const root = await freshRepo();
+    const order: string[] = [];
+    let signalFirstStarted!: () => void;
+    let releaseFirst!: () => void;
+    const firstStarted = new Promise<void>(resolve => { signalFirstStarted = resolve; });
+    const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
+
+    const first = withLock(root, async () => {
+      order.push('first:start');
+      signalFirstStarted();
+      await firstGate;
+      order.push('first:end');
+    });
+
+    await firstStarted;
+    let secondEntered = false;
+    const second = withLock(root, async () => {
+      secondEntered = true;
+      order.push('second');
+    });
+
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(secondEntered).toBe(false);
+    expect(order).toEqual(['first:start']);
+
+    releaseFirst();
+    await Promise.all([first, second]);
+    expect(order).toEqual(['first:start', 'first:end', 'second']);
+  });
+
+  it('waits while another process owns the filesystem lock', async () => {
+    const root = await freshRepo();
+    const lockPath = path.join(root, '.baton', 'lock');
+    await writeFile(lockPath, 'external-owner\n');
+
+    let entered = false;
+    const waiting = withLock(root, async () => { entered = true; });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(entered).toBe(false);
+
+    await unlink(lockPath);
+    await waiting;
+    expect(entered).toBe(true);
+  });
+
+  it('releases both lock layers when the protected operation throws', async () => {
+    const root = await freshRepo();
+    const lockPath = path.join(root, '.baton', 'lock');
+
+    await expect(withLock(root, async () => {
+      throw new Error('transaction failed');
+    })).rejects.toThrow('transaction failed');
+
+    await expect(access(lockPath)).rejects.toThrow();
+    await expect(withLock(root, async () => 'recovered')).resolves.toBe('recovered');
+  });
+});
