@@ -216,7 +216,14 @@ describe('Torchpass MCP connection admission', () => {
   it('revocation takes effect for an already configured client on its next session request', async () => {
     const approved = await prepareApprovedClient(repoDir);
     extraDirs.push(approved.configDir);
-    await revokeMcpConnection(repoDir, approved.identity.connectionId, 'Integration test emergency revoke');
+    const previousConfig = process.env.TORCHPASS_CONFIG_DIR;
+    process.env.TORCHPASS_CONFIG_DIR = approved.configDir;
+    try {
+      await revokeMcpConnection(repoDir, approved.identity.connectionId, 'Integration test emergency revoke');
+    } finally {
+      if (previousConfig === undefined) delete process.env.TORCHPASS_CONFIG_DIR;
+      else process.env.TORCHPASS_CONFIG_DIR = previousConfig;
+    }
     const responses = await mcpExchange(repoDir, [
       initializeRequest(),
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
