@@ -11,7 +11,7 @@ import path from 'node:path';
 import { withLock } from './lock.js';
 import { sha256Sync } from './hash.js';
 import type { LedgerEvent } from '../core/schemas.js';
-import { hasActiveLedgerKey, signLedgerEntry } from './ledger-signing.js';
+import { hasActiveLedgerKey, signLedgerEntry, verifyLedgerSignatures } from './ledger-signing.js';
 
 const LEDGER_PATH = 'project-memory/ledger.jsonl';
 const MAX_LINE_BYTES = 64 * 1024;
@@ -87,6 +87,12 @@ export async function appendLedger(repoRoot: string, event: LedgerEvent): Promis
     if (hasSignedHistory && !signingEnabled) {
       throw new Error('this ledger already contains signed entries; an active signing key is required to prevent unsigned downgrade');
     }
+    if (hasSignedHistory) {
+      const verification = await verifyLedgerSignatures(current.events);
+      if (verification.issues.length > 0) {
+        throw new Error('existing signed ledger must verify before it can be extended: ' + verification.issues[0]!.message);
+      }
+    }
     const last = current.events[current.events.length - 1];
     const parent = last ? eventHash(last) : '';
     const unsigned = { ...event, prev_hash: parent } as LedgerEvent;
@@ -121,6 +127,12 @@ export async function appendLedgerBatch(repoRoot: string, events: LedgerEvent[])
     const signingEnabled = await hasActiveLedgerKey();
     if (hasSignedHistory && !signingEnabled) {
       throw new Error('this ledger already contains signed entries; an active signing key is required to prevent unsigned downgrade');
+    }
+    if (hasSignedHistory) {
+      const verification = await verifyLedgerSignatures(current.events);
+      if (verification.issues.length > 0) {
+        throw new Error('existing signed ledger must verify before it can be extended: ' + verification.issues[0]!.message);
+      }
     }
     const last = current.events[current.events.length - 1];
     let parent = last ? eventHash(last) : '';
