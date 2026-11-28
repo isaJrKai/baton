@@ -64,7 +64,7 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        task_id: { type: 'string', pattern: '^T-\\d{4}
+        task_id: { type: 'string', pattern: '^T-\\d{4}$', description: 'task ID, e.g. T-0001' },
       },
       required: ['task_id'],
       additionalProperties: false,
@@ -136,7 +136,14 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        task: { type: 'string', pattern: '^T-\\d{4}
+        task: { type: 'string', pattern: '^T-\\d{4}$', description: 'filter by task ID' },
+        type: { type: 'string', maxLength: 64, description: 'filter by event type' },
+        last: { type: 'integer', minimum: 1, maximum: 500, description: 'only the most recent N matches' },
+        limit: { type: 'integer', minimum: 1, maximum: 500, description: 'page size' },
+        offset: { type: 'integer', minimum: 0, maximum: 100000, description: 'page offset' },
+      },
+      additionalProperties: false,
+    },
     handler: async (args, repoRoot) => {
       const { matches, total } = await search(repoRoot, {
         task: args.task as string | undefined,
@@ -417,7 +424,6 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
     try {
       await recordMcpClientDenied(repoRoot, clientIdentity, method, reason, toolName);
     } catch (err) {
-      // Access remains denied. Report the audit persistence failure out-of-band.
       process.stderr.write(`[Torchpass] MCP denial audit failed: ${(err as Error).message}\n`);
     }
   };
