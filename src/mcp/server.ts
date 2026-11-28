@@ -24,7 +24,7 @@ import { gate } from '../commands/gate.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { TORCHPASS_VERSION } from '../version.js';
-import { identifyMcpClient, mcpClientAdmission, recordMcpClientDenied, recordMcpClientSeen, type McpClientIdentity } from '../commands/connections.js';
+import { identifyMcpClient, recordMcpClientDenied, recordMcpClientSeen, withMcpClientAdmission, type McpClientIdentity } from '../commands/connections.js';
 
 const SERVER_VERSION = TORCHPASS_VERSION;
 const DEFAULT_PROTOCOL_VERSION = '2025-06-18';
@@ -379,21 +379,6 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
     }
   };
 
-  const admission = async () => {
-    if (!clientIdentity) {
-      return { allowed: false, status: 'UNVERIFIED', reason: 'MCP initialize with clientInfo is required' } as const;
-    }
-    try {
-      return await mcpClientAdmission(
-        repoRoot,
-        clientIdentity,
-        connectionToken,
-      );
-    } catch (err) {
-      return { allowed: false, status: 'SUSPICIOUS', reason: (err as Error).message } as const;
-    }
-  };
-
   rl.on('line', line => {
     const trimmed = line.trim();
     if (trimmed.length === 0) return;
@@ -439,15 +424,19 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
         return;
       case 'tools/list':
         enqueue(id, async () => {
-          const decision = await admission();
-          if (!decision.allowed) await auditDenial('tools/list', decision.reason);
-          writeMessage({
-            jsonrpc: '2.0',
-            id,
-            result: decision.allowed
-              ? toolListResult()
-              : { tools: [], _meta: { torchpass: { status: decision.status, reason: decision.reason } } },
-          });
+          const guarded = clientIdentity
+            ? await withMcpClientAdmission(repoRoot, clientIdentity, connectionToken, async () => toolListResult())
+            : { allowed: false as const, decision: { allowed: false, status: 'UNVERIFIED' as const, reason: 'MCP initialize with clientInfo is required' } };
+          if (!guarded.allowed) {
+            await auditDenial('tools/list', guarded.decision.reason);
+            writeMessage({
+              jsonrpc: '2.0',
+              id,
+              result: { tools: [], _meta: { torchpass: { status: guarded.decision.status, reason: guarded.decision.reason } } },
+            });
+            return;
+          }
+          writeMessage({ jsonrpc: '2.0', id, result: guarded.value });
         });
         return;
       case 'tools/call': {
@@ -458,24 +447,27 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
           ? rawArgs as Record<string, unknown>
           : {};
         enqueue(id, async () => {
-          const decision = await admission();
-          if (!decision.allowed) {
-            await auditDenial('tools/call', decision.reason, name);
+          const guarded = clientIdentity
+            ? await withMcpClientAdmission(repoRoot, clientIdentity, connectionToken, async () => {
+                if (!READ_ONLY_TOOLS.has(name)) {
+                  await auditDenial('tools/call', 'tool is not in the fixed read-only allowlist', name);
+                }
+                return callTool(name, args, repoRoot);
+              })
+            : { allowed: false as const, decision: { allowed: false, status: 'UNVERIFIED' as const, reason: 'MCP initialize with clientInfo is required' } };
+          if (!guarded.allowed) {
+            await auditDenial('tools/call', guarded.decision.reason, name);
             writeMessage({
               jsonrpc: '2.0',
               id,
               result: {
-                content: [{ type: 'text', text: `blocked by Torchpass connection admission (${decision.status}): ${decision.reason}` }],
+                content: [{ type: 'text', text: `blocked by Torchpass connection admission (${guarded.decision.status}): ${guarded.decision.reason}` }],
                 isError: true,
               },
             });
             return;
           }
-          if (!READ_ONLY_TOOLS.has(name)) {
-            await auditDenial('tools/call', 'tool is not in the fixed read-only allowlist', name);
-          }
-          const result = await callTool(name, args, repoRoot);
-          writeMessage({ jsonrpc: '2.0', id, result });
+          writeMessage({ jsonrpc: '2.0', id, result: guarded.value });
         });
         return;
       }
