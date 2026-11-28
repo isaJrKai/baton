@@ -28,6 +28,7 @@ interface McpResponse {
     tools?: { name: string; description?: string; annotations?: { readOnlyHint?: boolean } }[];
     content?: { type: string; text: string }[];
     isError?: boolean;
+    _meta?: Record<string, unknown>;
   };
   error?: { code: number; message: string };
 }
