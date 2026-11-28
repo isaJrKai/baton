@@ -170,10 +170,8 @@ execution:
   acknowledged: false
   timeout_seconds: 300
   docker_image: ""
-  # High-risk task command checks require Docker unless a trusted operator
-  # explicitly accepts host execution. Keep this false for fail-closed behavior.
-  allow_unsafe_high_risk: false
-  # none = direct host execution for non-high-risk checks.
+  # All worker-controlled command checks require the hardened Docker sandbox.
+  # Host execution is prohibited; this invariant cannot be disabled by policy.
   # docker = no-network container with the worker worktree as its only host mount.
   sandbox: none
 allowed_commands: []
