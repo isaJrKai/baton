@@ -46,7 +46,7 @@ export interface ConnectionInventory {
 
 function cleanPart(value: unknown, field: string, max: number): string {
   if (typeof value !== 'string') throw new Error(`MCP clientInfo.${field} must be a string`);
-  const cleaned = value.replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim();
+  const cleaned = value.replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
   if (!cleaned || cleaned.length > max) {
     throw new Error(`MCP clientInfo.${field} must contain 1..${max} printable characters`);
   }
