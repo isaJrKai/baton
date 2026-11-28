@@ -7,6 +7,8 @@ import { taskList } from './task.js';
 import { next } from './next.js';
 import { readLedger } from '../io/ledger-file.js';
 import { replay } from '../core/ledger-replay.js';
+import { loadConnectionInventory } from './connections.js';
+import { renderConnectionInventoryHtml } from './connections-html.js';
 
 function esc(value: unknown): string {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -48,13 +50,14 @@ table{border-collapse:collapse;width:100%;font-size:12px}th{text-align:left;colo
 .event{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid #f0f0f3}.event:last-child{border:0}.event-dot{width:7px;height:7px;border-radius:50%;background:#9b82e7;margin:6px 2px 0}.event strong{font-size:11px}.event p{font-size:11px;margin:2px 0;color:#555}.event small,.worker-row small{font-size:9px;color:var(--muted)}
 .worker-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #f0f0f3}.worker-row:last-child{border:0}.worker-row strong{display:block;font-size:11px}.worker-row small{display:block;margin-top:2px}.score{font-size:12px;font-weight:700;color:var(--violet)}
 .muted,.empty{color:var(--muted);font-size:11px}.attention{background:var(--amber);border-color:#f1e4c5}.attention p{margin:4px 0;font-size:11px}.footnote{color:var(--muted);font-size:10px;text-align:center;padding:8px}
+.connection-inventory{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:17px 18px;margin-bottom:14px}.connection-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}.connection-heading h2{font-size:13px;margin:0}.connection-heading span{font-size:10px;color:var(--muted)}.connection-note,.connection-footnote{font-size:10px;color:var(--muted);margin:8px 0}.connection-integrity{background:var(--red);color:#8f3732;border:1px solid #f1d0cd;border-radius:7px;padding:10px;margin:10px 0;font-size:11px}.connection-integrity ul{margin:6px 0 0 18px}.connection-integrity-ok,.connection-empty{font-size:11px;color:var(--muted);padding:10px 0}.connection-table-wrap{overflow-x:auto}.connection-table{min-width:850px}.connection-table th{white-space:nowrap}.connection-table td{vertical-align:top}.connection-table code{font-size:10px;overflow-wrap:anywhere}.connection-table small{font-size:9px;color:var(--muted)}.connection-state{display:inline-block;border-radius:5px;padding:3px 7px;font-size:10px;font-weight:700;white-space:nowrap}.connection-approved{background:var(--teal);color:#287b65}.connection-suspicious,.connection-revoked{background:var(--red);color:#a23f39}.connection-expired,.connection-enrolled{background:var(--amber);color:#8a641e}.connection-unverified{background:#f0f0f3;color:#666}.connection-muted{color:var(--muted);font-size:10px}
 @media(max-width:1100px){.shell{grid-template-columns:175px minmax(0,1fr)}.right{grid-column:2;display:grid;grid-template-columns:1fr 1fr}.metrics{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:700px){.shell{display:flex;flex-direction:column;padding:12px}.sidebar{padding:12px;gap:12px}.nav{display:flex;flex-wrap:wrap}.nav a{padding:7px}.sidebar-foot{display:none}.right{display:flex}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar{padding:13px}.topbar h1{font-size:16px}}
 `;
 
 export async function dashboardHtml(repoRoot: string, opts: { out?: string } = {}): Promise<{ outputPath: string; sizeBytes: number }> {
-  const [growth, tasks, scheduler, ledger] = await Promise.all([
-    computeGrowth(repoRoot), taskList(repoRoot), next(repoRoot), readLedger(repoRoot),
+  const [growth, tasks, scheduler, ledger, connections] = await Promise.all([
+    computeGrowth(repoRoot), taskList(repoRoot), next(repoRoot), readLedger(repoRoot), loadConnectionInventory(repoRoot),
   ]);
   const state = replay(ledger.events);
   const stale = [...state.claims.values()].filter(c => c.status === 'stale').length;
@@ -71,10 +74,11 @@ export async function dashboardHtml(repoRoot: string, opts: { out?: string } = {
     : '<section class="panel"><div class="panel-head"><h2>Needs attention</h2><small>Clear</small></div><p class="muted">No blocked tasks, stale claims or malformed ledger lines were found in this snapshot.</p></section>';
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Torchpass · Control Centre</title><style>${CSS}</style></head><body>
 <div class="shell">
-<aside class="sidebar"><div class="brand">torch<span>pass</span></div><div><p class="eyebrow">Workspace</p><nav class="nav"><a class="active" href="#overview">Overview</a><a href="#queue">Task queue</a><a href="#activity">Activity</a><a href="#workers">Workers</a></nav></div><div><p class="eyebrow">System</p><nav class="nav"><a href="#verification">Verification</a><a href="#attention">Needs attention</a></nav></div><div class="sidebar-foot">Local-first control centre<br>Read-only · Ledger-derived</div></aside>
+<aside class="sidebar"><div class="brand">torch<span>pass</span></div><div><p class="eyebrow">Workspace</p><nav class="nav"><a class="active" href="#overview">Overview</a><a href="#queue">Task queue</a><a href="#activity">Activity</a><a href="#workers">Workers</a><a href="#connections">Connections</a></nav></div><div><p class="eyebrow">System</p><nav class="nav"><a href="#verification">Verification</a><a href="#attention">Needs attention</a></nav></div><div class="sidebar-foot">Local-first control centre<br>Read-only · Ledger-derived</div></aside>
 <main id="overview"><header class="topbar"><div><h1>Control centre</h1><p class="sub">Verified work, execution state and operator attention</p></div><div class="live"><span class="dot"></span>Snapshot generated</div></header>
 <section class="metrics"><article class="metric"><div class="label">Open tasks</div><div class="value">${open}</div><div class="hint">Not yet closed</div></article><article class="metric"><div class="label">In execution</div><div class="value">${active}</div><div class="hint">Assigned or in review</div></article><article class="metric"><div class="label">First-pass verification</div><div class="value">${Math.round(growth.first_pass_rate * 100)}%</div><div class="hint">${growth.verify.runs} verification runs</div></article><article class="metric"><div class="label">Accepted work</div><div class="value">${growth.totals.accepted}</div><div class="hint">Recorded in the ledger</div></article></section>
 <div id="attention">${attentionHtml}</div>
+${renderConnectionInventoryHtml(connections)}
 <section class="panel" id="queue"><div class="panel-head"><h2>Task queue</h2><small>${tasks.length} recorded tasks</small></div><table><thead><tr><th>Task</th><th>Objective</th><th>State</th></tr></thead><tbody>${taskRows(tasks)}</tbody></table></section>
 <section class="panel" id="activity"><div class="panel-head"><h2>Execution activity</h2><small>Latest ledger events</small></div>${eventRows(ledger.events as { id: string; ts: string; type: string; task?: string; verdict?: string }[])}</section>
 <footer class="footnote">Ledger head: ${esc(head)} · Generated locally by torchpass dashboard · Read-only snapshot</footer></main>
