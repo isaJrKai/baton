@@ -135,6 +135,26 @@ describe('Ed25519 ledger signing', () => {
     expect(doctorResult.findings.some(f => f.code === 'E_LEDGER_UNSIGNED_AFTER_SIGNING')).toBe(true);
   });
 
+  it('signs the new repair marker without retroactively signing legacy events', async () => {
+    await generateLedgerKey();
+    const legacy = [
+      event('e-000001', 'task_locked', { task: 'T-0001', hash: 'h', base_commit: 'b' }),
+      event('e-000001', 'task_unlocked', { task: 'T-0001', reason: 'duplicate legacy ID' }),
+    ];
+    await writeFile(path.join(repoDir, 'project-memory', 'ledger.jsonl'), legacy.map(e => JSON.stringify(e)).join('\n') + '\n');
+
+    const repaired = await doctorFix(repoDir);
+    expect(repaired.changed).toBe(true);
+    const { events } = await readLedger(repoDir);
+    expect((events[0] as AnyEvent & { signature?: unknown }).signature).toBeUndefined();
+    expect((events[1] as AnyEvent & { signature?: unknown }).signature).toBeUndefined();
+    expect(events[2]?.type).toBe('ledger_repaired');
+    expect((events[2] as AnyEvent & { signature?: { algorithm: string } }).signature?.algorithm).toBe('Ed25519');
+    const verification = await verifyLedgerSignatures(events);
+    expect(verification.unsignedLegacyEvents).toBe(2);
+    expect(verification.issues).toHaveLength(0);
+  });
+
   it('refuses to rewrite signed event IDs during automatic merge repair', async () => {
     await generateLedgerKey();
     await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
