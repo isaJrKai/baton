@@ -8,7 +8,7 @@
 
 **Worker environment:** Block secret-like parent environment variables from worker-controlled command environments, including variables explicitly listed for passthrough.
 
-**Connection inventory:** Add a signed-ledger MCP connection inventory to the local read-only Control Centre and `torchpass status --html` export. The views show peer-asserted client identity, admission state, denied requests and integrity warnings. They never display bearer credentials or credential fingerprints.
+**Connection inventory:** Add a project-ledger MCP connection inventory to the local read-only Control Centre and `torchpass status --html` export. The views show peer-asserted client identity, admission state, denied requests and integrity warnings; credential enrollment and approval require signed ledger events. They never display bearer credentials or credential fingerprints. The inventory explicitly covers local stdio MCP clients only.
 
 **Limits:** MCP client identity remains peer-asserted; a bearer credential proves possession, not publisher/model/binary identity. This release does not implement a universal inventory for all providers, executables, plugins, containers or network services. Local stdio continues to inherit the parent OS identity. No malware-free or complete-host-monitoring claim is made.
 
