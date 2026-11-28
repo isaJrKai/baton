@@ -8,6 +8,7 @@ import path from 'node:path';
 import { runTorchpass, gitSync, setupTask, writeReport, createRepo } from '../helpers.js';
 
 const DOCKER_TESTS = process.env.TORCHPASS_DOCKER_TESTS === '1';
+const DOCKER_IMAGE = process.env.TORCHPASS_DOCKER_IMAGE ?? '';
 
 const POLICY = `baton_version: 1
 default_branch: main
@@ -15,7 +16,7 @@ execution:
   mode: local
   acknowledged: true
   timeout_seconds: 60
-  docker_image: "${DOCKER_TESTS ? 'node:22-alpine' : ''}"
+  docker_image: "${DOCKER_TESTS ? DOCKER_IMAGE : ''}"
   sandbox: ${DOCKER_TESTS ? 'docker' : 'none'}
 allowed_commands:
   - "node *"
