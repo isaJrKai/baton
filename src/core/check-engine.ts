@@ -170,6 +170,28 @@ export function dockerWrap(argv: string[], worktree: string, image: string, cont
 }
 
 /**
+ * Remove only a Torchpass-generated container after the host-side Docker client
+ * exits. Names are UUID-scoped and validated before passing them to the daemon.
+ * Missing containers are already-clean; every other failure is surfaced.
+ */
+export async function removeDockerContainer(containerName: string, cwd: string): Promise<void> {
+  if (!/^torchpass-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(containerName)) {
+    throw new Error('refusing to remove a container without a Torchpass UUID identity');
+  }
+  const cleanup = await run(['docker', 'rm', '--force', containerName], {
+    cwd,
+    timeoutMs: 5_000,
+  });
+  const output = `${cleanup.stdout}\\n${cleanup.stderr}`;
+  if (cleanup.cleanupError) {
+    throw new Error(`Docker cleanup supervisor failed: ${cleanup.cleanupError}`);
+  }
+  if (cleanup.code !== 0 && !/no such container/i.test(output)) {
+    throw new Error(`docker rm --force exited ${String(cleanup.code)}: ${output.slice(-1000)}`);
+  }
+}
+
+/**
  * v1.3.2 P2: for package.json, only changes to the `scripts` block count as
  * protected — a worker may still add dependencies. Compares the parsed scripts
  * objects. Unparseable files fail closed (treated as changed).
@@ -288,19 +310,7 @@ async function runCmd(ctx: CheckContext, check: Extract<Check, { type: 'cmd' }>)
     cwd: ctx.worktreePath,
     timeoutMs: ctx.policy.execution.timeout_seconds * 1000,
     envPassthrough: ctx.policy.env_passthrough,
-    afterExit: dockerContainerName ? async () => {
-      const cleanup = await run(['docker', 'rm', '--force', dockerContainerName!], {
-        cwd: ctx.repoRoot,
-        timeoutMs: 5_000,
-      });
-      const cleanupOutput = `${cleanup.stdout}\n${cleanup.stderr}`;
-      if (cleanup.cleanupError) {
-        throw new Error(`Docker cleanup supervisor failed: ${cleanup.cleanupError}`);
-      }
-      if (cleanup.code !== 0 && !/no such container/i.test(cleanupOutput)) {
-        throw new Error(`docker rm --force exited ${String(cleanup.code)}: ${cleanupOutput.slice(-1000)}`);
-      }
-    } : undefined,
+    afterExit: dockerContainerName ? () => removeDockerContainer(dockerContainerName!, ctx.repoRoot) : undefined,
   });
 
   // v1.2 §6.7: persist output to .baton/runs/<run>/<check>.log
