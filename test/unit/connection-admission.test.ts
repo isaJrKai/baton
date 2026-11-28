@@ -46,8 +46,11 @@ describe('MCP client identity and admission', () => {
   it('normalizes control characters but binds fingerprint to all claimed identity fields', () => {
     const a = identifyMcpClient({ name: 'Client\u0000One', version: '1.0' }, '2025-06-18');
     const b = identifyMcpClient({ name: 'ClientOne', version: '1.0' }, '2025-06-18');
+    const bidi = identifyMcpClient({ name: 'Client\u202eOne', version: '1.0' }, '2025-06-18');
     const c = identifyMcpClient({ name: 'ClientOne', version: '2.0' }, '2025-06-18');
     expect(a.fingerprint).toBe(b.fingerprint);
+    expect(bidi.name).toBe('ClientOne');
+    expect(bidi.fingerprint).toBe(b.fingerprint);
     expect(a.fingerprint).not.toBe(c.fingerprint);
     expect(a.connectionId).toMatch(/^mcp_[a-f0-9]{64}$/);
   });
