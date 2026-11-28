@@ -6,7 +6,7 @@ import { appendLedger, findLedgerChainBreak, nextEventId, readLedger } from '../
 import { withLock } from '../io/lock.js';
 import { hasActiveLedgerKey, verifyLedgerSignatures } from '../io/ledger-signing.js';
 import { sha256Sync } from '../io/hash.js';
-import type { LedgerEvent } from '../core/schemas.js';
+import { LedgerEventSchema, type LedgerEvent } from '../core/schemas.js';
 
 export interface McpClientIdentity {
   connectionId: string;
@@ -80,6 +80,10 @@ async function checkedLedger(repoRoot: string): Promise<LedgerEvent[]> {
   if (loaded.malformed.length > 0) {
     throw new Error(`connection admission blocked: malformed ledger line ${loaded.malformed[0]!.line}`);
   }
+  for (let index = 0; index < loaded.events.length; index++) {
+    const parsed = LedgerEventSchema.safeParse(loaded.events[index]);
+    if (!parsed.success) throw new Error(`connection admission blocked: invalid ledger event at line ${index + 1}`);
+  }
   const chainBreak = findLedgerChainBreak(loaded.events);
   if (chainBreak) throw new Error(`connection admission blocked: ledger hash chain breaks at ${chainBreak}`);
   const signatures = await verifyLedgerSignatures(loaded.events);
@@ -120,6 +124,11 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
   const loaded = await readLedger(repoRoot);
   const issues: string[] = [];
   if (loaded.malformed.length > 0) issues.push(`malformed ledger line(s): ${loaded.malformed.map(m => m.line).join(', ')}`);
+  const invalidLines: number[] = [];
+  for (let index = 0; index < loaded.events.length; index++) {
+    if (!LedgerEventSchema.safeParse(loaded.events[index]).success) invalidLines.push(index + 1);
+  }
+  if (invalidLines.length > 0) issues.push(`invalid ledger event schema at line(s): ${invalidLines.join(', ')}`);
   const chainBreak = findLedgerChainBreak(loaded.events);
   if (chainBreak) issues.push(`ledger hash chain break at ${chainBreak}`);
   const signatureReport = await verifyLedgerSignatures(loaded.events);
