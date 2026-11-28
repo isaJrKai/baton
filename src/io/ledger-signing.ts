@@ -83,10 +83,11 @@ function publicKeyId(publicKey: KeyObject): string {
 }
 
 function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (value === undefined) return 'null';
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
   if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
   const record = value as Record<string, unknown>;
-  const keys = Object.keys(record).sort();
+  const keys = Object.keys(record).filter(key => record[key] !== undefined).sort();
   return '{' + keys.map(key => JSON.stringify(key) + ':' + canonicalJson(record[key])).join(',') + '}';
 }
 
@@ -136,6 +137,7 @@ async function storeTrustedPublicKey(publicPem: string): Promise<{ keyId: string
   }
   const keyId = publicKeyId(publicKey);
   const paths = keyPaths();
+  await secureDirectory(configRoot());
   await secureDirectory(paths.trusted);
   const publicKeyPath = path.join(paths.trusted, keyId + '.pem');
   try {
@@ -153,6 +155,7 @@ async function storeTrustedPublicKey(publicPem: string): Promise<{ keyId: string
 
 export async function generateLedgerKey(): Promise<GeneratedLedgerKey> {
   const paths = keyPaths();
+  await secureDirectory(configRoot());
   await secureDirectory(paths.keys);
   await secureDirectory(paths.trusted);
   try {
