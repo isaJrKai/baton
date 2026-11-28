@@ -151,7 +151,7 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
         if (row.seen.fingerprint !== event.fingerprint) row.inconsistent = true;
         row.control = event;
       }
-     else if (event.type === 'connection_denied') {
+    } else if (event.type === 'connection_denied') {
       const row = state.get(event.connection_id);
       if (row) {
         if (row.seen.fingerprint !== event.fingerprint) row.inconsistent = true;
