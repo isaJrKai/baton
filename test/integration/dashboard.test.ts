@@ -32,7 +32,7 @@ describe('torchpass dashboard export', () => {
     const result = runTorchpass(['dashboard'], repoDir);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('Torchpass dashboard generated.');
-    expect(result.stdout).toContain('.baton/dashboard.html');
+    expect(result.stdout).toContain(path.join('.baton', 'dashboard.html'));
     const html = readFileSync(path.join(repoDir, '.baton', 'dashboard.html'), 'utf8');
     expect(html).toContain('Torchpass · Control Centre');
   });
