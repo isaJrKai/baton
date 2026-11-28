@@ -71,7 +71,8 @@ const TOOLS: ToolDef[] = [
     description: 'Project status summary: task counts by status, stale claims, items needing attention, base commit.',
     inputSchema: { type: 'object', properties: {} },
     handler: async (_args, repoRoot) => {
-      const result = await status(repoRoot, {});
+      // The CLI status command normally refreshes STATE.md; MCP inspection must not write project state.
+      const result = await status(repoRoot, { writeState: false });
       return formatStatusOutput(result, true);
     },
   },
