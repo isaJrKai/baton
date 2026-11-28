@@ -1,7 +1,7 @@
 import type { ConnectionInventory, ConnectionStatus } from './connections.js';
 
 function escapeHtml(value: unknown): string {
-  return String(value ?? '').replace(/[\\p{Cc}\\p{Cf}]/gu, '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  return String(value ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 }
 
