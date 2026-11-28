@@ -205,7 +205,6 @@ export async function verify(
       baseTip: baseCommit,         // kept for the verify_run event (P0-4)
       headCommit: head,
       taskTouches: task.touches,
-      taskRisk: task.risk ?? 'medium',
       policy,
       report,
       runId,
