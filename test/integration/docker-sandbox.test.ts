@@ -54,7 +54,7 @@ describe.skipIf(!enabled)('real Docker execution sandbox', () => {
     ].join('\n');
 
     try {
-      const args = dockerWrap(['node', '-e', probe], worktree, 'node:22-alpine');
+      const args = dockerWrap(['node', '-e', probe], worktree, process.env.TORCHPASS_DOCKER_IMAGE ?? '');
       expect(args[0]).toBe('docker');
       const result = spawnSync('docker', args.slice(1), {
         encoding: 'utf8',
@@ -87,7 +87,7 @@ describe.skipIf(!enabled)('real Docker execution sandbox', () => {
     const containerName = `torchpass-${randomUUID()}`;
     try {
       const result = await run(
-        dockerWrap(['node', '-e', 'setInterval(() => {}, 1000)'], worktree, 'node:22-alpine', containerName),
+        dockerWrap(['node', '-e', 'setInterval(() => {}, 1000)'], worktree, process.env.TORCHPASS_DOCKER_IMAGE ?? '', containerName),
         {
           cwd: worktree,
           timeoutMs: 1_500,
