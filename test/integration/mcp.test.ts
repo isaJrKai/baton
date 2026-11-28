@@ -143,6 +143,12 @@ describe('Torchpass MCP connection admission', () => {
     const call = responses.find(r => r.id === 3);
     expect(call?.result?.isError).toBe(true);
     expect(call?.result?.content?.[0]?.text).toContain('blocked by Torchpass connection admission');
+    const ledger = (await readFile(path.join(repoDir, 'project-memory/ledger.jsonl'), 'utf8'))
+      .split('\\n').filter(Boolean).map(line => JSON.parse(line) as { type?: string; method?: string; reason?: string });
+    const denials = ledger.filter(event => event.type === 'connection_denied');
+    expect(denials.some(event => event.method === 'tools/list')).toBe(true);
+    expect(denials.some(event => event.method === 'tools/call')).toBe(true);
+    expect(JSON.stringify(denials)).not.toContain('TORCHPASS_CONNECTION_TOKEN');
   });
 
   it('exposes only the fixed read-only allowlist after signed credential enrollment and approval', async () => {
@@ -231,6 +237,37 @@ describe('Torchpass MCP connection admission', () => {
     ], approved.env);
     expect(responses.find(r => r.id === 2)?.result?.tools).toEqual([]);
     expect(responses.find(r => r.id === 3)?.result?.isError).toBe(true);
+  });
+
+  it('rejects path traversal and out-of-range MCP tool arguments', async () => {
+    const approved = await prepareApprovedClient(repoDir);
+    extraDirs.push(approved.configDir);
+    const responses = await mcpExchange(repoDir, [
+      initializeRequest(),
+      { jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'get_task', arguments: { task_id: '../../README' } } },
+      { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'search_files', arguments: { query: 'test', top: 10000 } } },
+      { jsonrpc: '2.0', id: 22, method: 'tools/call', params: { name: 'list_tasks', arguments: { unexpected: true } } },
+    ], approved.env);
+    for (const id of [20, 21, 22]) {
+      expect(responses.find(r => r.id === id)?.result?.isError).toBe(true);
+    }
+    expect(responses.find(r => r.id === 20)?.result?.content?.[0]?.text).toContain('invalid format');
+    expect(responses.find(r => r.id === 21)?.result?.content?.[0]?.text).toContain('exceeds its maximum');
+    expect(responses.find(r => r.id === 22)?.result?.content?.[0]?.text).toContain('unknown argument');
+  });
+
+  it('keeps the status MCP tool read-only', async () => {
+    const approved = await prepareApprovedClient(repoDir);
+    extraDirs.push(approved.configDir);
+    const statePath = path.join(repoDir, 'project-memory/STATE.md');
+    const sentinel = '# Operator-owned state\\n\\n<!-- baton:generated -->\\nold generated section\\n<!-- /baton:generated -->\\n';
+    await writeFile(statePath, sentinel, 'utf8');
+    const responses = await mcpExchange(repoDir, [
+      initializeRequest(),
+      { jsonrpc: '2.0', id: 30, method: 'tools/call', params: { name: 'status', arguments: {} } },
+    ], approved.env);
+    expect(responses.find(r => r.id === 30)?.result?.isError).not.toBe(true);
+    expect(await readFile(statePath, 'utf8')).toBe(sentinel);
   });
 
   it('returns -32601 for unknown methods and -32700 for malformed JSON', async () => {
