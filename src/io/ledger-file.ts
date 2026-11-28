@@ -31,6 +31,36 @@ export function eventHash(event: LedgerEvent): string {
   return sha256Sync(JSON.stringify(rest));
 }
 
+/** Return the first event whose prev_hash is not any earlier event hash. */
+export function findLedgerChainBreak(events: LedgerEvent[]): string | undefined {
+  const seenHashes = new Set<string>();
+  for (const event of events) {
+    const prev = (event as LedgerEvent & { prev_hash?: string }).prev_hash;
+    if (prev && prev.length > 0 && !seenHashes.has(prev)) return event.id;
+    seenHashes.add(eventHash(event));
+  }
+  return undefined;
+}
+
+function assertLedgerWritable(
+  events: LedgerEvent[],
+  malformed: { line: number; text: string }[],
+): void {
+  if (malformed.length > 0) {
+    throw new Error(
+      'existing ledger contains malformed line ' + malformed[0]!.line +
+      '; run torchpass doctor and preserve the original ledger before appending',
+    );
+  }
+  const brokenEvent = findLedgerChainBreak(events);
+  if (brokenEvent) {
+    throw new Error(
+      'existing ledger hash chain is broken at ' + brokenEvent +
+      '; run torchpass doctor and reconcile the history before appending',
+    );
+  }
+}
+
 /**
  * Absolute path of the ledger file (exported for doctor --fix).
  */
@@ -94,6 +124,7 @@ export async function appendLedger(repoRoot: string, event: LedgerEvent): Promis
   await mkdir(path.dirname(ledgerFile(repoRoot)), { recursive: true });
   await withLock(repoRoot, async () => {
     const current = await readLedger(repoRoot);
+    assertLedgerWritable(current.events, current.malformed);
     const hasSignedHistory = current.events.some(e => Object.prototype.hasOwnProperty.call(e, 'signature'));
     const signingEnabled = await hasActiveLedgerKey();
     if (hasSignedHistory && !signingEnabled) {
