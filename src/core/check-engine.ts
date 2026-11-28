@@ -6,6 +6,7 @@
 // v1.2 §6.7: last 20 lines of failing check printed, sanitized (G18)
 // v1.2 G22: killed as a process tree on timeout
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { Check, Policy } from './schemas.js';
 import { scan } from './secrets.js';
@@ -129,7 +130,7 @@ function lastNLines(text: string, n: number): string {
  * consumption are restricted. This is defence in depth, not a VM boundary:
  * the host kernel and Docker daemon remain trusted.
  */
-export function dockerWrap(argv: string[], worktree: string, image: string): string[] {
+export function dockerWrap(argv: string[], worktree: string, image: string, containerName?: string): string[] {
   const args = [
     'docker', 'run', '--rm', '--init',
     '--network=none',
@@ -146,6 +147,10 @@ export function dockerWrap(argv: string[], worktree: string, image: string): str
     '--env=TEMP=/tmp',
     '--env=TMP=/tmp',
   ];
+
+  // A unique name lets the trusted host supervisor remove a daemon-managed
+  // container if the docker CLI is killed on timeout or loses its connection.
+  if (containerName) args.push('--name', containerName);
 
   // With every capability dropped, container root cannot bypass host worktree
   // permissions. On POSIX hosts, run as the invoking owner instead of broadening
@@ -262,6 +267,7 @@ async function runCmd(ctx: CheckContext, check: Extract<Check, { type: 'cmd' }>)
     }
   }
   let execArgv = argv;
+  let dockerContainerName: string | undefined;
   // Docker checks use the hardened container profile; only the isolated worktree is host-mounted.
   // Fail closed when the image is missing (fail loudly beats silent local run).
   if (ctx.policy.execution.sandbox === 'docker') {
@@ -273,24 +279,47 @@ async function runCmd(ctx: CheckContext, check: Extract<Check, { type: 'cmd' }>)
         reason: 'execution.sandbox is docker but execution.docker_image is empty. Set docker_image in .baton/policy.yml.',
       };
     }
-    execArgv = dockerWrap(argv, ctx.worktreePath, image);
+    dockerContainerName = `torchpass-${randomUUID()}`;
+    execArgv = dockerWrap(argv, ctx.worktreePath, image, dockerContainerName);
   }
-  // Run in worktree
+  // Run in worktree. If Docker's client exits or times out, explicitly remove
+  // the named container through the trusted host daemon before this check settles.
   const result = await run(execArgv, {
     cwd: ctx.worktreePath,
     timeoutMs: ctx.policy.execution.timeout_seconds * 1000,
     envPassthrough: ctx.policy.env_passthrough,
+    afterExit: dockerContainerName ? async () => {
+      const cleanup = await run(['docker', 'rm', '--force', dockerContainerName!], {
+        cwd: ctx.repoRoot,
+        timeoutMs: 5_000,
+      });
+      const cleanupOutput = `${cleanup.stdout}\n${cleanup.stderr}`;
+      if (cleanup.cleanupError) {
+        throw new Error(`Docker cleanup supervisor failed: ${cleanup.cleanupError}`);
+      }
+      if (cleanup.code !== 0 && !/no such container/i.test(cleanupOutput)) {
+        throw new Error(`docker rm --force exited ${String(cleanup.code)}: ${cleanupOutput.slice(-1000)}`);
+      }
+    } : undefined,
   });
 
   // v1.2 §6.7: persist output to .baton/runs/<run>/<check>.log
   const logDir = path.join(ctx.repoRoot, '.baton', 'runs', ctx.runId);
   await mkdir(logDir, { recursive: true });
   const logPath = path.join(logDir, `${check.id}.log`);
-  const logContent = `=== CMD: ${runLabel} ===\n=== EXIT: ${result.code} ===\n=== TIMEOUT: ${result.timedOut} ===\n=== DURATION: ${result.durationMs}ms ===\n\n--- STDOUT ---\n${result.stdout}\n--- STDERR ---\n${result.stderr}\n`;
+  const logContent = `=== CMD: ${runLabel} ===\n=== EXIT: ${result.code} ===\n=== TIMEOUT: ${result.timedOut} ===\n=== DURATION: ${result.durationMs}ms ===\n=== CLEANUP ERROR: ${result.cleanupError ?? 'none'} ===\n\n--- STDOUT ---\n${result.stdout}\n--- STDERR ---\n${result.stderr}\n`;
   await writeFile(logPath, logContent, 'utf8');
   const logSha = sha256Sync(logContent);
   const logMeta = { path: `.baton/runs/${ctx.runId}/${check.id}.log`, sha256: logSha };
 
+  if (result.cleanupError) {
+    return {
+      id: check.id, type: check.type, description: check.description,
+      result: 'fail',
+      reason: `Docker container cleanup failed; the worker may still be running: ${result.cleanupError}`,
+      log: logMeta,
+    };
+  }
   if (result.timedOut) {
     // v1.2 §6.7: timeout says "timed out after Ns", not "exit null"
     return {
