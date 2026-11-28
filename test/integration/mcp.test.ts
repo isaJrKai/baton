@@ -174,7 +174,7 @@ describe('Torchpass MCP connection admission', () => {
       method: 'tools/call',
       params: { name: 'attacker-chosen-tool-' + index, arguments: {} },
     }));
-    await mcpExchange(repoDir, [initializeRequest(), ...calls]);
+    await mcpExchange(repoDir, [initializeRequest(), ...calls], { TORCHPASS_CONNECTION_TOKEN: '' });
     const ledger = (await readFile(path.join(repoDir, 'project-memory/ledger.jsonl'), 'utf8'))
       .split('\n').filter(Boolean).map(line => JSON.parse(line) as { type?: string; tool_name?: string });
     const denials = ledger.filter(event => event.type === 'connection_denied' && event.tool_name !== undefined);
