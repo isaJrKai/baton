@@ -59,6 +59,8 @@ describe('read-only MCP connection HTML', () => {
     const html = renderConnectionInventoryHtml({ rows: [], integrityIssues: [] });
     expect(html).toContain('No MCP clients have been observed');
     expect(html).toContain('peer-asserted, not vendor or binary attestation');
+    expect(html).toContain('local stdio MCP clients only');
+    expect(html).toContain('credential enrollment and approval require an active Ed25519 key');
     expect(html).not.toContain('APPROVED');
   });
 });
