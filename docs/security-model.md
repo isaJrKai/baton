@@ -24,7 +24,7 @@ verdict.
 | Report contents (`changed_files`, claims) | **Untrusted** | Cross-checked against the actual diff (`report check`), gaps flagged as honesty gaps |
 | Locked checks (defined at `task ready`) | **Trusted** | Frozen when the task is marked ready; workers cannot amend them in-flight |
 | `torchpass verify` process | **Trusted** | Runs on the operator's machine against the real repository |
-| `project-memory/ledger.jsonl` | **Evidence** | Append-only, hash-chained; tampering is detectable, not preventable, at host level |
+| `project-memory/ledger.jsonl` | **Evidence** | Append-only, hash-chained; post-keygen events are Ed25519-signed and verified against locally trusted public keys |
 | Host OS, git remote, CI runner | **Assumed** | Out of scope (§7); a compromised host defeats everything, as it defeats git itself |
 
 ## 3. Threat model
@@ -34,7 +34,7 @@ verdict.
 | T1 | Worker lies about passing tests | "tests pass" in the report | Verdict is computed from check runs, never parsed from prose | `src/commands/verify.ts`, `src/core/verdicts.ts` |
 | T2 | Worker touches referee territory (tests, task specs, ledger) | Edit `test/`, `project-memory/tasks/**`, `project-memory/decisions/**`, `project-memory/ledger.jsonl`, `.baton/**` | Fenced paths auto-fail the verify unless explicitly named in the task scope | `src/core/check-engine.ts` (always-denied list) |
 | T3 | Report inflates its own footprint | `changed_files` omits or adds files | Diff-scope comparison; missing/extra files are flagged (honesty gaps) and surfaced in `growth` as `report_gaps` | `src/commands/report-check.ts`, `src/commands/growth.ts` |
-| T4 | Ledger forgery / history rewrite | Direct edit of `ledger.jsonl` | Hash chain: every event carries `prev_hash` = sha256 of the canonical prior entry; `doctor` reports `E_LEDGER_CHAIN_BREAK`; duplicate/non-increasing event ids exit 3 | `src/io/ledger-file.ts`, `src/commands/doctor.ts` |
+| T4 | Ledger forgery / history rewrite | Direct edit of `ledger.jsonl` | Hash chain plus Ed25519 signatures; `doctor` verifies event signatures against explicit local trust anchors, detects unknown/invalid signers and refuses unsigned downgrade after signing starts | `src/io/ledger-file.ts`, `src/io/ledger-signing.ts`, `src/commands/doctor.ts` |
 | T5 | Ledger writes from wrong branch | Appending from a feature branch mid-review | Branch guard: ledger-writing commands refuse off the base branch (override: `--allow-branch`) | `src/io/branch-guard.ts` |
 | T6 | Arbitrary command execution via checks | Malicious check command in packet | Command allowlist; optional hardened Docker profile: no network, read-only rootfs, dropped capabilities, no-new-privileges, PID/memory/CPU limits, ephemeral tmpfs, and only the worker worktree host-mounted; run logs persisted with sha256 | `src/core/check-engine.ts` |
 | T7 | Secret exfiltration | Credentials in packets, reports, diffs, or HTML artifacts | Secret scan with real-world credential shapes (AWS, GitHub, Slack, Stripe, OpenAI/Anthropic `sk-`, Google `AIza`, JWTs, connection URLs, `.env` assignments); masked output only | `src/core/secrets.ts` |
@@ -78,10 +78,35 @@ untrusted worker code on a developer workstation.
   read-write-fsync transactions (`src/io/lock.ts`).
 - Every event: `prev_hash` (sha256 over the prior event's canonical JSON,
   excluding its own `prev_hash`), deterministic key order.
-- Fork-tolerant: a `prev_hash` must match **some** earlier entry, so a union
-  merge of two branches that both appended remains verifiable.
-- Downstream consumers (`growth`, `status`, MCP tools) read only. No second
-  store exists; derived artifacts anchor into the chain.
+- `torchpass ledger keygen` creates an Ed25519 keypair. The private key is
+  stored outside the repository under the user's Torchpass OS config directory
+  (or the explicit `TORCHPASS_CONFIG_DIR` override) with mode 0600 on POSIX.
+  The private key is never written to the repository or ledger.
+- After key generation, all subsequent sanctioned writes are signed. Each
+  signature covers the complete event, including its event ID, timestamp and
+  `prev_hash`. Batch writes sign every event. The event hash includes the
+  signature, so later links commit to the signed record.
+- Public keys are trusted explicitly, not merely because a ledger names a key.
+  Share only the public PEM using `torchpass ledger export-public --out <path>`;
+  collaborators import it with `torchpass ledger trust <public-key-file>`.
+  The SHA-256 fingerprint is the key ID. A verifier reports an unknown key as
+  an error until it is imported and trusted out of band.
+- Legacy unsigned events before the first signed event remain readable and are
+  reported as a warning. A non-empty ledger with no signatures is also warned
+  as not yet signing-enabled. An unsigned event after signing begins, an
+  invalid signature, or an untrusted signer is an error. Appends verify
+  existing history and refuse malformed lines, broken hash chains, invalid
+  signatures, untrusted signers, or unsigned downgrade.
+- Signed history is not silently rewritten by `doctor --fix`: automatic ID or
+  reference remapping changes signed content, so repair refuses rather than
+  invalidating signatures. Preserve the original signed history and reconcile
+  such merges without rewriting those entries.
+- Fork-tolerant hash-chain validation remains in place for normal ledger
+  appends. Downstream consumers (`growth`, `status`, MCP tools) read only.
+- This is local software-key signing, not hardware-backed signing, a trusted
+  timestamp, or an external transparency anchor. A machine that can access the
+  private key can sign events; truncation resistance still needs an external
+  anchor and is a separate future capability.
 
 ## 6. Cross-model verification records
 
@@ -107,7 +132,7 @@ review cannot mask a later failed verification.
 | ID | Invariant | Checked by |
 | -- | --------- | ---------- |
 | I1 | Verdicts derive from check results, never from report prose | test suite + `verdicts.ts` |
-| I2 | Ledger is append-only and hash-chained; breaks are detectable | `doctor`, `E_LEDGER_CHAIN_BREAK` |
+| I2 | Ledger is append-only and hash-chained; signed events are authenticated against trusted Ed25519 keys | `doctor`, `ledger verify`, `E_LEDGER_CHAIN_BREAK`, `E_LEDGER_SIGNATURE_INVALID` |
 | I3 | Fenced paths auto-fail worker diffs | `check-engine.ts` always-denied list |
 | I4 | No network modules in `src/` | `guard:network` (CI) |
 | I5 | No import cycles in `src/` | `guard:cycles` (CI) |

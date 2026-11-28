@@ -16,6 +16,7 @@ import { replay } from '../core/ledger-replay.js';
 import { fileExistsAtRef } from '../io/git.js';
 import { withLock } from '../io/lock.js';
 import type { LedgerEvent } from '../core/schemas.js';
+import { verifyLedgerSignatures } from '../io/ledger-signing.js';
 
 function parseFrontMatter(text: string): { frontMatter: Record<string, unknown>; body: string } | null {
   const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -39,6 +40,10 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
 
   // 1. Check ledger parseability
   const { events, malformed } = await readLedger(repoRoot);
+  const hasSignedHistory = events.some(e => Object.prototype.hasOwnProperty.call(e, 'signature'));
+  const ledgerRepairHint = hasSignedHistory
+    ? 'Signed ledger history cannot be rewritten by doctor --fix; restore authentic signed events or reconcile the merge without rewriting signed entries'
+    : 'Run: torchpass doctor --fix (renumbers events, remaps claim/run IDs, and rebuilds the hash chain)';
   if (malformed.length > 0) {
     for (const m of malformed) {
       findings.push({
@@ -59,7 +64,7 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
         level: 'error',
         code: 'E_NON_INCREASING_ID',
         message: `ledger.jsonl: non-increasing ID ${e.id} after e-${String(lastId).padStart(6, '0')}`,
-        fix: 'Run: torchpass doctor --fix (renumbers events after a merged branch)',
+        fix: ledgerRepairHint,
       });
     }
     lastId = Math.max(lastId, num);
@@ -75,7 +80,7 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
         level: 'error',
         code: 'E_DUPLICATE_EVENT_ID',
         message: `ledger.jsonl: duplicate event ID ${e.id} (union merge of diverged branches?)`,
-        fix: 'Run: torchpass doctor --fix (renumbers events, remaps claim/run IDs)',
+        fix: ledgerRepairHint,
       });
     }
     seenIds.add(e.id);
@@ -89,17 +94,51 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
   {
     const seenHashes = new Set<string>();
     for (const e of events) {
-      const prev = (e as { prev_hash?: string }).prev_hash;
-      if (prev && prev.length > 0 && !seenHashes.has(prev)) {
+      const prev = (e as { prev_hash?: unknown }).prev_hash;
+      const invalidType = prev !== undefined && typeof prev !== 'string';
+      const missingParent = typeof prev === 'string' && prev.length > 0 && !seenHashes.has(prev);
+      if (invalidType || missingParent) {
+        const detail = typeof prev === 'string'
+          ? `references prev_hash ${prev.slice(0, 12)}... which is not any earlier entry — the referenced entry was tampered with or reordered`
+          : 'has a non-string prev_hash value';
         findings.push({
           level: 'error',
           code: 'E_LEDGER_CHAIN_BREAK',
-          message: `ledger.jsonl: ${e.id} references prev_hash ${prev.slice(0, 12)}... which is not any earlier entry — the referenced entry was tampered with or reordered`,
-          fix: 'Run: torchpass doctor --fix (rebuilds the prev_hash chain; inspect the ledger history first)',
+          message: `ledger.jsonl: ${e.id} ${detail}`,
+          fix: ledgerRepairHint,
         });
       }
       seenHashes.add(eventHash(e));
     }
+  }
+
+  // 2d. Verify Ed25519 ledger signatures against locally trusted public keys.
+  // Legacy entries before the first signed entry remain readable, but unsigned
+  // entries after signing begins are an integrity error (no silent downgrade).
+  const signatureReport = await verifyLedgerSignatures(events);
+  for (const issue of signatureReport.issues) {
+    findings.push({
+      level: 'error',
+      code: issue.code,
+      message: issue.message,
+      fix: issue.code === 'E_LEDGER_UNTRUSTED_KEY'
+        ? 'Obtain the signer public key out of band, then run: torchpass ledger trust <public-key-file>'
+        : 'Do not edit signed ledger history; restore the authentic event or recover the trusted signing key',
+    });
+  }
+  if (signatureReport.signedEvents === 0 && events.length > 0) {
+    findings.push({
+      level: 'warning',
+      code: 'W_LEDGER_UNSIGNED',
+      message: 'ledger has no Ed25519 signatures; run torchpass ledger keygen to sign future events (existing history will remain unsigned)',
+    });
+  }
+  if (signatureReport.signedEvents > 0 && signatureReport.unsignedLegacyEvents > 0) {
+    findings.push({
+      level: 'warning',
+      code: 'W_LEDGER_UNSIGNED_LEGACY',
+      message: signatureReport.unsignedLegacyEvents + ' legacy event(s) before the first signature are hash-chained but not cryptographically signed',
+    });
   }
 
   // 3. Check task files
@@ -340,6 +379,12 @@ export async function doctorFix(repoRoot: string): Promise<DoctorFixResult> {
 
   if (!changed) {
     return { changed: false, renumbered: 0, remappedClaims: 0, remappedRuns: 0 };
+  }
+
+  // Re-numbering or remapping changes signed event fields and their chain
+  // metadata. Never silently invalidate signatures during automatic repair.
+  if (events.some(e => Object.prototype.hasOwnProperty.call(e, 'signature'))) {
+    throw new Error('cannot --fix a signed ledger: repair would rewrite signed event IDs or references and invalidate signatures; preserve the original ledger and reconcile the merge without rewriting signed history');
   }
 
   // 4. Append the audit marker

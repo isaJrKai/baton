@@ -26,7 +26,7 @@ Handing a task to an AI model today works like this: you paste a long briefing, 
 
 1. **Packets** — the task compiles into a short structured brief (250–1100 tokens vs 2000–3000 freeform) with a trusted header, constraints, decisions, and an explicit `Omitted:` footer for everything cut.
 2. **Checks** — every task carries mechanical checks: `cmd` (run tests), `diff_scope` (only allowed files may change), `grep` (must / must-not match), `file_exists`, `contract`, `no_secrets`, `report_matches`.
-3. **Ledger** — every event (packet issued, claim made, check result, accept/reject) is an append-only line in `project-memory/ledger.jsonl`, replayable for audit. Hashes cover the artifacts (task locks, reports, packets, run logs); the ledger itself is append-only JSONL with strictly increasing IDs, and `torchpass doctor --fix` is the documented reconciliation step after merging diverged branches.
+3. **Ledger** — every event (packet issued, claim made, check result, accept/reject) is an append-only line in `project-memory/ledger.jsonl`, replayable for audit. The ledger is hash-chained; run `torchpass ledger keygen` to sign subsequent events with Ed25519. Private keys stay in the user's OS config directory, public keys must be explicitly trusted by collaborators, and `torchpass doctor` verifies signatures. Legacy entries remain readable but are not retroactively signed.
 4. **Memory** — `project-memory/` carries state (STATE.md), doctrine (DECISIONS.md), evidence (claims + ledger), and provenance (git history). Freshness decays: when anchor files change, verified claims go `stale`.
 
 ## Quickstart
@@ -36,6 +36,8 @@ Handing a task to an AI model today works like this: you paste a long briefing, 
 ```bash
 npm install -g github:isaJrKai/baton
 torchpass init                      # scaffold project-memory/, .baton/policy.yml, pointer blocks
+# Optional trust upgrade: enable signed events before starting a new ledger history.
+torchpass ledger keygen              # private key stays outside this repository
 
 torchpass decide "Globs use picomatch with dot:true" --key core.globs --areas "src/core/**"
 torchpass decide accept D-0001
@@ -71,7 +73,8 @@ Torchpass never merges. Accept records the verdict; merge through your normal PR
 | `torchpass conflicts` | Decision and claim conflicts (`--ack` / `--unack`) |
 | `torchpass status` | Summary; `--html` single-file page; `--ci` Markdown table for PR comments |
 | `torchpass dashboard` | Generate a responsive, read-only control-centre snapshot at `.baton/dashboard.html` (`--out <path>` to choose another location) |
-| `torchpass doctor` | Structural integrity: ledger, hashes, duplicates, orphan worktrees. `--fix` repairs ledger ID collisions from merged branches |
+| `torchpass doctor` | Structural integrity: ledger, hash chain, Ed25519 signatures, duplicates and orphan worktrees. `--fix` repairs unsigned legacy ledger ID collisions; signed history is never rewritten |
+| `torchpass ledger keygen / trust / export-public / verify` | Generate a local Ed25519 signer, import/export trusted public keys, and verify signed events |
 | `torchpass log` | Ledger history |
 | `torchpass search <query>` | v1.3: BM25 retrieval over repo files (`--top`, `--glob`, `--json`). Without a query: filtered ledger search (`--task`, `--type`, `--last`, `--limit`, `--offset`) |
 | `torchpass next` | v1.3: deterministic scheduler — next eligible task (deps done, no area conflict with in-flight work) |
@@ -147,7 +150,7 @@ Worker branches append ledger events, and `project-memory/ledger.jsonl` carries 
 ```bash
 git merge worker-a --no-edit
 torchpass doctor        # exit 3: E_DUPLICATE_EVENT_ID / E_NON_INCREASING_ID
-torchpass doctor --fix  # renumber events, remap colliding claim/run IDs,
+torchpass doctor --fix  # repair unsigned legacy merges; signed history is never rewritten
                     # append a ledger_repaired audit event
 torchpass doctor        # clean; ID allocation continues from the repaired tail
 ```

@@ -138,7 +138,7 @@ describe('v1.3.1: ledger survives union merge of diverged branches', () => {
     // 3. doctor is clean after the fix
     const clean = runTorchpass(['doctor'], repoDir);
     expect(clean.code).toBe(0);
-    expect(clean.stdout).toContain('No issues found');
+    expect(clean.stdout).toContain('W_LEDGER_UNSIGNED');
 
     // 4. ID allocation continues from the repaired tail
     const again = runTorchpass(['packet', 'T-0001'], repoDir);
@@ -196,6 +196,6 @@ describe('v1.3.1: ledger survives union merge of diverged branches', () => {
 
     const clean = runTorchpass(['doctor'], repoDir);
     expect(clean.code).toBe(0);
-    expect(clean.stdout).toContain('No issues found');
+    expect(clean.stdout).toContain('W_LEDGER_UNSIGNED');
   });
 });

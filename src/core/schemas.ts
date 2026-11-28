@@ -224,6 +224,11 @@ const baseEvent = z.object({
   // one was appended after ('' for the very first entry). Optional so legacy
   // (pre-v1.3.2) ledgers still type-check; doctor verifies when present.
   prev_hash: z.string().optional(),
+  signature: z.object({
+    algorithm: z.literal('Ed25519'),
+    key_id: z.string().regex(/^[a-f0-9]{64}$/),
+    value: z.string().min(1),
+  }).optional(),
 });
 
 export const LedgerEventSchema = z.discriminatedUnion('type', [
