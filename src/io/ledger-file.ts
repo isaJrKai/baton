@@ -166,6 +166,7 @@ export async function appendLedgerBatch(repoRoot: string, events: LedgerEvent[])
   await mkdir(path.dirname(ledgerFile(repoRoot)), { recursive: true });
   await withLock(repoRoot, async () => {
     const current = await readLedger(repoRoot);
+    assertLedgerWritable(current.events, current.malformed);
     const hasSignedHistory = current.events.some(e => Object.prototype.hasOwnProperty.call(e, 'signature'));
     const signingEnabled = await hasActiveLedgerKey();
     if (hasSignedHistory && !signingEnabled) {
