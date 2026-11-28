@@ -92,9 +92,11 @@ untrusted worker code on a developer workstation.
   The SHA-256 fingerprint is the key ID. A verifier reports an unknown key as
   an error until it is imported and trusted out of band.
 - Legacy unsigned events before the first signed event remain readable and are
-  reported as a warning. An unsigned event after signing begins, an invalid
-  signature, or an untrusted signer is an error. Appends also verify existing
-  signed history and refuse to append if it is not trusted and valid.
+  reported as a warning. A non-empty ledger with no signatures is also warned
+  as not yet signing-enabled. An unsigned event after signing begins, an
+  invalid signature, or an untrusted signer is an error. Appends verify
+  existing history and refuse malformed lines, broken hash chains, invalid
+  signatures, untrusted signers, or unsigned downgrade.
 - Signed history is not silently rewritten by `doctor --fix`: automatic ID or
   reference remapping changes signed content, so repair refuses rather than
   invalidating signatures. Preserve the original signed history and reconcile
