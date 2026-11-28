@@ -40,7 +40,7 @@ verdict.
 | T7 | Secret exfiltration | Credentials in packets, reports, diffs, or HTML artifacts | Secret scan with real-world credential shapes (AWS, GitHub, Slack, Stripe, OpenAI/Anthropic `sk-`, Google `AIza`, JWTs, connection URLs, `.env` assignments); masked output only | `src/core/secrets.ts` |
 | T8 | Worker code phones home | Network I/O in `src/` | Zero-network invariant: no http/https/net/dns/tls/fetch in source; static guard + CI gate + CodeQL | `scripts/guard-network.js`, CI |
 | T9 | Import cycles rot the architecture | Tangled dependencies as the code grows | Zero-dependency cycle guard, deterministic order, CI-gated | `scripts/guard-cycles.js` |
-| T10 | Verification itself invoked by a worker via MCP | `verify` runs untrusted code, so exposing it to an agent connection is dangerous | `verify` is deliberately NOT an MCP tool. The server exposes 14 read-only inspection tools and 3 state-changing tools: `get_packet`, `lease_take`, `lease_release`; `tools/list` marks read-only tools with `readOnlyHint`. Local stdio clients inherit the authority of the process user; there is no per-tool authentication or approval layer. | `src/mcp/server.ts` |
+| T10 | Model invokes privileged operations through MCP | An agent calls tools directly over its MCP connection | MCP exposes inspection-only tools; packet issuance and lease mutations are removed from the model-facing surface. Dispatch enforces an explicit read-only allowlist, not just advisory annotations. `verify` remains absent because it executes untrusted code. Local stdio clients still inherit the authority of the process user; MCP is not an OS isolation boundary or an authentication layer. | `src/mcp/server.ts` |
 | T11 | Orchestrator acts on vibes instead of signals | Humans/agents polling status informally | Machine-actionable exits: `done` exits 0 only when all gates pass; gates/stale/conflicts have dedicated exit codes (flag 4, lease 5, verify-fail 6, gate 7, done 1) | `src/commands/{done,gate,verify}.ts` |
 | T12 | Growth metrics gamed by re-running commands | Re-derived numbers drifting from evidence | `growth` derives everything from the ledger only; `--snapshot` sections anchor to the ledger head event id | `src/commands/growth.ts` |
 
@@ -63,6 +63,18 @@ the policy schema and the runtime wrapper. With `sandbox: none`, the check fails
 before the worker-controlled process starts. There is no project-policy,
 task-level, model, or CLI override for host command execution. This invariant
 is enforced in the check engine, not entrusted to prompts or worker behavior.
+
+### MCP authority boundary
+
+The MCP server exposes only read-only inspection tools. Packet issuance and
+lease mutations are available through the trusted local CLI, not through the
+model-facing MCP surface. Dispatch checks an explicit read-only allowlist, so
+new tools are denied until reviewed. The server does not expose `verify`,
+because verification runs untrusted worker-controlled commands. The stdio
+server still runs with the OS permissions of its parent process; it is not a
+security boundary against arbitrary local process execution. Models with shell
+or unrestricted local-tool access must run under a separate OS identity or
+stronger sandbox.
 
 ## 4. What verify actually does (the integrity loop)
 
