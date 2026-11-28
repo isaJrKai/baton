@@ -40,7 +40,7 @@ import { harnessBuild } from './harness/build.js';
 import type { TargetTool } from './harness/types.js';
 
 // Capture the MCP bearer credential once and remove it before CLI hooks or child processes run.
-const MCP_CONNECTION_TOKEN = process.env.TORCHPASS_CONNECTION_TOKEN;
+const MCP_CONNECTION_TOKEN = process.argv[2] === 'mcp' ? process.env.TORCHPASS_CONNECTION_TOKEN : undefined;
 delete process.env.TORCHPASS_CONNECTION_TOKEN;
 
 const program = new Command();
