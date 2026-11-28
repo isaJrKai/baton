@@ -5,7 +5,7 @@
 // is configured outside CI.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { PolicySchema } from '../../src/core/schemas.js';
-import { dockerWrap, highRiskSandboxRequirement } from '../../src/core/check-engine.js';
+import { dockerWrap, commandSandboxRequirement } from '../../src/core/check-engine.js';
 import { doctor } from '../../src/commands/doctor.js';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -15,38 +15,29 @@ describe('execution.sandbox policy (v1.3.2 P1)', () => {
   it('defaults to none and denies unsafe high-risk execution', () => {
     const p = PolicySchema.parse({ baton_version: 1 });
     expect(p.execution.sandbox).toBe('none');
-    expect(p.execution.allow_unsafe_high_risk).toBe(false);
   });
   it('accepts docker', () => {
     const p = PolicySchema.parse({ baton_version: 1, execution: { sandbox: 'docker', docker_image: 'node:20' } });
     expect(p.execution.sandbox).toBe('docker');
     expect(p.execution.docker_image).toBe('node:20');
   });
-  it('accepts an explicit operator exception for high-risk host execution', () => {
-    const p = PolicySchema.parse({
+  it('rejects attempts to configure an unsafe execution override', () => {
+    expect(() => PolicySchema.parse({
       baton_version: 1,
       execution: { allow_unsafe_high_risk: true },
-    });
-    expect(p.execution.allow_unsafe_high_risk).toBe(true);
+    })).toThrow();
   });
   it('rejects unknown sandbox values', () => {
     expect(() => PolicySchema.parse({ baton_version: 1, execution: { sandbox: 'fleet' } })).toThrow();
   });
 });
 
-describe('high-risk sandbox enforcement', () => {
-  it('blocks high-risk command checks on the host by default', () => {
-    expect(highRiskSandboxRequirement('high', 'none', false)).toContain('require execution.sandbox: docker');
+describe('non-overridable command sandbox enforcement', () => {
+  it('blocks host execution regardless of task risk classification', () => {
+    expect(commandSandboxRequirement('none')).toContain('host execution is prohibited');
   });
-  it('allows high-risk command checks in Docker', () => {
-    expect(highRiskSandboxRequirement('high', 'docker', false)).toBeNull();
-  });
-  it('allows medium and low risk host checks', () => {
-    expect(highRiskSandboxRequirement('medium', 'none', false)).toBeNull();
-    expect(highRiskSandboxRequirement('low', 'none', false)).toBeNull();
-  });
-  it('requires an explicit policy exception to allow high-risk host checks', () => {
-    expect(highRiskSandboxRequirement('high', 'none', true)).toBeNull();
+  it('allows command checks only through Docker', () => {
+    expect(commandSandboxRequirement('docker')).toBeNull();
   });
 });
 
