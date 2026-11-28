@@ -65,7 +65,7 @@ export function identifyMcpClient(clientInfo: unknown, protocolVersion: unknown)
     connectionType: 'mcp_client', name, version, protocolVersion: protocol,
   }));
   return {
-    connectionId: `mcp_${fingerprint.slice(0, 20)}`,
+    connectionId: `mcp_${fingerprint}`,
     fingerprint, name, version, protocolVersion: protocol,
   };
 }
