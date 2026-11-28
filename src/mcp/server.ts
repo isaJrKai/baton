@@ -24,6 +24,7 @@ import { gate } from '../commands/gate.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { TORCHPASS_VERSION } from '../version.js';
+import { identifyMcpClient, mcpClientAdmission, recordMcpClientSeen, type McpClientIdentity } from '../commands/connections.js';
 
 const SERVER_VERSION = TORCHPASS_VERSION;
 const DEFAULT_PROTOCOL_VERSION = '2025-06-18';
@@ -305,16 +306,19 @@ const READ_ONLY_TOOLS = new Set([
 
 function toolListResult() {
   return {
-    tools: TOOLS.map(t => ({
+    tools: TOOLS.filter(t => READ_ONLY_TOOLS.has(t.name)).map(t => ({
       name: t.name,
       description: t.description,
       inputSchema: t.inputSchema,
-      annotations: { readOnlyHint: READ_ONLY_TOOLS.has(t.name) },
+      annotations: { readOnlyHint: true },
     })),
   };
 }
 
 async function callTool(name: string, args: Record<string, unknown>, repoRoot: string) {
+  if (!READ_ONLY_TOOLS.has(name)) {
+    return { content: [{ type: 'text', text: `blocked by Torchpass MCP policy: ${name} is not in the fixed read-only allowlist` }], isError: true };
+  }
   const tool = TOOLS.find(t => t.name === name);
   if (!tool) {
     return { content: [{ type: 'text', text: `unknown tool: ${name}` }], isError: true };
@@ -335,12 +339,42 @@ function writeMessage(obj: unknown): void {
 export async function runMcpServer(repoRoot: string): Promise<void> {
   const rl = readline.createInterface({ input: process.stdin, terminal: false });
   let toolQueue: Promise<void> = Promise.resolve();
-
-  // Wait for in-flight tool calls before exiting when stdin closes.
   let pending = 0;
   let closed = false;
+  let clientIdentity: McpClientIdentity | null = null;
+
   const maybeExit = () => {
     if (closed && pending === 0) process.exit(0);
+  };
+
+  const enqueue = (id: number | string | null, work: () => Promise<void>) => {
+    pending++;
+    toolQueue = toolQueue
+      .then(work)
+      .catch(err => writeMessage({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32603, message: `internal error: ${(err as Error).message}` },
+      }))
+      .finally(() => {
+        pending--;
+        maybeExit();
+      });
+  };
+
+  const admission = async () => {
+    if (!clientIdentity) {
+      return { allowed: false, status: 'UNVERIFIED', reason: 'MCP initialize with clientInfo is required' } as const;
+    }
+    try {
+      return await mcpClientAdmission(
+        repoRoot,
+        clientIdentity,
+        process.env.TORCHPASS_CONNECTION_TOKEN,
+      );
+    } catch (err) {
+      return { allowed: false, status: 'SUSPICIOUS', reason: (err as Error).message } as const;
+    }
   };
 
   rl.on('line', line => {
@@ -359,46 +393,68 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
     const isNotification = req.id === undefined || req.id === null;
 
     switch (req.method) {
-      case 'initialize':
-        writeMessage({
-          jsonrpc: '2.0',
-          id,
-          result: {
-            protocolVersion: DEFAULT_PROTOCOL_VERSION,
-            capabilities: { tools: {} },
-            serverInfo: { name: 'torchpass', version: SERVER_VERSION },
-          },
+      case 'initialize': {
+        enqueue(id, async () => {
+          const params = req.params ?? {};
+          const identity = identifyMcpClient(params.clientInfo, params.protocolVersion);
+          if (clientIdentity && clientIdentity.fingerprint !== identity.fingerprint) {
+            throw new Error('client identity cannot change after MCP session initialization');
+          }
+          await recordMcpClientSeen(repoRoot, identity);
+          clientIdentity = identity;
+          writeMessage({
+            jsonrpc: '2.0',
+            id,
+            result: {
+              protocolVersion: DEFAULT_PROTOCOL_VERSION,
+              capabilities: { tools: {} },
+              serverInfo: { name: 'torchpass', version: SERVER_VERSION },
+            },
+          });
         });
         return;
+      }
       case 'notifications/initialized':
       case 'notifications/cancelled':
-        // notifications: no response
         return;
       case 'ping':
         writeMessage({ jsonrpc: '2.0', id, result: {} });
         return;
       case 'tools/list':
-        writeMessage({ jsonrpc: '2.0', id, result: toolListResult() });
+        enqueue(id, async () => {
+          const decision = await admission();
+          writeMessage({
+            jsonrpc: '2.0',
+            id,
+            result: decision.allowed
+              ? toolListResult()
+              : { tools: [], _meta: { torchpass: { status: decision.status, reason: decision.reason } } },
+          });
+        });
         return;
       case 'tools/call': {
         const params = req.params ?? {};
         const name = String(params.name ?? '');
-        const args = (params.arguments ?? {}) as Record<string, unknown>;
-        pending++;
-        // Serialize tool calls: get_packet, lease_take and lease_release write the
-        // ledger; serial execution preserves deterministic event allocation.
-        toolQueue = toolQueue
-          .then(() => callTool(name, args, repoRoot))
-          .then(result => writeMessage({ jsonrpc: '2.0', id, result }))
-          .catch(err => writeMessage({
-            jsonrpc: '2.0',
-            id,
-            error: { code: -32603, message: `internal error: ${(err as Error).message}` },
-          }))
-          .finally(() => {
-            pending--;
-            maybeExit();
-          });
+        const rawArgs = params.arguments ?? {};
+        const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)
+          ? rawArgs as Record<string, unknown>
+          : {};
+        enqueue(id, async () => {
+          const decision = await admission();
+          if (!decision.allowed) {
+            writeMessage({
+              jsonrpc: '2.0',
+              id,
+              result: {
+                content: [{ type: 'text', text: `blocked by Torchpass connection admission (${decision.status}): ${decision.reason}` }],
+                isError: true,
+              },
+            });
+            return;
+          }
+          const result = await callTool(name, args, repoRoot);
+          writeMessage({ jsonrpc: '2.0', id, result });
+        });
         return;
       }
       default:
@@ -418,6 +474,5 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
     maybeExit();
   });
 
-  // Keep the process alive until stdin closes.
   await new Promise<void>(() => { /* resolved by rl 'close' */ });
 }
