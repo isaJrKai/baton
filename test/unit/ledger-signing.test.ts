@@ -59,6 +59,12 @@ describe('Ed25519 ledger signing', () => {
     ).rejects.toThrow();
   });
 
+  it('warns when a non-empty ledger has not enabled signing', async () => {
+    await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
+    const result = await doctor(repoDir);
+    expect(result.findings.some(f => f.code === 'W_LEDGER_UNSIGNED')).toBe(true);
+  });
+
   it('signs new entries after key generation while retaining unsigned legacy history', async () => {
     await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
     await generateLedgerKey();
