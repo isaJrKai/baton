@@ -1,0 +1,95 @@
+name: Stage npm release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: npm-stage-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    name: Validate and stage npm package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out tagged release
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node and npm registry
+        uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+
+      - name: Ensure trusted-publishing-capable npm
+        run: npm install --global "npm@^11.15.0"
+
+      - name: Verify tag, package version and main ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_REF_NAME}" == v* ]]
+          tag_version="${GITHUB_REF_NAME#v}"
+          package_version="$(node -p "require('./package.json').version")"
+          if [[ "$tag_version" != "$package_version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package version $package_version"
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Release tag must point to a commit reachable from main"
+            exit 1
+          fi
+
+      - name: Install exact lockfile
+        run: npm ci
+
+      - name: Run release preflight
+        run: npm run preflight
+
+      - name: Inspect package contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm pack --dry-run --json > "$RUNNER_TEMP/torchpass-pack.json"
+          node - "$RUNNER_TEMP/torchpass-pack.json" <<'NODE'
+          const fs = require('node:fs');
+          const [pack] = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (!pack || !Array.isArray(pack.files) || !pack.files.some(file => file.path === 'dist/cli.js')) {
+            throw new Error('Package archive is missing dist/cli.js');
+          }
+          console.log(`Package inspected: ${pack.name}@${pack.version} (${pack.files.length} files)`);
+          NODE
+
+      - name: Smoke-test the packed CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm pack --json > "$RUNNER_TEMP/torchpass-pack.json"
+          tarball="$(node - "$RUNNER_TEMP/torchpass-pack.json" <<'NODE'
+          const fs = require('node:fs');
+          const [pack] = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          process.stdout.write(pack.filename);
+          NODE
+          )"
+          install_dir="$RUNNER_TEMP/torchpass-install"
+          npm install --global --prefix "$install_dir" "$GITHUB_WORKSPACE/$tarball"
+          "$install_dir/bin/torchpass" --version
+          "$install_dir/bin/torchpass" --help
+
+      - name: Stage release for maintainer review
+        run: npm stage publish

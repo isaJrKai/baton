@@ -1,7 +1,7 @@
 # Self-hosted example: verify a task with the action in this repository.
 # Downstream repos can use it directly:
 #
-#   - uses: isaJrKai/torchpass@v1   (or actions/checkout + torchpass verify)
+#   - uses: isaJrKai/baton@v1.7.0   (or actions/checkout + torchpass verify)
 #
 # Run manually: gh workflow run verify.yml -f task-id=T-0001
 name: Torchpass Verify (example)

@@ -29,7 +29,7 @@ inputs:
   torchpass-repo:
     description: 'owner/repo when installing from github'
     required: false
-    default: 'isaJrKai/torchpass'
+    default: 'isaJrKai/baton'
   torchpass-ref:
     description: 'git ref when installing from github'
     required: false
@@ -54,12 +54,33 @@ runs:
 
     - name: Install torchpass
       shell: bash
+      env:
+        TORCHPASS_SOURCE: ${{ inputs.torchpass-source }}
+        TORCHPASS_VERSION: ${{ inputs.torchpass-version }}
+        TORCHPASS_REPO: ${{ inputs.torchpass-repo }}
+        TORCHPASS_REF: ${{ inputs.torchpass-ref }}
       run: |
-        if [ "${{ inputs.baton-source }}" = "github" ]; then
-          npm install -g "github:${{ inputs.baton-repo }}#${{ inputs.baton-ref }}"
-        else
-          npm install -g "torchpass@${{ inputs.baton-version }}"
-        fi
+        set -euo pipefail
+        case "$TORCHPASS_SOURCE" in
+          github)
+            if [[ -z "$TORCHPASS_REPO" || -z "$TORCHPASS_REF" ]]; then
+              echo "::error::torchpass-repo and torchpass-ref are required for GitHub installs"
+              exit 2
+            fi
+            npm install --global "github:$TORCHPASS_REPO#$TORCHPASS_REF"
+            ;;
+          npm)
+            if [[ -z "$TORCHPASS_VERSION" ]]; then
+              echo "::error::torchpass-version must not be empty"
+              exit 2
+            fi
+            npm install --global "torchpass@$TORCHPASS_VERSION"
+            ;;
+          *)
+            echo "::error::torchpass-source must be 'npm' or 'github'"
+            exit 2
+            ;;
+        esac
         torchpass --version
 
     - name: Run torchpass doctor
