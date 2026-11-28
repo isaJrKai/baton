@@ -3,6 +3,7 @@
 // v1.1.1: 14 P0 changes applied.
 
 import { Command } from 'commander';
+import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 import { approveMcpConnection, enrollMcpClient, formatConnectionInventory, loadConnectionInventory, revokeMcpConnection } from './commands/connections.js';
 import { TORCHPASS_VERSION } from './version.js';
@@ -727,10 +728,53 @@ program
 // torchpass connections — local operator-only MCP admission controls.
 const connections = program.command('connections').description('inspect and control admitted MCP clients');
 
+function requireFreshOperatorAuthentication(): void {
+  // The model/client may be able to control a pseudo-terminal. A typed phrase is
+  // not an independent approval factor. Require a fresh OS sudo password prompt.
+  // Unsupported platforms fail closed until a native user-presence provider exists.
+  if (process.platform !== 'linux' && process.platform !== 'darwin') {
+    throw new Error('operator authentication is not implemented for this platform; no connection authority change was made');
+  }
+  if (typeof process.getuid !== 'function' || process.getuid() === 0) {
+    throw new Error('refusing connection authority changes from a root session; authenticate as a non-root operator');
+  }
+
+  const invalidate = spawnSync('sudo', ['-k'], {
+    stdio: 'ignore',
+    shell: false,
+    timeout: 5_000,
+    windowsHide: true,
+  });
+  if (invalidate.error || invalidate.status !== 0) {
+    throw new Error('could not invalidate cached sudo credentials; connection authority change refused');
+  }
+
+  const passwordless = spawnSync('sudo', ['-n', '-v'], {
+    stdio: 'ignore',
+    shell: false,
+    timeout: 5_000,
+    windowsHide: true,
+  });
+  if (passwordless.status === 0) {
+    throw new Error('passwordless sudo is not accepted for connection authority changes; configure password-required operator authentication');
+  }
+
+  const authenticate = spawnSync('sudo', ['-v'], {
+    stdio: 'inherit',
+    shell: false,
+    timeout: 120_000,
+    windowsHide: true,
+  });
+  if (authenticate.error || authenticate.status !== 0) {
+    throw new Error('fresh OS operator authentication failed; no connection authority change was made');
+  }
+}
+
 async function requireConnectionConfirmation(action: 'ENROLL' | 'APPROVE' | 'REVOKE', connectionId: string): Promise<void> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error('this authority-changing action requires an interactive local terminal; no non-interactive approval is available');
   }
+  requireFreshOperatorAuthentication();
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     const required = `${action} ${connectionId}`;
