@@ -407,6 +407,15 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     expires_at: z.string().datetime(),
   }),
   baseEvent.extend({
+    // Log denied MCP operations without storing raw arguments or bearer secrets.
+    type: z.literal('connection_denied'),
+    connection_id: z.string().regex(/^mcp_[a-f0-9]{20}$/),
+    fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+    method: z.enum(['tools/list', 'tools/call']),
+    reason: z.string().min(1).max(300),
+    tool_name: z.string().min(1).max(128).optional(),
+  }),
+  baseEvent.extend({
     type: z.literal('connection_revoked'),
     connection_id: z.string().regex(/^mcp_[a-f0-9]{20}$/),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
