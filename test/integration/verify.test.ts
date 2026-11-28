@@ -204,7 +204,7 @@ describe('Stage 2: verify engine', () => {
     const result = runTorchpass(['verify', 'T-0001', '--head', head], repoDir);
     const output = result.stdout + result.stderr;
     expect(result.code).toBe(6);
-    expect(output).toContain('high-risk command checks require execution.sandbox: docker');
+    expect(output).toContain('command checks require execution.sandbox: docker; host execution is prohibited.');
   });
 
   it('accept works after verify all_pass', async () => {
