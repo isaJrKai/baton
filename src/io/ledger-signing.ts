@@ -120,10 +120,17 @@ async function activeSigner(): Promise<ActiveSigner | null> {
     throw new Error('active ledger private key is not an Ed25519 key');
   }
   const publicKey = createPublicKey(privateKey);
-  return { keyId: publicKeyId(publicKey), privateKey };
+  const keyId = publicKeyId(publicKey);
+  if (!(await trustedPublicKey(keyId))) {
+    throw new Error('active signing key has no matching locally trusted public key; restore its public key or run torchpass ledger keygen with a new key');
+  }
+  return { keyId, privateKey };
 }
 
 async function storeTrustedPublicKey(publicPem: string): Promise<{ keyId: string; publicKeyPath: string }> {
+  if (!publicPem.includes('BEGIN PUBLIC KEY')) {
+    throw new Error('expected an Ed25519 PUBLIC KEY PEM file; never import a private key');
+  }
   const publicKey = createPublicKey(publicPem);
   if (publicKey.asymmetricKeyType !== 'ed25519') {
     throw new Error('only Ed25519 public keys can be trusted for ledger signing');
@@ -159,15 +166,15 @@ export async function generateLedgerKey(): Promise<GeneratedLedgerKey> {
   const pair = generateKeyPairSync('ed25519');
   const privatePem = pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
   const publicPem = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
-  const trusted = await storeTrustedPublicKey(publicPem);
+  await writeFile(paths.privateKey, privatePem, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+  if (process.platform !== 'win32') await chmod(paths.privateKey, 0o600);
   try {
-    await writeFile(paths.privateKey, privatePem, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
-    if (process.platform !== 'win32') await chmod(paths.privateKey, 0o600);
+    const trusted = await storeTrustedPublicKey(publicPem);
+    return { keyId: trusted.keyId, privateKeyPath: paths.privateKey, publicKeyPath: trusted.publicKeyPath };
   } catch (error) {
-    await rm(trusted.publicKeyPath, { force: true }).catch(() => undefined);
+    await rm(paths.privateKey, { force: true }).catch(() => undefined);
     throw error;
   }
-  return { keyId: trusted.keyId, privateKeyPath: paths.privateKey, publicKeyPath: trusted.publicKeyPath };
 }
 
 export async function trustLedgerPublicKeyFile(filePath: string): Promise<{ keyId: string; publicKeyPath: string }> {
