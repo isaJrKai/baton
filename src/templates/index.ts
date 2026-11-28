@@ -170,9 +170,11 @@ execution:
   acknowledged: false
   timeout_seconds: 300
   docker_image: ""
-  # v1.3.2: none = cmd checks run directly on this machine (per-run HOME/TMPDIR
-  # isolation). docker = no-network container, worktree is the only visible path
-  # (requires docker_image). doctor warns when none is used outside CI.
+  # High-risk task command checks require Docker unless a trusted operator
+  # explicitly accepts host execution. Keep this false for fail-closed behavior.
+  allow_unsafe_high_risk: false
+  # none = direct host execution for non-high-risk checks.
+  # docker = no-network container with the worker worktree as its only host mount.
   sandbox: none
 allowed_commands: []
 env_passthrough: []
