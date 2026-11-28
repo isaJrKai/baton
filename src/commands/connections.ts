@@ -33,6 +33,10 @@ export interface ConnectionInventoryRow {
   approvedUntil?: string;
   reason?: string;
   warning?: string;
+  lastDeniedAt?: string;
+  lastDenialReason?: string;
+  lastDeniedMethod?: 'tools/list' | 'tools/call';
+  lastDeniedTool?: string;
 }
 
 export interface ConnectionInventory {
@@ -124,7 +128,8 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
   type Seen = Extract<LedgerEvent, { type: 'connection_seen' }>;
   type Credential = Extract<LedgerEvent, { type: 'connection_credential_set' }>;
   type Control = Extract<LedgerEvent, { type: 'connection_approved' | 'connection_revoked' }>;
-  const state = new Map<string, { seen: Seen; credential?: Credential; control?: Control; inconsistent: boolean }>();
+  type Denied = Extract<LedgerEvent, { type: 'connection_denied' }>;
+  const state = new Map<string, { seen: Seen; credential?: Credential; control?: Control; denied?: Denied; inconsistent: boolean }>();
 
   for (const event of loaded.events) {
     if (event.type === 'connection_seen') {
@@ -145,6 +150,12 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
       if (row) {
         if (row.seen.fingerprint !== event.fingerprint) row.inconsistent = true;
         row.control = event;
+      }
+     else if (event.type === 'connection_denied') {
+      const row = state.get(event.connection_id);
+      if (row) {
+        if (row.seen.fingerprint !== event.fingerprint) row.inconsistent = true;
+        row.denied = event;
       }
     }
   }
@@ -196,6 +207,10 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
       approvedUntil,
       reason,
       warning,
+      lastDeniedAt: row.denied?.ts,
+      lastDenialReason: row.denied?.reason,
+      lastDeniedMethod: row.denied?.method,
+      lastDeniedTool: row.denied?.tool_name,
     });
   }
   rows.sort((a, b) => a.clientName.localeCompare(b.clientName) || a.connectionId.localeCompare(b.connectionId));
@@ -204,6 +219,23 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
 
 export async function loadConnectionInventory(repoRoot: string, nowMs = Date.now()): Promise<ConnectionInventory> {
   return withLock(repoRoot, () => loadConnectionInventoryUnlocked(repoRoot, nowMs));
+}
+
+export async function recordMcpClientDenied(
+  repoRoot: string,
+  identity: McpClientIdentity,
+  method: 'tools/list' | 'tools/call',
+  reason: string,
+  toolName?: string,
+): Promise<void> {
+  await appendConnectionEvent(repoRoot, {
+    type: 'connection_denied',
+    connection_id: identity.connectionId,
+    fingerprint: identity.fingerprint,
+    method,
+    reason: reason.replace(/[\\x00-\\x1f\\x7f-\\x9f]/g, ' ').slice(0, 300),
+    ...(toolName ? { tool_name: toolName.replace(/[\\x00-\\x1f\\x7f-\\x9f]/g, '').slice(0, 128) } : {}),
+  });
 }
 
 export async function mcpClientAdmission(
@@ -325,6 +357,7 @@ export function formatConnectionInventory(inventory: ConnectionInventory): strin
     if (row.approvedUntil) lines.push(`  Read-only approval expires: ${row.approvedUntil}`);
     if (row.reason) lines.push(`  Reason: ${row.reason}`);
     if (row.warning) lines.push(`  WARNING: ${row.warning}`);
+    if (row.lastDeniedAt) lines.push(`  Last denied ${row.lastDeniedMethod}: ${row.lastDenialReason}${row.lastDeniedTool ? ` (tool: ${row.lastDeniedTool})` : ''} at ${row.lastDeniedAt}`);
   }
   if (inventory.rows.length === 0) lines.push('No MCP clients have been observed.');
   for (const issue of inventory.integrityIssues) lines.push(`INTEGRITY WARNING: ${issue}`);
