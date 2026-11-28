@@ -145,6 +145,22 @@ describe('Ed25519 ledger signing', () => {
     ).rejects.toThrow();
   });
 
+  it('does not recommend rewriting a signed ledger when IDs or its hash chain are broken', async () => {
+    await generateLedgerKey();
+    await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001', title: 'first' }) as never);
+    await appendLedger(repoDir, event('e-000001', 'task_unlocked', { task: 'T-0001', reason: 'duplicate ID' }) as never);
+    const file = path.join(repoDir, 'project-memory', 'ledger.jsonl');
+    const { events } = await readLedger(repoDir);
+    const tamperedFirst = { ...events[0]!, title: 'tampered' };
+    await writeFile(file, JSON.stringify(tamperedFirst) + '\n' + JSON.stringify(events[1]) + '\n');
+
+    const result = await doctor(repoDir);
+    for (const code of ['E_DUPLICATE_EVENT_ID', 'E_LEDGER_CHAIN_BREAK']) {
+      const finding = result.findings.find(item => item.code === code);
+      expect(finding?.fix).toContain('cannot be rewritten by doctor --fix');
+    }
+  });
+
   it('requires the signer public key to be explicitly trusted on another machine', async () => {
     const generated = await generateLedgerKey();
     await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
