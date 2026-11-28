@@ -122,6 +122,14 @@ describe('Ed25519 ledger signing', () => {
     ).rejects.toThrow('unsigned downgrade');
   });
 
+  it('treats an explicit null signature as malformed instead of legacy unsigned data', async () => {
+    await generateLedgerKey();
+    const explicitNull = { ...event('e-000001', 'task_locked', { task: 'T-0001' }), signature: null };
+    const report = await verifyLedgerSignatures([explicitNull as never]);
+    expect(report.issues.some(issue => issue.code === 'E_LEDGER_SIGNATURE_INVALID')).toBe(true);
+    await expect(appendLedger(repoDir, explicitNull as never)).rejects.toThrow('signatures are assigned by Torchpass');
+  });
+
   it('reports unsigned entries after signed history as an integrity error', async () => {
     await generateLedgerKey();
     await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
