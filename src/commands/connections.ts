@@ -112,7 +112,7 @@ export async function recordMcpClientSeen(repoRoot: string, identity: McpClientI
   });
 }
 
-export async function loadConnectionInventory(repoRoot: string, nowMs = Date.now()): Promise<ConnectionInventory> {
+async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.now()): Promise<ConnectionInventory> {
   const loaded = await readLedger(repoRoot);
   const issues: string[] = [];
   if (loaded.malformed.length > 0) issues.push(`malformed ledger line(s): ${loaded.malformed.map(m => m.line).join(', ')}`);
@@ -202,6 +202,10 @@ export async function loadConnectionInventory(repoRoot: string, nowMs = Date.now
   return { rows, integrityIssues: issues };
 }
 
+export async function loadConnectionInventory(repoRoot: string, nowMs = Date.now()): Promise<ConnectionInventory> {
+  return withLock(repoRoot, () => loadConnectionInventoryUnlocked(repoRoot, nowMs));
+}
+
 export async function mcpClientAdmission(
   repoRoot: string,
   identity: McpClientIdentity,
@@ -236,20 +240,22 @@ export async function enrollMcpClient(
 ): Promise<{ token: string; credentialFingerprint: string }> {
   if (!await hasActiveLedgerKey()) throw new Error('a trusted Ed25519 ledger key is required; run: torchpass ledger keygen');
   if (reason.trim().length < 8 || reason.length > 500) throw new Error('reason must be 8..500 characters');
-  const inventory = await loadConnectionInventory(repoRoot);
-  if (inventory.integrityIssues.length > 0) throw new Error(`cannot enroll while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
-  const row = inventory.rows.find(r => r.connectionId === connectionId);
-  if (!row || row.status === 'SUSPICIOUS') throw new Error('connection must be observed and non-suspicious before enrollment');
-  const token = randomBytes(32).toString('base64url');
-  const credentialFingerprint = sha256Sync(token);
-  await appendConnectionEvent(repoRoot, {
-    type: 'connection_credential_set',
-    connection_id: row.connectionId,
-    fingerprint: row.fingerprint,
-    credential_fingerprint: credentialFingerprint,
-    reason: reason.trim(),
+  return withLock(repoRoot, async () => {
+    const inventory = await loadConnectionInventoryUnlocked(repoRoot);
+    if (inventory.integrityIssues.length > 0) throw new Error(`cannot enroll while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
+    const row = inventory.rows.find(r => r.connectionId === connectionId);
+    if (!row || row.status === 'SUSPICIOUS') throw new Error('connection must be observed and non-suspicious before enrollment');
+    const token = randomBytes(32).toString('base64url');
+    const credentialFingerprint = sha256Sync(token);
+    await appendConnectionEvent(repoRoot, {
+      type: 'connection_credential_set',
+      connection_id: row.connectionId,
+      fingerprint: row.fingerprint,
+      credential_fingerprint: credentialFingerprint,
+      reason: reason.trim(),
+    });
+    return { token, credentialFingerprint };
   });
-  return { token, credentialFingerprint };
 }
 
 export async function approveMcpConnection(
@@ -261,46 +267,50 @@ export async function approveMcpConnection(
   if (!await hasActiveLedgerKey()) throw new Error('a trusted Ed25519 ledger key is required; run: torchpass ledger keygen');
   if (reason.trim().length < 8 || reason.length > 500) throw new Error('reason must be 8..500 characters');
   if (!Number.isInteger(ttlHours) || ttlHours < 1 || ttlHours > 24) throw new Error('TTL must be an integer from 1 to 24 hours');
-  const inventory = await loadConnectionInventory(repoRoot);
-  if (inventory.integrityIssues.length > 0) throw new Error(`cannot approve while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
-  const row = inventory.rows.find(r => r.connectionId === connectionId);
-  if (!row || !row.credentialFingerprint || row.status === 'SUSPICIOUS') {
-    throw new Error('connection must be observed and credential-enrolled before approval');
-  }
-  const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000).toISOString();
-  await appendConnectionEvent(repoRoot, {
-    type: 'connection_approved',
-    connection_id: row.connectionId,
-    fingerprint: row.fingerprint,
-    scope: 'mcp.read-only',
-    credential_fingerprint: row.credentialFingerprint,
-    reason: reason.trim(),
-    expires_at: expiresAt,
+  return withLock(repoRoot, async () => {
+    const inventory = await loadConnectionInventoryUnlocked(repoRoot);
+    if (inventory.integrityIssues.length > 0) throw new Error(`cannot approve while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
+    const row = inventory.rows.find(r => r.connectionId === connectionId);
+    if (!row || !row.credentialFingerprint || row.status === 'SUSPICIOUS') {
+      throw new Error('connection must be observed and credential-enrolled before approval');
+    }
+    const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000).toISOString();
+    await appendConnectionEvent(repoRoot, {
+      type: 'connection_approved',
+      connection_id: row.connectionId,
+      fingerprint: row.fingerprint,
+      scope: 'mcp.read-only',
+      credential_fingerprint: row.credentialFingerprint,
+      reason: reason.trim(),
+      expires_at: expiresAt,
+    });
+    const after = await loadConnectionInventoryUnlocked(repoRoot);
+    if (after.rows.find(r => r.connectionId === connectionId)?.status !== 'APPROVED') {
+      throw new Error('approval did not verify as active; connection remains blocked');
+    }
+    return { expiresAt };
   });
-  const after = await loadConnectionInventory(repoRoot);
-  if (after.rows.find(r => r.connectionId === connectionId)?.status !== 'APPROVED') {
-    throw new Error('approval did not verify as active; connection remains blocked');
-  }
-  return { expiresAt };
 }
 
 export async function revokeMcpConnection(repoRoot: string, connectionId: string, reason: string): Promise<void> {
   if (!await hasActiveLedgerKey()) throw new Error('a trusted Ed25519 ledger key is required; run: torchpass ledger keygen');
   if (reason.trim().length < 8 || reason.length > 500) throw new Error('reason must be 8..500 characters');
-  const inventory = await loadConnectionInventory(repoRoot);
-  if (inventory.integrityIssues.length > 0) throw new Error(`cannot revoke while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
-  const row = inventory.rows.find(r => r.connectionId === connectionId);
-  if (!row) throw new Error(`unknown MCP connection: ${connectionId}`);
-  await appendConnectionEvent(repoRoot, {
-    type: 'connection_revoked',
-    connection_id: row.connectionId,
-    fingerprint: row.fingerprint,
-    reason: reason.trim(),
+  await withLock(repoRoot, async () => {
+    const inventory = await loadConnectionInventoryUnlocked(repoRoot);
+    if (inventory.integrityIssues.length > 0) throw new Error(`cannot revoke while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
+    const row = inventory.rows.find(r => r.connectionId === connectionId);
+    if (!row) throw new Error(`unknown MCP connection: ${connectionId}`);
+    await appendConnectionEvent(repoRoot, {
+      type: 'connection_revoked',
+      connection_id: row.connectionId,
+      fingerprint: row.fingerprint,
+      reason: reason.trim(),
+    });
+    const after = await loadConnectionInventoryUnlocked(repoRoot);
+    if (after.rows.find(r => r.connectionId === connectionId)?.status !== 'REVOKED') {
+      throw new Error('revocation did not verify as active');
+    }
   });
-  const after = await loadConnectionInventory(repoRoot);
-  if (after.rows.find(r => r.connectionId === connectionId)?.status !== 'REVOKED') {
-    throw new Error('revocation did not verify as active');
-  }
 }
 
 export function formatConnectionInventory(inventory: ConnectionInventory): string {
