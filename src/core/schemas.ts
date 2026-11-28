@@ -167,7 +167,7 @@ export const PolicySchema = z.object({
     // type has fields, even when every field has its own inner default. The
     // explicit full default below produces the identical runtime result that
     // zod 3 derived from the inner defaults.
-  }).default({ mode: 'local', acknowledged: false, timeout_seconds: 300, docker_image: '', sandbox: 'none' }),
+  }).strict().default({ mode: 'local', acknowledged: false, timeout_seconds: 300, docker_image: '', sandbox: 'none' }),
   allowed_commands: z.array(z.string()).default([]),
   env_passthrough: z.array(z.string()).default([]),
   // P0-14: extended never_include defaults
