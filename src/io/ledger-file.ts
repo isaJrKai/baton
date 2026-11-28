@@ -6,7 +6,7 @@
 // the file, so a union merge of two branches that both appended stays valid —
 // each branch's first entry references the common fork-tail, which is still
 // earlier in the merged file. See doctor's E_LEDGER_CHAIN_BREAK.
-import { open, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { open, readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { withLock } from './lock.js';
 import { sha256Sync } from './hash.js';
