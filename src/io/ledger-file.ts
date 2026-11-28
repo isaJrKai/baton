@@ -94,7 +94,7 @@ export async function appendLedger(repoRoot: string, event: LedgerEvent): Promis
   await mkdir(path.dirname(ledgerFile(repoRoot)), { recursive: true });
   await withLock(repoRoot, async () => {
     const current = await readLedger(repoRoot);
-    const hasSignedHistory = current.events.some(e => Boolean((e as LedgerEvent & { signature?: unknown }).signature));
+    const hasSignedHistory = current.events.some(e => Object.prototype.hasOwnProperty.call(e, 'signature'));
     const signingEnabled = await hasActiveLedgerKey();
     if (hasSignedHistory && !signingEnabled) {
       throw new Error('this ledger already contains signed entries; an active signing key is required to prevent unsigned downgrade');
@@ -135,7 +135,7 @@ export async function appendLedgerBatch(repoRoot: string, events: LedgerEvent[])
   await mkdir(path.dirname(ledgerFile(repoRoot)), { recursive: true });
   await withLock(repoRoot, async () => {
     const current = await readLedger(repoRoot);
-    const hasSignedHistory = current.events.some(e => Boolean((e as LedgerEvent & { signature?: unknown }).signature));
+    const hasSignedHistory = current.events.some(e => Object.prototype.hasOwnProperty.call(e, 'signature'));
     const signingEnabled = await hasActiveLedgerKey();
     if (hasSignedHistory && !signingEnabled) {
       throw new Error('this ledger already contains signed entries; an active signing key is required to prevent unsigned downgrade');
