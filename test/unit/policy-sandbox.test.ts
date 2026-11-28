@@ -5,7 +5,7 @@
 // is configured outside CI.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { PolicySchema } from '../../src/core/schemas.js';
-import { dockerWrap, commandSandboxRequirement } from '../../src/core/check-engine.js';
+import { dockerWrap, removeDockerContainer, commandSandboxRequirement } from '../../src/core/check-engine.js';
 import { doctor } from '../../src/commands/doctor.js';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -72,6 +72,29 @@ describe('dockerWrap (v1.3.2 P1)', () => {
     const imageIdx = argv.indexOf('node:20@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     expect(imageIdx).toBeGreaterThan(0);
     expect(argv.slice(imageIdx + 1)).toEqual(['npm', 'test']);
+  });
+});
+
+describe('Docker sandbox identity controls', () => {
+  const image = 'node:20@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const worktree = '/repo/.baton/tmp/wt-1';
+  const containerName = 'torchpass-00000000-0000-4000-8000-000000000000';
+
+  it('requires immutable image references in the runtime wrapper', () => {
+    expect(() => dockerWrap(['npm', 'test'], worktree, 'node:20')).toThrow(/sha256 digest/);
+  });
+
+  it('labels UUID-scoped containers for supervised cleanup', () => {
+    const argv = dockerWrap(['npm', 'test'], worktree, image, containerName);
+    const nameIndex = argv.indexOf('--name');
+    const labelIndex = argv.indexOf('--label');
+    expect(argv[nameIndex + 1]).toBe(containerName);
+    expect(argv[labelIndex + 1]).toBe('io.torchpass.managed=true');
+  });
+
+  it('refuses to remove a container without Torchpass UUID identity', async () => {
+    await expect(removeDockerContainer('untrusted-container', os.tmpdir()))
+      .rejects.toThrow(/Torchpass UUID identity/);
   });
 });
 
