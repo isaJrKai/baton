@@ -50,21 +50,30 @@ export async function rewriteLedger(repoRoot: string, events: LedgerEvent[]): Pr
   }
   const { rename } = await import('node:fs/promises');
   let parent = '';
-  const lines = events.map(e => {
-    const entry = { ...e, prev_hash: parent } as LedgerEvent;
+  const lines: string[] = [];
+  for (let i = 0; i < events.length; i++) {
+    const event = events[i]!;
+    const unsigned = { ...event, prev_hash: parent } as LedgerEvent;
+    // doctor --fix creates a final audit marker after reconciling legacy,
+    // unsigned history. Sign that new marker when the operator has enabled
+    // signing; never retroactively sign the rewritten legacy events.
+    const isRepairMarker = i === events.length - 1 && event.type === 'ledger_repaired';
+    const entry = isRepairMarker && await hasActiveLedgerKey()
+      ? await signLedgerEntry(unsigned)
+      : unsigned;
     const line = JSON.stringify(entry) + '\n';
     parent = eventHash(entry);
     if (Buffer.byteLength(line) > MAX_LINE_BYTES) {
-      throw new Error(`ledger line exceeds 64KB: ${e.id}`);
+      throw new Error(`ledger line exceeds 64KB: ${event.id}`);
     }
-    return line;
-  }).join('');
+    lines.push(line);
+  }
   const target = ledgerFile(repoRoot);
   const tmp = target + '.tmp';
   await mkdir(path.dirname(target), { recursive: true });
   const fh = await open(tmp, 'w');
   try {
-    await fh.writeFile(lines);
+    await fh.writeFile(lines.join(''));
     await fh.sync();
   } finally {
     await fh.close();
