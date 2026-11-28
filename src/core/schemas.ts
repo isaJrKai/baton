@@ -379,7 +379,7 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     // MCP client identity comes from the peer's initialize.clientInfo fields.
     // It is deliberately recorded as self-asserted, never as cryptographic proof.
     type: z.literal('connection_seen'),
-    connection_id: z.string().regex(/^mcp_[a-f0-9]{20}$/),
+    connection_id: z.string().regex(/^mcp_[a-f0-9]{64}$/),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     connection_type: z.literal('mcp_client'),
     client_name: z.string().min(1).max(128),
@@ -390,7 +390,7 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
   baseEvent.extend({
     // Hash only; plaintext bearer credential is generated and displayed once by local CLI.
     type: z.literal('connection_credential_set'),
-    connection_id: z.string().regex(/^mcp_[a-f0-9]{20}$/),
+    connection_id: z.string().regex(/^mcp_[a-f0-9]{64}$/),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     credential_fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     reason: z.string().min(8).max(500),
@@ -399,7 +399,7 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     // Only the fixed read-only MCP surface can be approved in this version.
     // Approval records must be signed by the locally trusted Torchpass key.
     type: z.literal('connection_approved'),
-    connection_id: z.string().regex(/^mcp_[a-f0-9]{20}$/),
+    connection_id: z.string().regex(/^mcp_[a-f0-9]{64}$/),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     scope: z.literal('mcp.read-only'),
     credential_fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
@@ -409,7 +409,7 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
   baseEvent.extend({
     // Log denied MCP operations without storing raw arguments or bearer secrets.
     type: z.literal('connection_denied'),
-    connection_id: z.string().regex(/^mcp_[a-f0-9]{20}$/),
+    connection_id: z.string().regex(/^mcp_[a-f0-9]{64}$/),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     method: z.enum(['tools/list', 'tools/call']),
     reason: z.string().min(1).max(300),
@@ -417,7 +417,7 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
   }).strict(),
   baseEvent.extend({
     type: z.literal('connection_revoked'),
-    connection_id: z.string().regex(/^mcp_[a-f0-9]{20}$/),
+    connection_id: z.string().regex(/^mcp_[a-f0-9]{64}$/),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     reason: z.string().min(8).max(500),
   }).strict(),
