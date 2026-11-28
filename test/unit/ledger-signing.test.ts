@@ -108,7 +108,7 @@ describe('Ed25519 ledger signing', () => {
     const file = path.join(repoDir, 'project-memory', 'ledger.jsonl');
     const { events } = await readLedger(repoDir);
     const tamperedFirst = { ...events[0]!, title: 'tampered' };
-    await writeFile(file, JSON.stringify(tamperedFirst) + '\\n' + JSON.stringify(events[1]) + '\\n');
+    await writeFile(file, JSON.stringify(tamperedFirst) + '\n' + JSON.stringify(events[1]) + '\n');
 
     await expect(
       appendLedger(repoDir, event('e-000003', 'task_unlocked', { task: 'T-0001', reason: 'must refuse' }) as never),
