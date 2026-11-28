@@ -32,6 +32,8 @@ import { runMcpServer } from './mcp/server.js';
 import { harnessEnable, harnessInit, loadHarnessReport, harnessClean, formatBuildResult, harnessVerify, harnessParityStatus, formatVerifyOutcome, formatParityStatus, configuredTargets } from './commands/harness.js';
 import { requireHarnessEnabled } from './harness/flag.js';
 import { formatHarnessReport } from './harness/report.js';
+import { readLedger } from './io/ledger-file.js';
+import { generateLedgerKey, trustLedgerPublicKeyFile, exportActiveLedgerPublicKey, verifyLedgerSignatures } from './io/ledger-signing.js';
 import { harnessBuild } from './harness/build.js';
 import type { TargetTool } from './harness/types.js';
 
@@ -573,6 +575,89 @@ program
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR doctor: ${e.message}`);
       process.exit(e.exitCode ?? 1);
+    }
+  });
+
+// torchpass ledger — signing and verification controls.
+const ledger = program.command('ledger').description('manage Ed25519 ledger signing and trusted public keys');
+
+ledger
+  .command('keygen')
+  .description('generate a local Ed25519 signing key; the private key stays outside the repository')
+  .action(async () => {
+    try {
+      const result = await generateLedgerKey();
+      console.log('Ledger signing key generated.');
+      console.log('  Key ID: ' + result.keyId);
+      console.log('  Private key (keep secret): ' + result.privateKeyPath);
+      console.log('  Trusted public key: ' + result.publicKeyPath);
+      console.log('  Share only the public key; collaborators import it with: torchpass ledger trust <public-key-file>');
+    } catch (err) {
+      console.error('ERROR ledger keygen: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+ledger
+  .command('trust <public-key-file>')
+  .description('trust an Ed25519 public key supplied out of band')
+  .action(async (publicKeyFile: string) => {
+    try {
+      const result = await trustLedgerPublicKeyFile(publicKeyFile);
+      console.log('Trusted Ed25519 public key.');
+      console.log('  Key ID: ' + result.keyId);
+      console.log('  Stored at: ' + result.publicKeyPath);
+    } catch (err) {
+      console.error('ERROR ledger trust: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+ledger
+  .command('export-public')
+  .description('export the active signing key public half for collaborators')
+  .requiredOption('--out <path>', 'new file path for the public key')
+  .action(async (opts: { out: string }) => {
+    try {
+      const result = await exportActiveLedgerPublicKey(opts.out);
+      console.log('Public key exported.');
+      console.log('  Key ID: ' + result.keyId);
+      console.log('  File: ' + result.outputPath);
+      console.log('  This file is public; never export or share the private key.');
+    } catch (err) {
+      console.error('ERROR ledger export-public: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+ledger
+  .command('verify')
+  .description('verify all ledger event signatures against locally trusted public keys')
+  .action(async () => {
+    try {
+      const { events, malformed } = await readLedger(process.cwd());
+      if (malformed.length > 0) {
+        console.error('Ledger contains ' + malformed.length + ' malformed line(s); run torchpass doctor');
+        process.exit(3);
+      }
+      const report = await verifyLedgerSignatures(events);
+      if (report.unsignedLegacyEvents > 0 && report.signedEvents > 0) {
+        console.log('Legacy unsigned entries before signing: ' + report.unsignedLegacyEvents);
+      }
+      if (report.signedEvents === 0) {
+        console.log('No signed entries found; this ledger has not been migrated to signature-backed history.');
+      }
+      for (const issue of report.issues) console.error(issue.code + ': ' + issue.message);
+      if (report.issues.length > 0) {
+        console.error('Ledger signature verification failed.');
+        process.exit(3);
+      }
+      if (report.signedEvents > 0) {
+        console.log('Verified ' + report.signedEvents + ' signed ledger event(s).');
+      }
+    } catch (err) {
+      console.error('ERROR ledger verify: ' + (err as Error).message);
+      process.exit(1);
     }
   });
 
