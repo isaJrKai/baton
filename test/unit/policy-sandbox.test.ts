@@ -108,7 +108,7 @@ describe('doctor sandbox warning (v1.3.2 P1)', () => {
   });
 
   it('does not warn when sandbox is docker', async () => {
-    await writePolicy('baton_version: 1\nallowed_commands:\n  - "node *"\nexecution:\n  sandbox: docker\n  docker_image: "node:20"\n');
+    await writePolicy('baton_version: 1\nallowed_commands:\n  - "node *"\nexecution:\n  sandbox: docker\n  docker_image: "node:20@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"\n');
     const { findings } = await doctor(dir);
     expect(findings.find(f => f.code === 'W_SANDBOX_NONE')).toBeUndefined();
   });
