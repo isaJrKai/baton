@@ -32,6 +32,7 @@ export interface CheckContext {
   headCommit: string;
   taskTouches: string[];
   policy: Policy;
+  taskRisk?: 'high' | 'medium' | 'low';
   report?: {
     changed_files: string[];
     head_commit: string;
@@ -216,11 +217,38 @@ export function commandAllowed(argv: string[], allowed: string[]): string | null
   return null;
 }
 
+/**
+ * High-risk task commands must execute inside the constrained Docker profile.
+ * The only bypass is an explicit, trusted policy exception reviewed by the
+ * project owner; the default is fail-closed.
+ */
+export function highRiskSandboxRequirement(
+  risk: 'high' | 'medium' | 'low' | undefined,
+  sandbox: 'none' | 'docker',
+  allowUnsafeHighRisk: boolean,
+): string | null {
+  if (risk !== 'high' || sandbox === 'docker' || allowUnsafeHighRisk) return null;
+  return 'high-risk command checks require execution.sandbox: docker. To accept host execution, a trusted operator must explicitly set execution.allow_unsafe_high_risk: true in .baton/policy.yml.';
+}
+
 async function runCmd(ctx: CheckContext, check: Extract<Check, { type: 'cmd' }>): Promise<CheckResult> {
   // v1.3.2 P2: argv first — string form splits on whitespace, array form is
   // already tokens. All allowlist matching happens on tokens.
   const argv: string[] = Array.isArray(check.run) ? [...check.run] : check.run.split(/\s+/).filter(Boolean);
   const runLabel = Array.isArray(check.run) ? JSON.stringify(check.run) : check.run;
+
+  // Fail closed for high-risk code before any worker-controlled process starts.
+  const sandboxError = highRiskSandboxRequirement(
+    ctx.taskRisk,
+    ctx.policy.execution.sandbox,
+    ctx.policy.execution.allow_unsafe_high_risk,
+  );
+  if (sandboxError) {
+    return {
+      id: check.id, type: check.type, description: check.description,
+      result: 'fail', reason: sandboxError,
+    };
+  }
 
   // Verify command is allowlisted
   const allowEntry = commandAllowed(argv, ctx.policy.allowed_commands);
