@@ -14,7 +14,6 @@ import {
   lstat,
   mkdir,
   readFile,
-  readdir,
   rm,
   stat,
   writeFile,
