@@ -8,7 +8,9 @@ export default defineConfig({
     // v1.3.2 P3 (test speed): build dist/cli.js once when stale so tests
     // spawn node dist/cli.js instead of npx tsx src/cli.ts per command.
     globalSetup: './test/global-setup.ts',
-    testTimeout: 10000,
+    // CLI integration tests spawn multiple subprocesses; slower Windows/Node 20
+    // runners can exceed 10s without hanging. Keep a bounded 20s ceiling.
+    testTimeout: 20000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],
