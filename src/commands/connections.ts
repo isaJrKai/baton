@@ -238,13 +238,15 @@ export async function recordMcpClientDenied(
   });
 }
 
-export async function mcpClientAdmission(
+type AdmissionDecision = { allowed: boolean; status: ConnectionStatus | 'BLOCKED'; reason: string };
+
+async function mcpClientAdmissionUnlocked(
   repoRoot: string,
   identity: McpClientIdentity,
   bearerToken: string | undefined,
   nowMs = Date.now(),
-): Promise<{ allowed: boolean; status: ConnectionStatus | 'BLOCKED'; reason: string }> {
-  const inventory = await loadConnectionInventory(repoRoot, nowMs);
+): Promise<AdmissionDecision> {
+  const inventory = await loadConnectionInventoryUnlocked(repoRoot, nowMs);
   if (inventory.integrityIssues.length > 0) {
     return { allowed: false, status: 'SUSPICIOUS', reason: inventory.integrityIssues[0]! };
   }
@@ -265,6 +267,33 @@ export async function mcpClientAdmission(
     return { allowed: false, status: row.status, reason: row.reason ?? `connection state is ${row.status}` };
   }
   return { allowed: true, status: 'APPROVED', reason: 'signed, unexpired mcp.read-only approval and enrolled credential verified' };
+}
+
+export async function mcpClientAdmission(
+  repoRoot: string,
+  identity: McpClientIdentity,
+  bearerToken: string | undefined,
+  nowMs = Date.now(),
+): Promise<AdmissionDecision> {
+  return withLock(repoRoot, () => mcpClientAdmissionUnlocked(repoRoot, identity, bearerToken, nowMs));
+}
+
+/**
+ * Linearize authorization with the protected read. Revocation/credential rotation
+ * must acquire the same repository lock, so no stale authorization can start after
+ * the control event has committed.
+ */
+export async function withMcpClientAdmission<T>(
+  repoRoot: string,
+  identity: McpClientIdentity,
+  bearerToken: string | undefined,
+  action: () => Promise<T>,
+): Promise<{ allowed: false; decision: AdmissionDecision } | { allowed: true; value: T }> {
+  return withLock(repoRoot, async () => {
+    const decision = await mcpClientAdmissionUnlocked(repoRoot, identity, bearerToken);
+    if (!decision.allowed) return { allowed: false, decision };
+    return { allowed: true, value: await action() };
+  });
 }
 
 export async function enrollMcpClient(
