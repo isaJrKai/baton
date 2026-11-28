@@ -159,6 +159,11 @@ describe('Ed25519 ledger signing', () => {
     await expect(appendLedger(repoDir, explicitNull as never)).rejects.toThrow('signatures are assigned by Torchpass');
   });
 
+  it('rejects caller-supplied null signatures in batch appends', async () => {
+    const explicitNull = { ...event('e-000001', 'task_locked', { task: 'T-0001' }), signature: null };
+    await expect(appendLedgerBatch(repoDir, [explicitNull as never])).rejects.toThrow('signatures are assigned by Torchpass');
+  });
+
   it('does not downgrade a ledger with an explicit null signature field', async () => {
     const damaged = { ...event('e-000001', 'task_locked', { task: 'T-0001' }), signature: null };
     await writeFile(path.join(repoDir, 'project-memory', 'ledger.jsonl'), JSON.stringify(damaged) + '\n');
