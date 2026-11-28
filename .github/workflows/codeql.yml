@@ -18,7 +18,9 @@ jobs:
     name: Analyze (javascript-typescript)
     runs-on: ubuntu-latest
     permissions:
-      # Required to upload SARIF results to the Security tab.
+      # Job-level permissions replace workflow-level defaults. Keep checkout
+      # access explicit as well as the SARIF upload permission.
+      contents: read
       security-events: write
       packages: read
     steps:
