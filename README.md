@@ -75,6 +75,7 @@ Torchpass never merges. Accept records the verdict; merge through your normal PR
 | `torchpass dashboard` | Generate a responsive, read-only control-centre snapshot at `.baton/dashboard.html` (`--out <path>` to choose another location) |
 | `torchpass doctor` | Structural integrity: ledger, hash chain, Ed25519 signatures, duplicates and orphan worktrees. `--fix` repairs unsigned legacy ledger ID collisions; signed history is never rewritten |
 | `torchpass ledger keygen / trust / export-public / verify` | Generate a local Ed25519 signer, import/export trusted public keys, and verify signed events |
+| `torchpass connections list / enroll / approve / revoke` | Inspect MCP connections; enroll a one-time credential, grant bounded read-only access, or revoke a client |
 | `torchpass log` | Ledger history |
 | `torchpass search <query>` | v1.3: BM25 retrieval over repo files (`--top`, `--glob`, `--json`). Without a query: filtered ledger search (`--task`, `--type`, `--last`, `--limit`, `--offset`) |
 | `torchpass next` | v1.3: deterministic scheduler — next eligible task (deps done, no area conflict with in-flight work) |
@@ -83,7 +84,7 @@ Torchpass never merges. Accept records the verdict; merge through your normal PR
 | `torchpass gate` | v1.3: CI health gate (doctor + stale + conflicts + task flow); exit 7 on fail; `--init` writes the workflow |
 | `torchpass harness enable\|init\|build\|diff\|report\|verify\|clean` | Phase H (flag `harness_adapter`, default OFF): one canonical harness in `.baton/harness/` compiled into Claude Code / Codex / Gemini CLI / Cursor / GLM files; import report, secret-scanned builds, conflict-safe, parity-verified (new targets start experimental) |
 | `torchpass workers` | v1.3: worker reputation from report front matter + ledger outcomes (score = 10·accepted − 5·rejected − 1·verify_fails) |
-| `torchpass mcp` | Local stdio MCP server (inspection tools are read-only; packet/lease tools write state) |
+| `torchpass mcp` | Local stdio MCP server; default-deny client admission and fixed read-only tool surface |
 | `torchpass upgrade / migrate` | Reserved for v2 (exits 4) |
 
 ## MCP server
@@ -98,9 +99,9 @@ Any MCP client (Claude Desktop, Cursor, your own agent) can consume the project 
 }
 ```
 
-Tools: `list_tasks`, `get_task`, `get_packet`, `status`, `stale`, `conflicts`, `doctor`, `search_events`, plus v1.3: `search_files` (BM25 retrieval), `next_task` (scheduler), `project_done` (DoD gates), `list_workers` (reputation), `lease_take` / `lease_list` / `lease_release` (dispatch), `gate` (CI health), `growth_summary` (v1.5.0 verified-work growth metrics).
+The admitted MCP tool surface is a fixed 14-tool read-only allowlist: `list_tasks`, `get_task`, `status`, `stale`, `conflicts`, `doctor`, `search_events`, `search_files`, `next_task`, `project_done`, `list_workers`, `lease_list`, `gate`, and `growth_summary`. Packet issuance, lease mutation, and verification are not exposed through MCP.
 
-The tool list explicitly marks **14 read-only inspection tools** and **3 state-changing tools**: `get_packet` writes a packet and ledger event; `lease_take` and `lease_release` change lease state and write ledger events. `verify` is deliberately not exposed because it executes untrusted worker code (guard G21). This is a **local stdio server**, not a remote service: every connected MCP client inherits the privileges of the process user. Do not expose it through an unauthenticated network bridge.
+MCP client admission is **default deny**. Each client must first be observed, explicitly enrolled with a one-time 256-bit bearer credential, and approved by an operator for a time-bounded `mcp.read-only` scope before any tools are listed or executed. The signed ledger is checked for integrity, credential match, approval scope, expiry and revocation at discovery and dispatch. Use `torchpass connections list` to inspect clients; `enroll`, `approve`, and `revoke` require an interactive local confirmation. Supply the one-time token only to that MCP server process through a protected environment/secret mechanism—never commit it or paste it into prompts or logs. `clientInfo` is peer-asserted and is not vendor, model or binary attestation. Local stdio still inherits the parent OS identity; it is not a process-isolation boundary and must not be exposed through an unauthenticated network bridge.
 
 ## Retrieval (v1.3)
 
@@ -112,7 +113,7 @@ Packets now carry a **retrieved-context tier**: BM25 over the repo (k1 = 1.5, b 
 
 ## Dashboard
 
-`torchpass dashboard` generates a self-contained, responsive control-centre snapshot from the current repository. The main view prioritizes the task queue, execution activity, scheduler recommendation, verification integrity and items needing attention; worker outcome attribution stays secondary. The dashboard is intentionally read-only: state-changing operations remain in the CLI and keep their existing verification and policy gates. It uses no network access, external assets, JavaScript or additional dependencies. Regenerate the file after repository state changes. This is a local snapshot, not a hosted live service.
+`torchpass dashboard` generates a self-contained, responsive control-centre snapshot from the current repository. The main view prioritizes the task queue, execution activity, scheduler recommendation, verification integrity, MCP connection admission state and items needing attention; worker outcome attribution stays secondary. The dashboard and `torchpass status --html` include a read-only MCP connection inventory with peer-asserted identity labels, admission state, denied-request evidence and ledger-integrity warnings. It never displays bearer credentials or credential fingerprints. The dashboard is intentionally read-only: state-changing operations remain in the CLI and keep their existing verification and policy gates. It uses no network access, external assets, JavaScript or additional dependencies. Regenerate the file after repository state changes. This is a local snapshot, not a hosted live service.
 
 ## Orchestrator core (v1.3)
 
