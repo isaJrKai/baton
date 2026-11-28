@@ -336,7 +336,7 @@ function writeMessage(obj: unknown): void {
   process.stdout.write(JSON.stringify(obj) + '\n');
 }
 
-export async function runMcpServer(repoRoot: string): Promise<void> {
+export async function runMcpServer(repoRoot: string, connectionToken?: string): Promise<void> {
   const rl = readline.createInterface({ input: process.stdin, terminal: false });
   let toolQueue: Promise<void> = Promise.resolve();
   let pending = 0;
@@ -370,7 +370,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
       return await mcpClientAdmission(
         repoRoot,
         clientIdentity,
-        process.env.TORCHPASS_CONNECTION_TOKEN,
+        connectionToken,
       );
     } catch (err) {
       return { allowed: false, status: 'SUSPICIOUS', reason: (err as Error).message } as const;
