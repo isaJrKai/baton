@@ -57,7 +57,9 @@ This is defence in depth, not a virtual machine: the host
 kernel, Docker daemon and container runtime remain trusted. Docker remains an
 explicit project policy setting for compatibility with non-Docker environments.
 Every worker-controlled command check requires `execution.sandbox: docker`,
-regardless of task risk classification. With `sandbox: none`, the check fails
+regardless of task risk classification. The configured Docker image must be an
+immutable `name@sha256:<digest>` reference; mutable tags are rejected by both
+the policy schema and the runtime wrapper. With `sandbox: none`, the check fails
 before the worker-controlled process starts. There is no project-policy,
 task-level, model, or CLI override for host command execution. This invariant
 is enforced in the check engine, not entrusted to prompts or worker behavior.
