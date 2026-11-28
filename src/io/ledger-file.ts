@@ -45,7 +45,7 @@ export function ledgerPath(repoRoot: string): string {
  * v1.3.2 P3: rebuilds the prev_hash chain over the rewritten sequence.
  */
 export async function rewriteLedger(repoRoot: string, events: LedgerEvent[]): Promise<void> {
-  if (events.some(e => Boolean((e as LedgerEvent & { signature?: unknown }).signature))) {
+  if (events.some(e => Object.prototype.hasOwnProperty.call(e, 'signature'))) {
     throw new Error('cannot rewrite a signed ledger: rewriting changes signed chain metadata and would invalidate signatures');
   }
   const { rename } = await import('node:fs/promises');
@@ -88,7 +88,7 @@ export async function rewriteLedger(repoRoot: string, events: LedgerEvent[]): Pr
  * the ledger is empty).
  */
 export async function appendLedger(repoRoot: string, event: LedgerEvent): Promise<void> {
-  if ((event as LedgerEvent & { signature?: unknown }).signature) {
+  if (Object.prototype.hasOwnProperty.call(event, 'signature')) {
     throw new Error('ledger event signatures are assigned by Torchpass and cannot be supplied by a caller');
   }
   await mkdir(path.dirname(ledgerFile(repoRoot)), { recursive: true });
