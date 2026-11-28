@@ -367,7 +367,7 @@ export async function doctorFix(repoRoot: string): Promise<DoctorFixResult> {
 
   // Re-numbering or remapping changes signed event fields and their chain
   // metadata. Never silently invalidate signatures during automatic repair.
-  if (events.some(e => Boolean((e as LedgerEvent & { signature?: unknown }).signature))) {
+  if (events.some(e => Object.prototype.hasOwnProperty.call(e, 'signature'))) {
     throw new Error('cannot --fix a signed ledger: repair would rewrite signed event IDs or references and invalidate signatures; preserve the original ledger and reconcile the merge without rewriting signed history');
   }
 
