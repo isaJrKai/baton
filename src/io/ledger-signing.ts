@@ -168,7 +168,7 @@ export async function generateLedgerKey(): Promise<GeneratedLedgerKey> {
   await secureDirectory(paths.trusted);
   try {
     await lstat(paths.privateKey);
-    throw new Error('an active Torchpass ledger key already exists; export its public key or back it up before rotating it');
+    throw new Error('an active Torchpass ledger key already exists; this version does not support in-place key rotation');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
