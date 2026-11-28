@@ -150,7 +150,7 @@ export function dockerWrap(argv: string[], worktree: string, image: string, cont
 
   // A unique name lets the trusted host supervisor remove a daemon-managed
   // container if the docker CLI is killed on timeout or loses its connection.
-  if (containerName) args.push('--name', containerName);
+  if (containerName) args.push('--name', containerName, '--label', 'io.torchpass.managed=true');
 
   // With every capability dropped, container root cannot bypass host worktree
   // permissions. On POSIX hosts, run as the invoking owner instead of broadening
@@ -178,6 +178,21 @@ export async function removeDockerContainer(containerName: string, cwd: string):
   if (!/^torchpass-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(containerName)) {
     throw new Error('refusing to remove a container without a Torchpass UUID identity');
   }
+  const identity = await run([
+    'docker', 'inspect', '--format={{ index .Config.Labels "io.torchpass.managed" }}', containerName,
+  ], { cwd, timeoutMs: 5_000 });
+  const identityOutput = `${identity.stdout}\\n${identity.stderr}`;
+  if (identity.cleanupError) {
+    throw new Error(`Docker identity check failed: ${identity.cleanupError}`);
+  }
+  if (identity.code !== 0) {
+    if (/no such (container|object)/i.test(identityOutput)) return;
+    throw new Error(`docker inspect exited ${String(identity.code)}: ${identityOutput.slice(-1000)}`);
+  }
+  if (identity.stdout.trim() !== 'true') {
+    throw new Error('refusing to remove a container without the Torchpass management label');
+  }
+
   const cleanup = await run(['docker', 'rm', '--force', containerName], {
     cwd,
     timeoutMs: 5_000,
