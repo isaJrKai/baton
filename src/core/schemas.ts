@@ -160,15 +160,17 @@ export const PolicySchema = z.object({
     acknowledged: z.boolean().default(false),
     timeout_seconds: z.number().int().positive().default(300),
     docker_image: z.string().default(''),
-    // v1.3.2: none (default) = run directly on this machine (per-run HOME/TMPDIR
-    // isolation only). docker = wrap cmd checks in a no-network container whose
-    // only mounted path is the worktree. doctor warns when none is used outside CI.
+    // High-risk tasks with command checks require Docker isolation unless a
+    // trusted operator explicitly records an unsafe-local exception.
+    allow_unsafe_high_risk: z.boolean().default(false),
+    // v1.3.2: none = run directly on this machine (per-run HOME/TMPDIR isolation).
+    // docker = no-network container whose only mounted path is the worktree.
     sandbox: z.enum(['none', 'docker']).default('none'),
     // zod 4: `.default({})` no longer satisfies an object schema whose output
     // type has fields, even when every field has its own inner default. The
     // explicit full default below produces the identical runtime result that
     // zod 3 derived from the inner defaults.
-  }).default({ mode: 'local', acknowledged: false, timeout_seconds: 300, docker_image: '', sandbox: 'none' }),
+  }).default({ mode: 'local', acknowledged: false, timeout_seconds: 300, docker_image: '', allow_unsafe_high_risk: false, sandbox: 'none' }),
   allowed_commands: z.array(z.string()).default([]),
   env_passthrough: z.array(z.string()).default([]),
   // P0-14: extended never_include defaults
