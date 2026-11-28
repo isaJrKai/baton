@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtemp, mkdir, readFile, rm, writeFile, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { appendLedger, appendLedgerBatch, eventHash, readLedger } from '../../src/io/ledger-file.js';
@@ -46,6 +46,17 @@ describe('Ed25519 ledger signing', () => {
     if (process.platform !== 'win32') expect(privateInfo.mode & 0o777).toBe(0o600);
     expect(await readFile(generated.publicKeyPath, 'utf8')).toContain('BEGIN PUBLIC KEY');
     await expect(generateLedgerKey()).rejects.toThrow('already exists');
+  });
+
+  it('refuses a private-key symlink on POSIX', async () => {
+    if (process.platform === 'win32') return;
+    const generated = await generateLedgerKey();
+    const moved = generated.privateKeyPath + '.real';
+    await rename(generated.privateKeyPath, moved);
+    await symlink(moved, generated.privateKeyPath);
+    await expect(
+      appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never),
+    ).rejects.toThrow();
   });
 
   it('signs new entries after key generation while retaining unsigned legacy history', async () => {
@@ -111,6 +122,26 @@ describe('Ed25519 ledger signing', () => {
       process.env.TORCHPASS_CONFIG_DIR = configDir;
       await rm(otherConfig, { recursive: true, force: true });
     }
+  });
+
+  it('does not trust a public-key symlink on POSIX', async () => {
+    if (process.platform === 'win32') return;
+    await generateLedgerKey();
+    await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
+    const publicFile = path.join(repoDir, 'signer-public.pem');
+    await exportActiveLedgerPublicKey(publicFile);
+    const { events } = await readLedger(repoDir);
+    const trustedPath = path.join(configDir, 'trusted-keys', path.basename(publicFile).replace('signer-public.pem', 'unused'));
+    // The exported PEM is the same key as the locally trusted key. Replace the
+    // trusted path with a symlink to that PEM and require verification to fail.
+    const keyId = (events[0] as AnyEvent & { signature: { key_id: string } }).signature.key_id;
+    const actualTrustedPath = path.join(configDir, 'trusted-keys', keyId + '.pem');
+    const moved = actualTrustedPath + '.real';
+    await rename(actualTrustedPath, moved);
+    await symlink(publicFile, actualTrustedPath);
+    const report = await verifyLedgerSignatures(events);
+    expect(report.issues.some(issue => issue.code === 'E_LEDGER_UNTRUSTED_KEY')).toBe(true);
+    await rm(trustedPath, { force: true });
   });
 
   it('refuses to append unsigned data after a signed history if the private key is unavailable', async () => {
