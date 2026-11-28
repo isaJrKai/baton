@@ -9,6 +9,7 @@ import {
   loadConnectionInventory,
   mcpClientAdmission,
   recordMcpClientSeen,
+  recordMcpClientDenied,
   revokeMcpConnection,
 } from '../../src/commands/connections.js';
 import { generateLedgerKey } from '../../src/io/ledger-signing.js';
@@ -57,6 +58,10 @@ describe('MCP client identity and admission', () => {
 
     const beforeEnrollment = await mcpClientAdmission(repo, identity, undefined);
     expect(beforeEnrollment.allowed).toBe(false);
+    await recordMcpClientDenied(repo, identity, 'tools/call', 'missing credential', 'status');
+    const attempted = await loadConnectionInventory(repo);
+    expect(attempted.rows[0]?.lastDenialReason).toBe('missing credential');
+    expect(attempted.rows[0]?.lastDeniedTool).toBe('status');
 
     const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enrolled for controlled integration testing');
     expect(enrollment.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
