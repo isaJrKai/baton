@@ -32,7 +32,6 @@ export interface CheckContext {
   headCommit: string;
   taskTouches: string[];
   policy: Policy;
-  taskRisk?: 'high' | 'medium' | 'low';
   report?: {
     changed_files: string[];
     head_commit: string;
@@ -218,17 +217,12 @@ export function commandAllowed(argv: string[], allowed: string[]): string | null
 }
 
 /**
- * High-risk task commands must execute inside the constrained Docker profile.
- * The only bypass is an explicit, trusted policy exception reviewed by the
- * project owner; the default is fail-closed.
+ * Worker-controlled command checks must never execute directly on the host.
+ * There is deliberately no policy/configuration override for this invariant.
  */
-export function highRiskSandboxRequirement(
-  risk: 'high' | 'medium' | 'low' | undefined,
-  sandbox: 'none' | 'docker',
-  allowUnsafeHighRisk: boolean,
-): string | null {
-  if (risk !== 'high' || sandbox === 'docker' || allowUnsafeHighRisk) return null;
-  return 'high-risk command checks require execution.sandbox: docker. To accept host execution, a trusted operator must explicitly set execution.allow_unsafe_high_risk: true in .baton/policy.yml.';
+export function commandSandboxRequirement(sandbox: 'none' | 'docker'): string | null {
+  if (sandbox === 'docker') return null;
+  return 'command checks require execution.sandbox: docker; host execution is prohibited.';
 }
 
 async function runCmd(ctx: CheckContext, check: Extract<Check, { type: 'cmd' }>): Promise<CheckResult> {
@@ -237,12 +231,8 @@ async function runCmd(ctx: CheckContext, check: Extract<Check, { type: 'cmd' }>)
   const argv: string[] = Array.isArray(check.run) ? [...check.run] : check.run.split(/\s+/).filter(Boolean);
   const runLabel = Array.isArray(check.run) ? JSON.stringify(check.run) : check.run;
 
-  // Fail closed for high-risk code before any worker-controlled process starts.
-  const sandboxError = highRiskSandboxRequirement(
-    ctx.taskRisk,
-    ctx.policy.execution.sandbox,
-    ctx.policy.execution.allow_unsafe_high_risk,
-  );
+  // Fail closed before any worker-controlled process starts.
+  const sandboxError = commandSandboxRequirement(ctx.policy.execution.sandbox);
   if (sandboxError) {
     return {
       id: check.id, type: check.type, description: check.description,
