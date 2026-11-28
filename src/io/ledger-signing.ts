@@ -9,13 +9,13 @@ import {
   verify,
   type KeyObject,
 } from 'node:crypto';
+import { constants as fsConstants } from 'node:fs';
 import {
   chmod,
-  lstat,
   mkdir,
+  open,
   readFile,
   rm,
-  stat,
   writeFile,
 } from 'node:fs/promises';
 import os from 'node:os';
@@ -101,15 +101,22 @@ async function activeSigner(): Promise<ActiveSigner | null> {
   const paths = keyPaths();
   let pem: string;
   try {
-    const info = await lstat(paths.privateKey);
-    if (!info.isFile() || info.isSymbolicLink()) {
-      throw new Error('active ledger private key must be a regular file, not a symlink');
+    // Open once, refuse symlinks on POSIX, then inspect and read through the
+    // same descriptor to avoid a check-then-open filesystem race.
+    const flags = fsConstants.O_RDONLY | (process.platform === 'win32' ? 0 : fsConstants.O_NOFOLLOW);
+    const handle = await open(paths.privateKey, flags);
+    try {
+      const info = await handle.stat();
+      if (!info.isFile()) throw new Error('active ledger private key must be a regular file, not a symlink');
+      if (process.platform !== 'win32' && (info.mode & 0o077) !== 0) {
+        throw new Error('active ledger private key permissions are too broad; run chmod 600 on ' + paths.privateKey);
+      }
+      if (info.size > 16 * 1024) throw new Error('active ledger private key file is unexpectedly large');
+      pem = await handle.readFile('utf8');
+      if (Buffer.byteLength(pem) > 16 * 1024) throw new Error('active ledger private key file is unexpectedly large');
+    } finally {
+      await handle.close();
     }
-    if (process.platform !== 'win32' && (info.mode & 0o077) !== 0) {
-      throw new Error('active ledger private key permissions are too broad; run chmod 600 on ' + paths.privateKey);
-    }
-    if (info.size > 16 * 1024) throw new Error('active ledger private key file is unexpectedly large');
-    pem = await readFile(paths.privateKey, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
@@ -212,13 +219,24 @@ async function trustedPublicKey(keyId: string): Promise<KeyObject | null> {
   if (!/^[a-f0-9]{64}$/.test(keyId)) return null;
   const publicKeyPath = path.join(keyPaths().trusted, keyId + '.pem');
   try {
-    const info = await stat(publicKeyPath);
-    if (!info.isFile() || info.size > 16 * 1024) return null;
-    const key = createPublicKey(await readFile(publicKeyPath, 'utf8'));
-    if (key.asymmetricKeyType !== 'ed25519' || publicKeyId(key) !== keyId) return null;
-    return key;
+    // Public keys are also read from one descriptor so verification never
+    // checks one path target and parses a different one after a path swap.
+    const flags = fsConstants.O_RDONLY | (process.platform === 'win32' ? 0 : fsConstants.O_NOFOLLOW);
+    const handle = await open(publicKeyPath, flags);
+    try {
+      const info = await handle.stat();
+      if (!info.isFile() || info.size > 16 * 1024) return null;
+      const pem = await handle.readFile('utf8');
+      if (Buffer.byteLength(pem) > 16 * 1024) return null;
+      const key = createPublicKey(pem);
+      if (key.asymmetricKeyType !== 'ed25519' || publicKeyId(key) !== keyId) return null;
+      return key;
+    } finally {
+      await handle.close();
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    if ((error as NodeJS.ErrnoException).code === 'ELOOP') return null;
     throw error;
   }
 }
