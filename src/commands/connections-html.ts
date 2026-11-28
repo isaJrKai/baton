@@ -48,8 +48,8 @@ export function renderConnectionInventoryHtml(inventory: ConnectionInventory): s
 
   return '<section class="connection-inventory" id="connections">'
     + '<div class="connection-heading"><h2>MCP connections</h2><span>Read-only inventory</span></div>'
-    + '<p class="connection-note">Client names and versions are peer-asserted, not vendor or binary attestation. Only an enrolled credential with a valid, unexpired approval receives the fixed MCP read-only scope. This page never displays credentials or bearer tokens.</p>'
+    + '<p class="connection-note">Coverage: local stdio MCP clients only; this is not an inventory of model providers, local runtimes, arbitrary executables, plugins, containers or remote services. Client names and versions are peer-asserted, not vendor or binary attestation. Only an enrolled credential with a valid, unexpired approval receives the fixed MCP read-only scope. This page never displays credentials or bearer tokens.</p>'
     + integrity + rows
-    + '<p class="connection-footnote">Inventory source: local signed ledger · Use the CLI to enroll, approve or revoke a connection.</p>'
+    + '<p class="connection-footnote">Inventory source: project ledger · credential enrollment and approval require an active Ed25519 key and signed ledger events · Use the CLI to enroll, approve or revoke a connection.</p>'
     + '</section>';
 }
