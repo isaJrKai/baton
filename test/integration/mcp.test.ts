@@ -1,22 +1,47 @@
-// Stage 5 (Reach): MCP server tests.
-// Protocol: initialize → tools/list → tools/call over stdio newline-delimited JSON-RPC.
-// Also verifies unknown methods return -32601 and in-flight calls complete before exit.
+// MCP admission tests: default-deny, signed credential enrollment, scope restriction and revocation.
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn, execSync } from 'node:child_process';
-
+import { generateLedgerKey } from '../../src/io/ledger-signing.js';
+import {
+  approveMcpConnection,
+  enrollMcpClient,
+  identifyMcpClient,
+  recordMcpClientSeen,
+  revokeMcpConnection,
+} from '../../src/commands/connections.js';
 import { cliRunner, cliRunnerArgv } from '../helpers.js';
+
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
+const CLIENT_INFO = { name: 'Torchpass Integration Test Client', version: '1.0.0' };
+const PROTOCOL_VERSION = '2025-06-18';
 
 interface McpResponse {
   jsonrpc: '2.0';
   id?: number | string | null;
-  result?: { serverInfo?: { name: string; version: string }; protocolVersion?: string; tools?: { name: string; description?: string; annotations?: { readOnlyHint?: boolean } }[]; content?: { type: string; text: string }[]; isError?: boolean };
+  result?: {
+    serverInfo?: { name: string; version: string };
+    protocolVersion?: string;
+    tools?: { name: string; description?: string; annotations?: { readOnlyHint?: boolean } }[];
+    content?: { type: string; text: string }[];
+    isError?: boolean;
+  };
   error?: { code: number; message: string };
 }
+
+const initializeRequest = (id = 1) => ({
+  jsonrpc: '2.0',
+  id,
+  method: 'initialize',
+  params: {
+    protocolVersion: PROTOCOL_VERSION,
+    capabilities: {},
+    clientInfo: CLIENT_INFO,
+  },
+});
 
 async function makeTempRepo(): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'torchpass-mcp-'));
@@ -28,137 +53,196 @@ async function makeTempRepo(): Promise<string> {
   return dir;
 }
 
-async function mcpExchange(repoDir: string, requests: object[]): Promise<McpResponse[]> {
+async function prepareApprovedClient(repoDir: string): Promise<{ env: NodeJS.ProcessEnv; configDir: string; identity: ReturnType<typeof identifyMcpClient> }> {
+  const configDir = await mkdtemp(path.join(tmpdir(), 'torchpass-mcp-config-'));
+  const oldConfig = process.env.TORCHPASS_CONFIG_DIR;
+  process.env.TORCHPASS_CONFIG_DIR = configDir;
+  try {
+    await generateLedgerKey();
+    const identity = identifyMcpClient(CLIENT_INFO, PROTOCOL_VERSION);
+    await recordMcpClientSeen(repoDir, identity);
+    const enrolled = await enrollMcpClient(repoDir, identity.connectionId, 'Integration test client enrollment');
+    await approveMcpConnection(repoDir, identity.connectionId, 'Integration test read-only approval', 8);
+    return {
+      env: { TORCHPASS_CONFIG_DIR: configDir, TORCHPASS_CONNECTION_TOKEN: enrolled.token },
+      configDir,
+      identity,
+    };
+  } finally {
+    if (oldConfig === undefined) delete process.env.TORCHPASS_CONFIG_DIR;
+    else process.env.TORCHPASS_CONFIG_DIR = oldConfig;
+  }
+}
+
+async function mcpExchange(repoDir: string, requests: object[], env: NodeJS.ProcessEnv = {}): Promise<McpResponse[]> {
   return new Promise((resolve, reject) => {
     const runnerArgv = cliRunnerArgv();
     const child = spawn(runnerArgv[0]!, [...runnerArgv.slice(1), 'mcp'], {
-      cwd: repoDir, stdio: ['pipe', 'pipe', 'pipe'], timeout: 60000,
+      cwd: repoDir,
+      env: { ...process.env, ...env },
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stdout = '';
+    let stderr = '';
     child.stdout?.on('data', d => { stdout += d.toString(); });
-    child.stderr?.on('data', () => { /* ignore */ });
+    child.stderr?.on('data', d => { stderr += d.toString(); });
     child.on('error', reject);
-    child.on('close', () => {
+    child.on('close', code => {
+      if (code !== 0) {
+        reject(new Error(`MCP process exited ${String(code)}: ${stderr}`));
+        return;
+      }
       const lines = stdout.trim().split('\n').filter(l => l.length > 0);
-      resolve(lines.map(l => JSON.parse(l) as McpResponse));
+      try { resolve(lines.map(l => JSON.parse(l) as McpResponse)); }
+      catch (err) { reject(new Error(`invalid MCP JSON response: ${String(err)}\n${stdout}\n${stderr}`)); }
     });
-    for (const r of requests) {
-      child.stdin?.write(JSON.stringify(r) + '\n');
-    }
+    for (const r of requests) child.stdin?.write(JSON.stringify(r) + '\n');
     child.stdin?.end();
   });
 }
 
-describe('Stage 5: torchpass mcp (stdio JSON-RPC)', () => {
+describe('Torchpass MCP connection admission', () => {
   let repoDir: string;
+  const extraDirs: string[] = [];
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
     execSync(`${cliRunner()} init`, { cwd: repoDir, stdio: 'pipe' });
   });
 
-  afterEach(async () => { await rm(repoDir, { recursive: true, force: true }); });
+  afterEach(async () => {
+    await rm(repoDir, { recursive: true, force: true });
+    await Promise.all(extraDirs.splice(0).map(dir => rm(dir, { recursive: true, force: true })));
+  });
 
-  it('initializes with server info and protocol version', async () => {
-    const [init] = await mcpExchange(repoDir, [
-      { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
-    ]);
+  it('initializes only with an explicit, well-formed MCP client identity', async () => {
+    const [init] = await mcpExchange(repoDir, [initializeRequest()]);
     expect(init.id).toBe(1);
     expect(init.result?.serverInfo?.name).toBe('torchpass');
     const manifest = JSON.parse(await readFile(path.join(CLI_DIR, 'package.json'), 'utf8')) as { version: string };
     expect(init.result?.serverInfo?.version).toBe(manifest.version);
     expect(init.result?.protocolVersion).toBeTruthy();
+
+    const invalid = await mcpExchange(repoDir, [{
+      jsonrpc: '2.0', id: 2, method: 'initialize',
+      params: { protocolVersion: PROTOCOL_VERSION, clientInfo: { name: 'missing version' } },
+    }]);
+    expect(invalid[0]?.error?.code).toBe(-32603);
   });
 
-  it('lists tools including read-only ledger tools', async () => {
-    const [tools] = await mcpExchange(repoDir, [
+  it('denies unknown clients by default, including direct tools/call requests', async () => {
+    const responses = await mcpExchange(repoDir, [
+      initializeRequest(),
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'status', arguments: {} } },
     ]);
-    const listed = tools.result?.tools ?? [];
-    const names = listed.map(t => t.name);
-    expect(names).toHaveLength(17);
-    const byName = new Map(listed.map(t => [t.name, t]));
-    const expectedReadOnly = [
+    const list = responses.find(r => r.id === 2);
+    expect(list?.result?.tools).toEqual([]);
+    expect(JSON.stringify(list?.result?._meta ?? {})).toContain('UNVERIFIED');
+    const call = responses.find(r => r.id === 3);
+    expect(call?.result?.isError).toBe(true);
+    expect(call?.result?.content?.[0]?.text).toContain('blocked by Torchpass connection admission');
+  });
+
+  it('exposes only the fixed read-only allowlist after signed credential enrollment and approval', async () => {
+    const approved = await prepareApprovedClient(repoDir);
+    extraDirs.push(approved.configDir);
+    const responses = await mcpExchange(repoDir, [
+      initializeRequest(),
+      { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+    ], approved.env);
+    const listed = responses.find(r => r.id === 2)?.result?.tools ?? [];
+    const expected = [
       'list_tasks', 'get_task', 'status', 'stale', 'conflicts', 'doctor',
       'search_events', 'search_files', 'next_task', 'project_done', 'list_workers',
       'lease_list', 'gate', 'growth_summary',
     ];
-    expect(listed.filter(t => t.annotations?.readOnlyHint === true).map(t => t.name).sort())
-      .toEqual([...expectedReadOnly].sort());
-    for (const name of ['get_packet', 'lease_take', 'lease_release']) {
-      expect(byName.get(name)?.annotations?.readOnlyHint).toBe(false);
+    expect(listed.map(t => t.name).sort()).toEqual([...expected].sort());
+    expect(listed.every(t => t.annotations?.readOnlyHint === true)).toBe(true);
+    for (const name of ['get_packet', 'lease_take', 'lease_release', 'verify']) {
+      expect(listed.some(t => t.name === name)).toBe(false);
     }
-    expect(byName.get('get_packet')?.description).toContain('Writes the packet');
-    expect(byName.get('lease_take')?.description).toContain('Writes lease_acquired');
-    expect(byName.get('lease_release')?.description).toContain('Writes lease_released');
-    expect(names).toContain('list_tasks');
-    expect(names).toContain('get_task');
-    expect(names).toContain('get_packet');
-    expect(names).toContain('status');
-    expect(names).toContain('stale');
-    expect(names).toContain('conflicts');
-    expect(names).toContain('doctor');
-    expect(names).toContain('search_events');
-    // v1.3 orchestrator + retrieval tools
-    expect(names).toContain('search_files');
-    expect(names).toContain('next_task');
-    expect(names).toContain('project_done');
-    expect(names).toContain('list_workers');
-    // verify must NOT be exposed: it executes untrusted worker code (G21)
-    expect(names).not.toContain('verify');
   });
 
-  it('answers async tool calls before exit and reports empty state', async () => {
+  it('blocks mutation tools even when an enrolled client is approved', async () => {
+    const approved = await prepareApprovedClient(repoDir);
+    extraDirs.push(approved.configDir);
     const responses = await mcpExchange(repoDir, [
+      initializeRequest(),
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'lease_take', arguments: { task_id: 'T-0001' } } },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_packet', arguments: { task_id: 'T-0001' } } },
+    ], approved.env);
+    for (const id of [2, 3]) {
+      const result = responses.find(r => r.id === id)?.result;
+      expect(result?.isError).toBe(true);
+      expect(result?.content?.[0]?.text).toContain('fixed read-only allowlist');
+    }
+  });
+
+  it('answers queued read-only calls before process exit', async () => {
+    const approved = await prepareApprovedClient(repoDir);
+    extraDirs.push(approved.configDir);
+    const responses = await mcpExchange(repoDir, [
+      initializeRequest(),
       { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'status', arguments: {} } },
       { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'list_tasks', arguments: {} } },
       { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'search_events', arguments: { limit: 5 } } },
-    ]);
-    expect(responses.length).toBe(3);
+    ], approved.env);
+    expect(responses.length).toBe(4);
     const byId = new Map(responses.map(r => [r.id, r]));
-    const status = byId.get(3);
-    expect(status?.result?.content?.[0]?.text).toContain('No tasks');
-    const tasks = byId.get(4);
-    expect(tasks?.result?.content?.[0]?.text).toContain('No tasks found.');
-    const search = byId.get(5);
-    expect(search?.result?.content?.[0]?.text).toContain('total: 0');
+    expect(byId.get(3)?.result?.content?.[0]?.text).toContain('No tasks');
+    expect(byId.get(4)?.result?.content?.[0]?.text).toContain('No tasks found.');
+    expect(byId.get(5)?.result?.content?.[0]?.text).toContain('total: 0');
   });
 
-  it('v1.3 tools: next_task, project_done, search_files, list_workers respond', async () => {
+  it('serves read-only orchestrator and retrieval tools', async () => {
+    const approved = await prepareApprovedClient(repoDir);
+    extraDirs.push(approved.configDir);
     const responses = await mcpExchange(repoDir, [
+      initializeRequest(),
       { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'next_task', arguments: {} } },
       { jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: 'project_done', arguments: {} } },
       { jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'search_files', arguments: { query: 'test readme' } } },
       { jsonrpc: '2.0', id: 13, method: 'tools/call', params: { name: 'list_workers', arguments: {} } },
-    ]);
-    expect(responses.length).toBe(4);
+    ], approved.env);
     const byId = new Map(responses.map(r => [r.id, r]));
-    const nextTask = byId.get(10);
-    expect(nextTask?.result?.content?.[0]?.text).toContain('No eligible task');
-    const projDone = byId.get(11);
-    expect(projDone?.result?.content?.[0]?.text).toContain('TORCHPASS: NOT DONE');
-    const fileSearch = byId.get(12);
-    expect(fileSearch?.result?.content?.[0]?.text).toContain('README.md');
-    const workerList = byId.get(13);
-    expect(workerList?.result?.content?.[0]?.text).toContain('No worker reputation');
+    expect(byId.get(10)?.result?.content?.[0]?.text).toContain('No eligible task');
+    expect(byId.get(11)?.result?.content?.[0]?.text).toContain('TORCHPASS: NOT DONE');
+    expect(byId.get(12)?.result?.content?.[0]?.text).toContain('README.md');
+    expect(byId.get(13)?.result?.content?.[0]?.text).toContain('No worker reputation');
+  });
+
+  it('revocation takes effect for an already configured client on its next session request', async () => {
+    const approved = await prepareApprovedClient(repoDir);
+    extraDirs.push(approved.configDir);
+    await revokeMcpConnection(repoDir, approved.identity.connectionId, 'Integration test emergency revoke');
+    const responses = await mcpExchange(repoDir, [
+      initializeRequest(),
+      { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'status', arguments: {} } },
+    ], approved.env);
+    expect(responses.find(r => r.id === 2)?.result?.tools).toEqual([]);
+    expect(responses.find(r => r.id === 3)?.result?.isError).toBe(true);
   });
 
   it('returns -32601 for unknown methods and -32700 for malformed JSON', async () => {
     const runnerArgv = cliRunnerArgv();
     const child = spawn(runnerArgv[0]!, [...runnerArgv.slice(1), 'mcp'], {
-      cwd: repoDir, stdio: ['pipe', 'pipe', 'pipe'], timeout: 60000,
+      cwd: repoDir, env: process.env, stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stdout = '';
     child.stdout?.on('data', d => { stdout += d.toString(); });
+    child.stdin?.write(JSON.stringify(initializeRequest()) + '\n');
     child.stdin?.write('this is not json\n');
     child.stdin?.write(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'no/such/method' }) + '\n');
     child.stdin?.end();
-    await new Promise<void>(resolve => child.on('close', () => resolve()));
+    await new Promise<void>((resolve, reject) => {
+      child.on('error', reject);
+      child.on('close', code => code === 0 ? resolve() : reject(new Error(`MCP process exit ${code}`)));
+    });
 
     const responses = stdout.trim().split('\n').filter(l => l.length > 0).map(l => JSON.parse(l) as McpResponse);
-    const parseError = responses.find(r => r.id === null);
-    expect(parseError?.error?.code).toBe(-32700);
-    const notFound = responses.find(r => r.id === 9);
-    expect(notFound?.error?.code).toBe(-32601);
+    expect(responses.find(r => r.id === null)?.error?.code).toBe(-32700);
+    expect(responses.find(r => r.id === 9)?.error?.code).toBe(-32601);
   });
 });
