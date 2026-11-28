@@ -393,7 +393,7 @@ function writeMessage(obj: unknown): void {
 }
 
 const MAX_MCP_LINE_BYTES = 1024 * 1024;
-const OVERSIZED_MCP_LINE = Buffer.from('__TORCHPASS_OVERSIZED_LINE__\\n', 'utf8');
+const OVERSIZED_MCP_LINE = Buffer.concat([Buffer.from('__TORCHPASS_OVERSIZED_LINE__', 'utf8'), Buffer.from([0x0a])]);
 
 class BoundedMcpInput extends Transform {
   private parts: Buffer[] = [];
