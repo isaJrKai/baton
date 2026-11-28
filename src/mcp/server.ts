@@ -2,11 +2,9 @@
 // Spec §5/§15: the MCP server consumes the same ledger, schemas, and CLI core.
 // Transport: stdio, newline-delimited JSON-RPC 2.0 (per MCP spec). No SDK dependency.
 //
-// Inspection tools are read-only. get_packet issues a packet and writes a ledger event;
-// lease_take and lease_release mutate lease state and write ledger events. The MCP
-// annotations expose this distinction to clients. Verify is NOT exposed because it
-// executes untrusted worker code (G21) and must stay under a trusted operator.
-// Every response is text content; errors are reported as isError text, never thrown.
+// The exposed MCP surface is a fixed read-only allowlist enforced at discovery and
+// dispatch. Mutations are not reachable through this transport. Verify is never exposed.
+// Every call is runtime-schema-validated and re-authorized against the signed ledger.
 import * as readline from 'node:readline';
 import { packet } from '../commands/packet.js';
 import { taskList, taskShow } from '../commands/task.js';
@@ -99,7 +97,7 @@ const TOOLS: ToolDef[] = [
     description: 'Project status summary: task counts by status, stale claims, items needing attention, base commit.',
     inputSchema: { type: 'object', properties: {} },
     handler: async (_args, repoRoot) => {
-      const result = await status(repoRoot, {});
+      const result = await status(repoRoot, { writeState: false });
       return formatStatusOutput(result, true);
     },
   },
@@ -315,6 +313,53 @@ function toolListResult() {
   };
 }
 
+function validateToolArguments(tool: ToolDef, raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('tool arguments must be a JSON object');
+  }
+  const args = raw as Record<string, unknown>;
+  const schema = tool.inputSchema;
+  if (schema.type !== 'object') throw new Error(`invalid server schema for ${tool.name}: expected object`);
+  const properties = (schema.properties ?? {}) as Record<string, unknown>;
+  const required = Array.isArray(schema.required) ? schema.required.filter((v): v is string => typeof v === 'string') : [];
+
+  for (const key of required) {
+    if (!Object.prototype.hasOwnProperty.call(args, key)) throw new Error(`missing required argument: ${key}`);
+  }
+  for (const key of Object.keys(args)) {
+    if (!Object.prototype.hasOwnProperty.call(properties, key) && schema.additionalProperties !== true) {
+      throw new Error(`unknown argument: ${key}`);
+    }
+  }
+
+  for (const [key, value] of Object.entries(args)) {
+    const rawProperty = properties[key];
+    if (!rawProperty || typeof rawProperty !== 'object' || Array.isArray(rawProperty)) {
+      if (schema.additionalProperties === true) continue;
+      throw new Error(`invalid argument schema for: ${key}`);
+    }
+    const property = rawProperty as Record<string, unknown>;
+    const expectedType = property.type;
+    if (expectedType === 'string' && typeof value !== 'string') throw new Error(`${key} must be a string`);
+    if (expectedType === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) throw new Error(`${key} must be a finite number`);
+    if (expectedType === 'integer' && (typeof value !== 'number' || !Number.isSafeInteger(value))) throw new Error(`${key} must be a safe integer`);
+    if (expectedType === 'boolean' && typeof value !== 'boolean') throw new Error(`${key} must be a boolean`);
+    if (expectedType === 'string' && typeof value === 'string') {
+      if (typeof property.minLength === 'number' && value.length < property.minLength) throw new Error(`${key} is too short`);
+      if (typeof property.maxLength === 'number' && value.length > property.maxLength) throw new Error(`${key} is too long`);
+      if (typeof property.pattern === 'string' && !new RegExp(property.pattern).test(value)) throw new Error(`${key} has an invalid format`);
+    }
+    if ((expectedType === 'number' || expectedType === 'integer') && typeof value === 'number') {
+      if (typeof property.minimum === 'number' && value < property.minimum) throw new Error(`${key} is below its minimum`);
+      if (typeof property.maximum === 'number' && value > property.maximum) throw new Error(`${key} exceeds its maximum`);
+    }
+    if (Array.isArray(property.enum) && !property.enum.some(option => option === value)) {
+      throw new Error(`${key} is not an allowed value`);
+    }
+  }
+  return args;
+}
+
 async function callTool(name: string, args: Record<string, unknown>, repoRoot: string) {
   if (!READ_ONLY_TOOLS.has(name)) {
     return { content: [{ type: 'text', text: `blocked by Torchpass MCP policy: ${name} is not in the fixed read-only allowlist` }], isError: true };
@@ -324,7 +369,8 @@ async function callTool(name: string, args: Record<string, unknown>, repoRoot: s
     return { content: [{ type: 'text', text: `unknown tool: ${name}` }], isError: true };
   }
   try {
-    const text = await tool.handler(args ?? {}, repoRoot);
+    const validatedArgs = validateToolArguments(tool, args);
+    const text = await tool.handler(validatedArgs, repoRoot);
     return { content: [{ type: 'text', text }] };
   } catch (err) {
     const e = err as Error & { exitCode?: number };
