@@ -3,6 +3,7 @@ import { readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { createRepo, runTorchpass } from '../helpers.js';
 import { dashboardHtml } from '../../src/commands/dashboard-html.js';
+import { statusHtml } from '../../src/commands/status-html.js';
 
 let repoDir: string;
 
@@ -24,8 +25,24 @@ describe('torchpass dashboard export', () => {
     expect(html).toContain('No eligible task right now');
     expect(html).toContain('No ledger activity yet');
     expect(html).toContain('Read-only snapshot');
+    expect(html).toContain('MCP connections');
+    expect(html).toContain('No MCP clients have been observed');
+    expect(html).toContain('peer-asserted, not vendor or binary attestation');
+    expect(html).not.toContain('TORCHPASS_CONNECTION_TOKEN');
     expect(html).toContain("default-src 'none'");
     expect(html).not.toContain('<script');
+  });
+
+
+  it('includes the MCP connection inventory in the static status export', async () => {
+    const result = await statusHtml(repoDir);
+    const html = readFileSync(result.outputPath, 'utf8');
+    expect(result.outputPath).toBe(path.join(repoDir, '.baton', 'status.html'));
+    expect(html).toContain('MCP connections');
+    expect(html).toContain('No MCP clients have been observed');
+    expect(html).toContain("default-src 'none'");
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('TORCHPASS_CONNECTION_TOKEN');
   });
 
   it('registers and runs the dashboard CLI command', () => {
