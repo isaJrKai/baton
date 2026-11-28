@@ -502,9 +502,6 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
         enqueue(id, async () => {
           const guarded = clientIdentity
             ? await withMcpClientAdmission(repoRoot, clientIdentity, connectionToken, async () => {
-                if (!READ_ONLY_TOOLS.has(name)) {
-                  await auditDenial('tools/call', 'tool is not in the fixed read-only allowlist', name);
-                }
                 return callTool(name, args, repoRoot);
               })
             : { allowed: false as const, decision: { allowed: false, status: 'UNVERIFIED' as const, reason: 'MCP initialize with clientInfo is required' } };
@@ -519,6 +516,9 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
               },
             });
             return;
+          }
+          if (!READ_ONLY_TOOLS.has(name)) {
+            await auditDenial('tools/call', 'tool is not in the fixed read-only allowlist', name);
           }
           writeMessage({ jsonrpc: '2.0', id, result: guarded.value });
         });
