@@ -17,15 +17,18 @@ describe('execution.sandbox policy (v1.3.2 P1)', () => {
     expect(p.execution.sandbox).toBe('none');
   });
   it('accepts docker', () => {
-    const p = PolicySchema.parse({ baton_version: 1, execution: { sandbox: 'docker', docker_image: 'node:20' } });
+    const p = PolicySchema.parse({ baton_version: 1, execution: { sandbox: 'docker', docker_image: 'node:20@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' } });
     expect(p.execution.sandbox).toBe('docker');
-    expect(p.execution.docker_image).toBe('node:20');
+    expect(p.execution.docker_image).toBe('node:20@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
   });
   it('rejects attempts to configure an unsafe execution override', () => {
     expect(() => PolicySchema.parse({
       baton_version: 1,
       execution: { allow_unsafe_high_risk: true },
     })).toThrow();
+  });
+  it('rejects mutable Docker image tags without an immutable digest', () => {
+    expect(() => PolicySchema.parse({ baton_version: 1, execution: { sandbox: 'docker', docker_image: 'node:20' } })).toThrow(/sha256 digest/);
   });
   it('rejects unknown sandbox values', () => {
     expect(() => PolicySchema.parse({ baton_version: 1, execution: { sandbox: 'fleet' } })).toThrow();
@@ -43,7 +46,7 @@ describe('non-overridable command sandbox enforcement', () => {
 
 describe('dockerWrap (v1.3.2 P1)', () => {
   it('wraps argv with network, privilege, filesystem and resource restrictions', () => {
-    const argv = dockerWrap(['npm', 'test'], '/repo/.baton/tmp/wt-1', 'node:20');
+    const argv = dockerWrap(['npm', 'test'], '/repo/.baton/tmp/wt-1', 'node:20@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     expect(argv[0]).toBe('docker');
     expect(argv[1]).toBe('run');
     expect(argv).toContain('--rm');
@@ -66,7 +69,7 @@ describe('dockerWrap (v1.3.2 P1)', () => {
     expect(joined).not.toContain('/var/run/docker.sock');
     expect(argv).not.toContain('--privileged');
     // image directly precedes the wrapped argv
-    const imageIdx = argv.indexOf('node:20');
+    const imageIdx = argv.indexOf('node:20@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     expect(imageIdx).toBeGreaterThan(0);
     expect(argv.slice(imageIdx + 1)).toEqual(['npm', 'test']);
   });
