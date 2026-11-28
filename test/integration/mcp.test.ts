@@ -260,7 +260,7 @@ describe('Torchpass MCP connection admission', () => {
     const approved = await prepareApprovedClient(repoDir);
     extraDirs.push(approved.configDir);
     const statePath = path.join(repoDir, 'project-memory/STATE.md');
-    const sentinel = '# Operator-owned state\\n\\n<!-- baton:generated -->\\nold generated section\\n<!-- /baton:generated -->\\n';
+    const sentinel = ['# Operator-owned state', '', '<!-- baton:generated -->', 'old generated section', '<!-- /baton:generated -->', ''].join(String.fromCharCode(10));
     await writeFile(statePath, sentinel, 'utf8');
     const responses = await mcpExchange(repoDir, [
       initializeRequest(),
