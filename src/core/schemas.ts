@@ -388,12 +388,21 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     identity_source: z.literal('peer_asserted_mcp_client_info'),
   }),
   baseEvent.extend({
+    // Hash only; plaintext bearer credential is generated and displayed once by local CLI.
+    type: z.literal('connection_credential_set'),
+    connection_id: z.string().regex(/^mcp_[a-f0-9]{20}$/),
+    fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+    credential_fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+    reason: z.string().min(8).max(500),
+  }),
+  baseEvent.extend({
     // Only the fixed read-only MCP surface can be approved in this version.
     // Approval records must be signed by the locally trusted Torchpass key.
     type: z.literal('connection_approved'),
     connection_id: z.string().regex(/^mcp_[a-f0-9]{20}$/),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     scope: z.literal('mcp.read-only'),
+    credential_fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     reason: z.string().min(8).max(500),
     expires_at: z.string().datetime(),
   }),
