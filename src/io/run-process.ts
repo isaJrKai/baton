@@ -82,12 +82,13 @@ export function run(
   const applyEnv = (src: Record<string, string | undefined>, explicit: boolean): void => {
     for (const [k, v] of Object.entries(src)) {
       if (v === undefined) continue;
-      if (passthrough.has(k)) {
-        childEnv[k] = v;
+      // Secret filtering must run before passthrough. A policy entry or
+      // caller-supplied envPassthrough list must never override this boundary.
+      if (/TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL/i.test(k)) {
         continue;
       }
-      // Drop secret-like env vars
-      if (/TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL/i.test(k)) {
+      if (passthrough.has(k)) {
+        childEnv[k] = v;
         continue;
       }
       if (explicit) childEnv[k] = v;
