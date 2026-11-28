@@ -128,6 +128,17 @@ describe('Ed25519 ledger signing', () => {
     ).rejects.toThrow('malformed line');
   });
 
+  it('propagates non-ENOENT ledger read failures instead of treating them as an empty ledger', async () => {
+    await mkdir(path.join(repoDir, 'project-memory', 'ledger.jsonl'));
+    await expect(readLedger(repoDir)).rejects.toThrow();
+    await expect(
+      appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never),
+    ).rejects.toThrow();
+    await expect(
+      appendLedgerBatch(repoDir, [event('e-000001', 'task_locked', { task: 'T-0001' }) as never]),
+    ).rejects.toThrow();
+  });
+
   it('requires the signer public key to be explicitly trusted on another machine', async () => {
     const generated = await generateLedgerKey();
     await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
