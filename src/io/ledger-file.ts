@@ -212,8 +212,11 @@ export async function readLedger(repoRoot: string): Promise<{
   let text: string;
   try {
     text = await readFile(ledgerFile(repoRoot), 'utf8');
-  } catch {
-    return { events: [], malformed: [] };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { events: [], malformed: [] };
+    }
+    throw error;
   }
   const lines = text.split('\n').filter(l => l.length > 0);
   const events: LedgerEvent[] = [];
