@@ -24,7 +24,7 @@ describe('read-only MCP connection HTML', () => {
       integrityIssues: [],
       rows: [{
         ...baseRow,
-        clientName: '<img src=x onerror=alert(1)>\\u202e',
+        clientName: '<img src=x onerror=alert(1)>\u202e',
         clientVersion: '<script>alert(1)</script>',
         lastDenialReason: '<svg onload=alert(2)>',
         lastDeniedAt: '2026-11-28T10:01:00.000Z',
@@ -38,7 +38,7 @@ describe('read-only MCP connection HTML', () => {
     expect(html).toContain('&lt;svg onload=alert(2)&gt;');
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('<img src=x');
-    expect(html).not.toContain('\\u202e');
+    expect(html).not.toContain('\u202e');
     expect(html).not.toContain('credential-fingerprint-must-not-be-rendered');
     expect(html).not.toContain('TORCHPASS_CONNECTION_TOKEN');
     expect(html).toContain('MCP read-only');
