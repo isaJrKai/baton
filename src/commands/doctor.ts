@@ -94,12 +94,17 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
   {
     const seenHashes = new Set<string>();
     for (const e of events) {
-      const prev = (e as { prev_hash?: string }).prev_hash;
-      if (prev && prev.length > 0 && !seenHashes.has(prev)) {
+      const prev = (e as { prev_hash?: unknown }).prev_hash;
+      const invalidType = prev !== undefined && typeof prev !== 'string';
+      const missingParent = typeof prev === 'string' && prev.length > 0 && !seenHashes.has(prev);
+      if (invalidType || missingParent) {
+        const detail = typeof prev === 'string'
+          ? `references prev_hash ${prev.slice(0, 12)}... which is not any earlier entry — the referenced entry was tampered with or reordered`
+          : 'has a non-string prev_hash value';
         findings.push({
           level: 'error',
           code: 'E_LEDGER_CHAIN_BREAK',
-          message: `ledger.jsonl: ${e.id} references prev_hash ${prev.slice(0, 12)}... which is not any earlier entry — the referenced entry was tampered with or reordered`,
+          message: `ledger.jsonl: ${e.id} ${detail}`,
           fix: ledgerRepairHint,
         });
       }
