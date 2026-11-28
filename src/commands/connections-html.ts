@@ -25,7 +25,7 @@ export function renderConnectionInventoryHtml(inventory: ConnectionInventory): s
 
   const rows = inventory.rows.length > 0
     ? '<div class="connection-table-wrap"><table class="connection-table"><thead><tr>'
-      + '<th>Client</th><th>Claimed version</th><th>Admission</th><th>Permission</th><th>Last seen</th><th>Connection ID</th><th>Last denied request</th>'
+      + '<th>Client</th><th>Claimed version</th><th>Admission</th><th>Permission</th><th>Approval expiry</th><th>Last seen</th><th>Connection ID</th><th>Last denied request</th>'
       + '</tr></thead><tbody>'
       + inventory.rows.map(row => {
         const permission = row.status === 'APPROVED' ? 'MCP read-only' : 'No tool access';
@@ -39,6 +39,7 @@ export function renderConnectionInventoryHtml(inventory: ConnectionInventory): s
           + '<td><span class="connection-state ' + statusClass(row.status) + '">' + escapeHtml(row.status) + '</span>'
           + (detail ? '<br><small>' + escapeHtml(detail) + '</small>' : '') + '</td>'
           + '<td>' + permission + '</td>'
+          + '<td>' + escapeHtml(row.approvedUntil || '—') + '</td>'
           + '<td>' + escapeHtml(row.lastSeen) + '</td>'
           + '<td><code>' + escapeHtml(row.connectionId) + '</code></td>'
           + '<td>' + denial + '</td></tr>';
