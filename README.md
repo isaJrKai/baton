@@ -74,7 +74,8 @@ Torchpass never merges. Accept records the verdict; merge through your normal PR
 | `torchpass status` | Summary; `--html` single-file page; `--ci` Markdown table for PR comments |
 | `torchpass dashboard` | Generate a responsive, read-only control-centre snapshot at `.baton/dashboard.html` (`--out <path>` to choose another location) |
 | `torchpass doctor` | Structural integrity: ledger, hash chain, Ed25519 signatures, duplicates and orphan worktrees. `--fix` repairs unsigned legacy ledger ID collisions; signed history is never rewritten |
-| `torchpass ledger keygen\|trust\|export-public\|verify` | Generate a local Ed25519 signer, import/export trusted public keys, and verify signed events |\n| `torchpass log` | Ledger history |
+| `torchpass ledger keygen / trust / export-public / verify` | Generate a local Ed25519 signer, import/export trusted public keys, and verify signed events |
+| `torchpass log` | Ledger history |
 | `torchpass search <query>` | v1.3: BM25 retrieval over repo files (`--top`, `--glob`, `--json`). Without a query: filtered ledger search (`--task`, `--type`, `--last`, `--limit`, `--offset`) |
 | `torchpass next` | v1.3: deterministic scheduler — next eligible task (deps done, no area conflict with in-flight work) |
 | `torchpass lease take\|release\|list` | v1.3: exclusive area leases with TTL (`lease_acquired` / `lease_released` events; expiry recomputed by replay) |
@@ -149,7 +150,7 @@ Worker branches append ledger events, and `project-memory/ledger.jsonl` carries 
 ```bash
 git merge worker-a --no-edit
 torchpass doctor        # exit 3: E_DUPLICATE_EVENT_ID / E_NON_INCREASING_ID
-torchpass doctor --fix  # renumber events, remap colliding claim/run IDs,
+torchpass doctor --fix  # repair unsigned legacy merges; signed history is never rewritten
                     # append a ledger_repaired audit event
 torchpass doctor        # clean; ID allocation continues from the repaired tail
 ```
