@@ -133,6 +133,20 @@ describe('Stage 5: torchpass mcp (stdio JSON-RPC)', () => {
     expect(search?.result?.content?.[0]?.text).toContain('total: 0');
   });
 
+  it('keeps MCP status inspection from rewriting STATE.md', async () => {
+    const statePath = path.join(repoDir, 'project-memory', 'STATE.md');
+    const original = '<!-- baton:generated -->\noperator-owned snapshot marker\n<!-- /baton:generated -->\n';
+    await writeFile(statePath, original);
+
+    const [response] = await mcpExchange(repoDir, [
+      { jsonrpc: '2.0', id: 30, method: 'tools/call', params: { name: 'status', arguments: {} } },
+    ]);
+
+    expect(response.result?.isError).not.toBe(true);
+    expect(response.result?.content?.[0]?.text).toContain('No tasks');
+    expect(await readFile(statePath, 'utf8')).toBe(original);
+  });
+
   it('v1.3 tools: next_task, project_done, search_files, list_workers respond', async () => {
     const responses = await mcpExchange(repoDir, [
       { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'next_task', arguments: {} } },
