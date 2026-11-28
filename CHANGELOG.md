@@ -4,7 +4,7 @@
 
 **Command isolation:** Require the hardened Docker sandbox for worker-controlled command checks. Host command execution cannot be re-enabled by task, model, policy or CLI configuration. Container identity and cleanup are treated as part of the verification result. Docker remains a container boundary, not a VM boundary; the host kernel and daemon remain trusted.
 
-**MCP boundary:** Restrict MCP discovery and dispatch to a fixed 14-tool read-only allowlist. Unknown clients are denied by default and must be enrolled with a one-time credential and explicitly approved for bounded `mcp.read-only` access. Expiry, revocation, credential binding and ledger integrity are rechecked for protected operations.
+**MCP boundary:** Restrict MCP discovery and dispatch to a fixed 14-tool read-only allowlist. Unknown clients are denied by default and must be enrolled with a one-time credential and explicitly approved for bounded `mcp.read-only` access. Authority changes require fresh OS sudo authentication and exact interactive confirmation on supported Linux/macOS platforms. Expiry, revocation, credential binding and ledger integrity are rechecked for protected operations.
 
 **Worker environment:** Block secret-like parent environment variables from worker-controlled command environments, including variables explicitly listed for passthrough.
 
