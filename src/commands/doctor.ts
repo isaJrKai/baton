@@ -40,6 +40,10 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
 
   // 1. Check ledger parseability
   const { events, malformed } = await readLedger(repoRoot);
+  const hasSignedHistory = events.some(e => Object.prototype.hasOwnProperty.call(e, 'signature'));
+  const ledgerRepairHint = hasSignedHistory
+    ? 'Signed ledger history cannot be rewritten by doctor --fix; restore authentic signed events or reconcile the merge without rewriting signed entries'
+    : 'Run: torchpass doctor --fix (renumbers events, remaps claim/run IDs, and rebuilds the hash chain)';
   if (malformed.length > 0) {
     for (const m of malformed) {
       findings.push({
@@ -60,7 +64,7 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
         level: 'error',
         code: 'E_NON_INCREASING_ID',
         message: `ledger.jsonl: non-increasing ID ${e.id} after e-${String(lastId).padStart(6, '0')}`,
-        fix: 'Run: torchpass doctor --fix (renumbers events after a merged branch)',
+        fix: ledgerRepairHint,
       });
     }
     lastId = Math.max(lastId, num);
@@ -76,7 +80,7 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
         level: 'error',
         code: 'E_DUPLICATE_EVENT_ID',
         message: `ledger.jsonl: duplicate event ID ${e.id} (union merge of diverged branches?)`,
-        fix: 'Run: torchpass doctor --fix (renumbers events, remaps claim/run IDs)',
+        fix: ledgerRepairHint,
       });
     }
     seenIds.add(e.id);
@@ -96,7 +100,7 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
           level: 'error',
           code: 'E_LEDGER_CHAIN_BREAK',
           message: `ledger.jsonl: ${e.id} references prev_hash ${prev.slice(0, 12)}... which is not any earlier entry — the referenced entry was tampered with or reordered`,
-          fix: 'Run: torchpass doctor --fix (rebuilds the prev_hash chain; inspect the ledger history first)',
+          fix: ledgerRepairHint,
         });
       }
       seenHashes.add(eventHash(e));
