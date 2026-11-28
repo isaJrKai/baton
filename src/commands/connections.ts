@@ -1,7 +1,7 @@
 // Local MCP connection admission, credential enrollment and inventory.
 // MCP clientInfo is peer-asserted. A separate one-time bearer credential proves
 // possession of an operator-enrolled client secret, not the model vendor's identity.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { appendLedger, findLedgerChainBreak, nextEventId, readLedger } from '../io/ledger-file.js';
 import { withLock } from '../io/lock.js';
 import { hasActiveLedgerKey, verifyLedgerSignatures } from '../io/ledger-signing.js';
@@ -224,7 +224,9 @@ export async function mcpClientAdmission(
   if (!/^[A-Za-z0-9_-]{43}$/.test(bearerToken)) {
     return { allowed: false, status: 'BLOCKED', reason: 'connection credential has invalid format' };
   }
-  if (!row.credentialFingerprint || sha256Sync(bearerToken) !== row.credentialFingerprint) {
+  const suppliedFingerprint = Buffer.from(sha256Sync(bearerToken), 'hex');
+  const enrolledFingerprint = row.credentialFingerprint ? Buffer.from(row.credentialFingerprint, 'hex') : Buffer.alloc(0);
+  if (enrolledFingerprint.length !== suppliedFingerprint.length || !timingSafeEqual(suppliedFingerprint, enrolledFingerprint)) {
     return { allowed: false, status: 'BLOCKED', reason: 'connection credential does not match the enrolled client secret' };
   }
   if (row.status !== 'APPROVED' || !row.approvedUntil) {
