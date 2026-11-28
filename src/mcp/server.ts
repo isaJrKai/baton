@@ -378,7 +378,7 @@ async function callTool(name: string, args: unknown, repoRoot: string) {
     const outputBytes = Buffer.from(output, 'utf8');
     const maxOutputBytes = 256 * 1024;
     const text = outputBytes.length > maxOutputBytes
-      ? outputBytes.subarray(0, maxOutputBytes).toString('utf8') + '\\n\\n[Torchpass: response truncated at 256 KiB]'
+      ? outputBytes.subarray(0, maxOutputBytes).toString('utf8') + String.fromCharCode(10, 10) + '[Torchpass: response truncated at 256 KiB]'
       : output;
     return { content: [{ type: 'text', text }] };
   } catch (err) {
