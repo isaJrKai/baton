@@ -167,6 +167,21 @@ describe('Torchpass MCP connection admission', () => {
     expect(JSON.stringify(denials)).not.toContain('TORCHPASS_CONNECTION_TOKEN');
   });
 
+  it('deduplicates denial audit by request class rather than caller-supplied tool name', async () => {
+    const calls = Array.from({ length: 40 }, (_, index) => ({
+      jsonrpc: '2.0',
+      id: index + 2,
+      method: 'tools/call',
+      params: { name: \`attacker-chosen-tool-\${index}\`, arguments: {} },
+    }));
+    await mcpExchange(repoDir, [initializeRequest(), ...calls]);
+    const ledger = (await readFile(path.join(repoDir, 'project-memory/ledger.jsonl'), 'utf8'))
+      .split('\n').filter(Boolean).map(line => JSON.parse(line) as { type?: string; tool_name?: string });
+    const denials = ledger.filter(event => event.type === 'connection_denied' && event.tool_name !== undefined);
+    expect(denials).toHaveLength(1);
+    expect(denials[0]?.tool_name).toBe('attacker-chosen-tool-0');
+  });
+
   it('exposes only the fixed read-only allowlist after signed credential enrollment and approval', async () => {
     const approved = await prepareApprovedClient(repoDir);
     extraDirs.push(approved.configDir);
