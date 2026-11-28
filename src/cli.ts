@@ -39,6 +39,10 @@ import { generateLedgerKey, trustLedgerPublicKeyFile, exportActiveLedgerPublicKe
 import { harnessBuild } from './harness/build.js';
 import type { TargetTool } from './harness/types.js';
 
+// Capture the MCP bearer credential once and remove it before CLI hooks or child processes run.
+const MCP_CONNECTION_TOKEN = process.env.TORCHPASS_CONNECTION_TOKEN;
+delete process.env.TORCHPASS_CONNECTION_TOKEN;
+
 const program = new Command();
 program
   .name('torchpass')
@@ -809,7 +813,7 @@ program
   .description('run the local stdio MCP server; inspection is read-only, packet issuance and lease operations write local state')
   .action(async () => {
     try {
-      await runMcpServer(process.cwd());
+      await runMcpServer(process.cwd(), MCP_CONNECTION_TOKEN);
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR mcp: ${e.message}`);
