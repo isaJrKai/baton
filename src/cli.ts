@@ -851,10 +851,10 @@ connections
     }
   });
 
-// torchpass mcp — Stage 5 (Reach): Model Context Protocol server (stdio, read-only tools)
+// torchpass mcp — local stdio MCP server with default-deny, operator-approved read-only access
 program
   .command('mcp')
-  .description('run the local stdio MCP server; inspection is read-only, packet issuance and lease operations write local state')
+  .description('run the local stdio MCP server; clients must be enrolled and approved for the fixed read-only tool surface')
   .action(async () => {
     try {
       await runMcpServer(process.cwd(), MCP_CONNECTION_TOKEN);
