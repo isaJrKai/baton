@@ -131,6 +131,9 @@ function lastNLines(text: string, n: number): string {
  * the host kernel and Docker daemon remain trusted.
  */
 export function dockerWrap(argv: string[], worktree: string, image: string, containerName?: string): string[] {
+  if (!/^[A-Za-z0-9][A-Za-z0-9./:_-]*@sha256:[a-f0-9]{64}$/.test(image)) {
+    throw new Error('Docker image must be pinned by an immutable sha256 digest');
+  }
   const args = [
     'docker', 'run', '--rm', '--init',
     '--network=none',
