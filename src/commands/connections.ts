@@ -258,8 +258,8 @@ export async function recordMcpClientDenied(
     connection_id: identity.connectionId,
     fingerprint: identity.fingerprint,
     method,
-    reason: reason.replace(/[\\x00-\\x1f\\x7f-\\x9f]/g, ' ').slice(0, 300),
-    ...(toolName ? { tool_name: toolName.replace(/[\\x00-\\x1f\\x7f-\\x9f]/g, '').slice(0, 128) } : {}),
+    reason: reason.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, 300),
+    ...(toolName ? { tool_name: toolName.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 128) } : {}),
   });
 }
 
