@@ -121,6 +121,8 @@ function lastNLines(text: string, n: number): string {
   return lines.slice(-n).join('\n');
 }
 
+const TORCHPASS_CONTAINER_NAME = /^torchpass-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 /**
  * Hardened Docker invocation for check commands.
  *
@@ -133,6 +135,9 @@ function lastNLines(text: string, n: number): string {
 export function dockerWrap(argv: string[], worktree: string, image: string, containerName?: string): string[] {
   if (!/^[A-Za-z0-9][A-Za-z0-9./:_-]*@sha256:[a-f0-9]{64}$/.test(image)) {
     throw new Error('Docker image must be pinned by an immutable sha256 digest');
+  }
+  if (containerName && !TORCHPASS_CONTAINER_NAME.test(containerName)) {
+    throw new Error('Docker container name must use a Torchpass-generated UUID identity');
   }
   const args = [
     'docker', 'run', '--rm', '--init',
@@ -178,7 +183,7 @@ export function dockerWrap(argv: string[], worktree: string, image: string, cont
  * Missing containers are already-clean; every other failure is surfaced.
  */
 export async function removeDockerContainer(containerName: string, cwd: string): Promise<void> {
-  if (!/^torchpass-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(containerName)) {
+  if (!TORCHPASS_CONTAINER_NAME.test(containerName)) {
     throw new Error('refusing to remove a container without a Torchpass UUID identity');
   }
   const identity = await run([
