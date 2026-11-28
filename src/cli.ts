@@ -3,6 +3,8 @@
 // v1.1.1: 14 P0 changes applied.
 
 import { Command } from 'commander';
+import { createInterface } from 'node:readline/promises';
+import { approveMcpConnection, enrollMcpClient, formatConnectionInventory, loadConnectionInventory, revokeMcpConnection } from './commands/connections.js';
 import { TORCHPASS_VERSION } from './version.js';
 import { init } from './commands/init.js';
 import { bnCheck } from './commands/bn.js';
@@ -715,6 +717,89 @@ program
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR search: ${e.message}`);
       process.exit(e.exitCode ?? 1);
+    }
+  });
+
+// torchpass connections — local operator-only MCP admission controls.
+const connections = program.command('connections').description('inspect and control admitted MCP clients');
+
+async function requireConnectionConfirmation(action: 'ENROLL' | 'APPROVE' | 'REVOKE', connectionId: string): Promise<void> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new Error('this authority-changing action requires an interactive local terminal; no non-interactive approval is available');
+  }
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const required = `${action} ${connectionId}`;
+    const answer = await rl.question(`Type exactly "${required}" to continue: `);
+    if (answer !== required) throw new Error('confirmation did not match; no change was made');
+  } finally {
+    rl.close();
+  }
+}
+
+connections
+  .command('list')
+  .description('list observed MCP clients, trust status, fingerprints and integrity warnings')
+  .option('--json', 'machine-readable inventory')
+  .action(async (opts: { json?: boolean }) => {
+    try {
+      const inventory = await loadConnectionInventory(process.cwd());
+      if (opts.json) console.log(JSON.stringify(inventory, null, 2));
+      else console.log(formatConnectionInventory(inventory));
+      if (inventory.integrityIssues.length > 0) process.exit(7);
+    } catch (err) {
+      console.error('ERROR connections list: ' + (err as Error).message);
+      process.exit(7);
+    }
+  });
+
+connections
+  .command('enroll <connection-id>')
+  .description('create a one-time MCP client credential; requires a local signing key and typed confirmation')
+  .requiredOption('--reason <reason>', 'why this exact MCP client is being enrolled')
+  .action(async (connectionId: string, opts: { reason: string }) => {
+    try {
+      await requireConnectionConfirmation('ENROLL', connectionId);
+      const result = await enrollMcpClient(process.cwd(), connectionId, opts.reason);
+      console.log('Credential enrolled. The plaintext token is shown once; store it only in this MCP server process environment.');
+      console.log('  TORCHPASS_CONNECTION_TOKEN=' + result.token);
+      console.log('  Credential fingerprint: ' + result.credentialFingerprint);
+      console.log('Do not paste this token into prompts, source control, logs, or project-memory files.');
+    } catch (err) {
+      console.error('ERROR connections enroll: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+connections
+  .command('approve <connection-id>')
+  .description('approve only the fixed MCP read-only tool set for a bounded period')
+  .requiredOption('--reason <reason>', 'why this exact MCP client needs read-only access')
+  .option('--ttl-hours <hours>', 'approval lifetime, integer 1..24 (default 8)', '8')
+  .action(async (connectionId: string, opts: { reason: string; ttlHours: string }) => {
+    try {
+      await requireConnectionConfirmation('APPROVE', connectionId);
+      const ttlHours = Number(opts.ttlHours);
+      const result = await approveMcpConnection(process.cwd(), connectionId, opts.reason, ttlHours);
+      console.log(`MCP read-only approval active for ${connectionId} until ${result.expiresAt}`);
+    } catch (err) {
+      console.error('ERROR connections approve: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+connections
+  .command('revoke <connection-id>')
+  .description('revoke an MCP client immediately')
+  .requiredOption('--reason <reason>', 'why this MCP client is being revoked')
+  .action(async (connectionId: string, opts: { reason: string }) => {
+    try {
+      await requireConnectionConfirmation('REVOKE', connectionId);
+      await revokeMcpConnection(process.cwd(), connectionId, opts.reason);
+      console.log(`MCP connection revoked: ${connectionId}`);
+    } catch (err) {
+      console.error('ERROR connections revoke: ' + (err as Error).message);
+      process.exit(1);
     }
   });
 
