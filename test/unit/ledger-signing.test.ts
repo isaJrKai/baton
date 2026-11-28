@@ -133,6 +133,8 @@ describe('Ed25519 ledger signing', () => {
     await expect(
       appendLedgerBatch(repoDir, [event('e-000002', 'task_unlocked', { task: 'T-0001', reason: 'must refuse' }) as never]),
     ).rejects.toThrow('hash chain is broken');
+    const doctorResult = await doctor(repoDir);
+    expect(doctorResult.findings.some(f => f.code === 'E_LEDGER_CHAIN_BREAK')).toBe(true);
   });
 
   it('refuses to append after malformed ledger lines instead of silently extending partial history', async () => {
