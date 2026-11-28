@@ -93,18 +93,23 @@ async function checkedLedger(repoRoot: string): Promise<LedgerEvent[]> {
   return loaded.events;
 }
 
+// Caller must already hold the repository lock. This keeps the ledger
+// integrity check, append, and post-append verification in one critical section.
+async function appendConnectionEventUnlocked(repoRoot: string, fields: Record<string, unknown>): Promise<void> {
+  await checkedLedger(repoRoot);
+  const id = await nextEventId(repoRoot);
+  await appendLedger(repoRoot, {
+    v: 1,
+    id,
+    ts: new Date().toISOString(),
+    ...fields,
+  } as LedgerEvent);
+  await checkedLedger(repoRoot);
+}
+
+// Use this wrapper only when the caller does not already hold the repository lock.
 async function appendConnectionEvent(repoRoot: string, fields: Record<string, unknown>): Promise<void> {
-  await withLock(repoRoot, async () => {
-    await checkedLedger(repoRoot);
-    const id = await nextEventId(repoRoot);
-    await appendLedger(repoRoot, {
-      v: 1,
-      id,
-      ts: new Date().toISOString(),
-      ...fields,
-    } as LedgerEvent);
-    await checkedLedger(repoRoot);
-  });
+  await withLock(repoRoot, () => appendConnectionEventUnlocked(repoRoot, fields));
 }
 
 export async function recordMcpClientSeen(repoRoot: string, identity: McpClientIdentity): Promise<void> {
@@ -118,7 +123,7 @@ export async function recordMcpClientSeen(repoRoot: string, identity: McpClientI
       && Date.now() - Date.parse(previous.lastSeen) < 5 * 60 * 1000) {
       return; // avoid growing the signed ledger on every MCP process restart
     }
-    await appendConnectionEvent(repoRoot, {
+    await appendConnectionEventUnlocked(repoRoot, {
       type: 'connection_seen',
       connection_id: identity.connectionId,
       fingerprint: identity.fingerprint,
@@ -330,7 +335,7 @@ export async function enrollMcpClient(
     if (!row || row.status === 'SUSPICIOUS') throw new Error('connection must be observed and non-suspicious before enrollment');
     const token = randomBytes(32).toString('base64url');
     const credentialFingerprint = sha256Sync(token);
-    await appendConnectionEvent(repoRoot, {
+    await appendConnectionEventUnlocked(repoRoot, {
       type: 'connection_credential_set',
       connection_id: row.connectionId,
       fingerprint: row.fingerprint,
@@ -358,7 +363,7 @@ export async function approveMcpConnection(
       throw new Error('connection must be observed and credential-enrolled before approval');
     }
     const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000).toISOString();
-    await appendConnectionEvent(repoRoot, {
+    await appendConnectionEventUnlocked(repoRoot, {
       type: 'connection_approved',
       connection_id: row.connectionId,
       fingerprint: row.fingerprint,
@@ -383,7 +388,7 @@ export async function revokeMcpConnection(repoRoot: string, connectionId: string
     if (inventory.integrityIssues.length > 0) throw new Error(`cannot revoke while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
     const row = inventory.rows.find(r => r.connectionId === connectionId);
     if (!row) throw new Error(`unknown MCP connection: ${connectionId}`);
-    await appendConnectionEvent(repoRoot, {
+    await appendConnectionEventUnlocked(repoRoot, {
       type: 'connection_revoked',
       connection_id: row.connectionId,
       fingerprint: row.fingerprint,
