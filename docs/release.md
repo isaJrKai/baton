@@ -19,7 +19,7 @@ Torchpass is distributed as a local-first CLI. The dashboard is generated on the
    - Workflow filename: `publish.yml`
    - Environment: leave blank (the workflow does not use a GitHub environment).
    - Permit staged publishing. Do not grant direct publishing unless there is a separate reason to bypass the staging review.
-4. Merge the release-preparation change to `main`, then create and push the matching tag `v1.7.0` from a commit reachable from `main`.
+4. Merge the release-preparation changes to `main`, set the package and lockfile to the approved next semantic version, then create and push the matching `v<version>` tag from a commit reachable from `main`. Do not reuse `v1.7.0` for this security release.
 5. GitHub Actions validates the tag/version, ancestry, lockfile install, full preflight, package contents and an installed CLI smoke test. It then runs `npm stage publish` using short-lived OIDC credentials.
 6. Review the staged package and approve it with npm 2FA. The staged workflow intentionally does not make a public release without that maintainer approval.
 
