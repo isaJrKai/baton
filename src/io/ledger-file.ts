@@ -11,6 +11,7 @@ import path from 'node:path';
 import { withLock } from './lock.js';
 import { sha256Sync } from './hash.js';
 import type { LedgerEvent } from '../core/schemas.js';
+import { hasActiveLedgerKey, signLedgerEntry } from './ledger-signing.js';
 
 const LEDGER_PATH = 'project-memory/ledger.jsonl';
 const MAX_LINE_BYTES = 64 * 1024;
@@ -28,17 +29,6 @@ function ledgerFile(repoRoot: string): string {
 export function eventHash(event: LedgerEvent): string {
   const { prev_hash: _ignored, ...rest } = event as LedgerEvent & { prev_hash?: string };
   return sha256Sync(JSON.stringify(rest));
-}
-
-/**
- * v1.3.2 P3: computed hash of the last valid event in the ledger file, or ''
- * when the ledger is empty (genesis). Malformed tail lines are ignored —
- * doctor reports them separately.
- */
-async function tailHash(repoRoot: string): Promise<string> {
-  const { events } = await readLedger(repoRoot);
-  const last = events[events.length - 1];
-  return last ? eventHash(last) : '';
 }
 
 /**
@@ -86,15 +76,25 @@ export async function rewriteLedger(repoRoot: string, events: LedgerEvent[]): Pr
  * the ledger is empty).
  */
 export async function appendLedger(repoRoot: string, event: LedgerEvent): Promise<void> {
-  const raw = JSON.stringify(event) + '\n';
-  if (Buffer.byteLength(raw) > MAX_LINE_BYTES) {
-    throw new Error(`ledger line exceeds 64KB: ${event.id}`);
+  if ((event as LedgerEvent & { signature?: unknown }).signature) {
+    throw new Error('ledger event signatures are assigned by Torchpass and cannot be supplied by a caller');
   }
   await mkdir(path.dirname(ledgerFile(repoRoot)), { recursive: true });
   await withLock(repoRoot, async () => {
-    const parent = await tailHash(repoRoot);
-    const entry = { ...event, prev_hash: parent } as LedgerEvent;
+    const current = await readLedger(repoRoot);
+    const hasSignedHistory = current.events.some(e => Boolean((e as LedgerEvent & { signature?: unknown }).signature));
+    const signingEnabled = await hasActiveLedgerKey();
+    if (hasSignedHistory && !signingEnabled) {
+      throw new Error('this ledger already contains signed entries; an active signing key is required to prevent unsigned downgrade');
+    }
+    const last = current.events[current.events.length - 1];
+    const parent = last ? eventHash(last) : '';
+    const unsigned = { ...event, prev_hash: parent } as LedgerEvent;
+    const entry = signingEnabled ? await signLedgerEntry(unsigned) : unsigned;
     const line = JSON.stringify(entry) + '\n';
+    if (Buffer.byteLength(line) > MAX_LINE_BYTES) {
+      throw new Error(`ledger line exceeds 64KB after signing: ${event.id}`);
+    }
     const fh = await open(ledgerFile(repoRoot), 'a');
     try {
       await fh.writeFile(line);
@@ -111,21 +111,33 @@ export async function appendLedger(repoRoot: string, event: LedgerEvent): Promis
  */
 export async function appendLedgerBatch(repoRoot: string, events: LedgerEvent[]): Promise<void> {
   if (events.length === 0) return;
+  if (events.some(e => Boolean((e as LedgerEvent & { signature?: unknown }).signature))) {
+    throw new Error('ledger event signatures are assigned by Torchpass and cannot be supplied by a caller');
+  }
   await mkdir(path.dirname(ledgerFile(repoRoot)), { recursive: true });
   await withLock(repoRoot, async () => {
-    let parent = await tailHash(repoRoot);
-    const lines = events.map(e => {
-      const entry = { ...e, prev_hash: parent } as LedgerEvent;
+    const current = await readLedger(repoRoot);
+    const hasSignedHistory = current.events.some(e => Boolean((e as LedgerEvent & { signature?: unknown }).signature));
+    const signingEnabled = await hasActiveLedgerKey();
+    if (hasSignedHistory && !signingEnabled) {
+      throw new Error('this ledger already contains signed entries; an active signing key is required to prevent unsigned downgrade');
+    }
+    const last = current.events[current.events.length - 1];
+    let parent = last ? eventHash(last) : '';
+    const lines: string[] = [];
+    for (const event of events) {
+      const unsigned = { ...event, prev_hash: parent } as LedgerEvent;
+      const entry = signingEnabled ? await signLedgerEntry(unsigned) : unsigned;
       parent = eventHash(entry);
       const line = JSON.stringify(entry) + '\n';
       if (Buffer.byteLength(line) > MAX_LINE_BYTES) {
-        throw new Error(`ledger line exceeds 64KB: ${e.id}`);
+        throw new Error(`ledger line exceeds 64KB after signing: ${event.id}`);
       }
-      return line;
-    }).join('');
+      lines.push(line);
+    }
     const fh = await open(ledgerFile(repoRoot), 'a');
     try {
-      await fh.writeFile(lines);
+      await fh.writeFile(lines.join(''));
       await fh.sync();
     } finally {
       await fh.close();
