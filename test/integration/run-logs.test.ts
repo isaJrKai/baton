@@ -77,7 +77,7 @@ async function setupTaskWithCmd(repoDir: string, taskId: string, cmdRun: string,
   const policyPath = path.join(repoDir, '.baton/policy.yml');
   let policyText = await readFile(policyPath, 'utf8');
   policyText = policyText.replace(/timeout_seconds: \d+/, `timeout_seconds: ${timeoutSeconds}`);
-  policyText = policyText.replace('docker_image: ""', 'docker_image: "node:22-alpine"').replace('sandbox: none', 'sandbox: docker');
+  policyText = policyText.replace('docker_image: ""', `docker_image: "${process.env.TORCHPASS_DOCKER_IMAGE ?? ''}"`).replace('sandbox: none', 'sandbox: docker');
   // Add the command to allowlist
   policyText = policyText.replace(
     /^allowed_commands: \[\]/m,
