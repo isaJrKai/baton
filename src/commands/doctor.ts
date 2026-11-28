@@ -117,6 +117,13 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
         : 'Do not edit signed ledger history; restore the authentic event or recover the trusted signing key',
     });
   }
+  if (signatureReport.signedEvents === 0 && events.length > 0) {
+    findings.push({
+      level: 'warning',
+      code: 'W_LEDGER_UNSIGNED',
+      message: 'ledger has no Ed25519 signatures; run torchpass ledger keygen to sign future events (existing history will remain unsigned)',
+    });
+  }
   if (signatureReport.signedEvents > 0 && signatureReport.unsignedLegacyEvents > 0) {
     findings.push({
       level: 'warning',
