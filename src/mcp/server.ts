@@ -6,6 +6,7 @@
 // dispatch. Mutations are not reachable through this transport. Verify is never exposed.
 // Every call is runtime-schema-validated and re-authorized against the signed ledger.
 import * as readline from 'node:readline';
+import { Transform } from 'node:stream';
 import { packet } from '../commands/packet.js';
 import { taskList, taskShow } from '../commands/task.js';
 import { status, formatStatusOutput } from '../commands/status.js';
@@ -391,8 +392,61 @@ function writeMessage(obj: unknown): void {
   process.stdout.write(JSON.stringify(obj) + '\n');
 }
 
+const MAX_MCP_LINE_BYTES = 1024 * 1024;
+const OVERSIZED_MCP_LINE = Buffer.from('__TORCHPASS_OVERSIZED_LINE__\\n', 'utf8');
+
+class BoundedMcpInput extends Transform {
+  private parts: Buffer[] = [];
+  private byteLength = 0;
+  private discarding = false;
+
+  private addPiece(piece: Buffer): void {
+    if (this.discarding) return;
+    if (this.byteLength + piece.length > MAX_MCP_LINE_BYTES) {
+      this.parts = [];
+      this.byteLength = 0;
+      this.discarding = true;
+      return;
+    }
+    this.parts.push(Buffer.from(piece));
+    this.byteLength += piece.length;
+  }
+
+  private finishLine(): void {
+    if (this.discarding) this.push(OVERSIZED_MCP_LINE);
+    else if (this.parts.length > 0) this.push(Buffer.concat(this.parts));
+    this.parts = [];
+    this.byteLength = 0;
+    this.discarding = false;
+  }
+
+  override _transform(chunk: Buffer, _encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
+    let offset = 0;
+    for (let index = 0; index < chunk.length; index++) {
+      if (chunk[index] === 0x0a) {
+        this.addPiece(chunk.subarray(offset, index + 1));
+        this.finishLine();
+        offset = index + 1;
+      }
+    }
+    if (offset < chunk.length) this.addPiece(chunk.subarray(offset));
+    callback();
+  }
+
+  override _flush(callback: (error?: Error | null) => void): void {
+    if (this.discarding) this.push(Buffer.from('__TORCHPASS_OVERSIZED_LINE__', 'utf8'));
+    else if (this.parts.length > 0) this.push(Buffer.concat(this.parts));
+    this.parts = [];
+    this.byteLength = 0;
+    this.discarding = false;
+    callback();
+  }
+}
+
 export async function runMcpServer(repoRoot: string, connectionToken?: string): Promise<void> {
-  const rl = readline.createInterface({ input: process.stdin, terminal: false });
+  const boundedInput = new BoundedMcpInput();
+  process.stdin.pipe(boundedInput);
+  const rl = readline.createInterface({ input: boundedInput, terminal: false });
   let toolQueue: Promise<void> = Promise.resolve();
   let pending = 0;
   let closed = false;
