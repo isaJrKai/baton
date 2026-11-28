@@ -131,6 +131,22 @@ describe('Torchpass MCP connection admission', () => {
     expect(invalid[0]?.error?.code).toBe(-32603);
   });
 
+  it('rejects oversized JSON-RPC lines before parsing them', async () => {
+    const oversized = {
+      jsonrpc: '2.0',
+      id: 99,
+      method: 'initialize',
+      params: {
+        protocolVersion: PROTOCOL_VERSION,
+        clientInfo: { name: 'Oversized Client', version: '1.0.0' },
+        unused: 'x'.repeat(1024 * 1024 + 64),
+      },
+    };
+    const responses = await mcpExchange(repoDir, [oversized]);
+    expect(responses).toHaveLength(1);
+    expect(responses[0]?.error?.code).toBe(-32700);
+  });
+
   it('denies unknown clients by default, including direct tools/call requests', async () => {
     const responses = await mcpExchange(repoDir, [
       initializeRequest(),
