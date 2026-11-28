@@ -108,15 +108,26 @@ async function appendConnectionEvent(repoRoot: string, fields: Record<string, un
 }
 
 export async function recordMcpClientSeen(repoRoot: string, identity: McpClientIdentity): Promise<void> {
-  await appendConnectionEvent(repoRoot, {
-    type: 'connection_seen',
-    connection_id: identity.connectionId,
-    fingerprint: identity.fingerprint,
-    connection_type: 'mcp_client',
-    client_name: identity.name,
-    client_version: identity.version,
-    protocol_version: identity.protocolVersion,
-    identity_source: 'peer_asserted_mcp_client_info',
+  await withLock(repoRoot, async () => {
+    const inventory = await loadConnectionInventoryUnlocked(repoRoot);
+    if (inventory.integrityIssues.length > 0) {
+      throw new Error(`cannot record MCP connection while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
+    }
+    const previous = inventory.rows.find(row => row.connectionId === identity.connectionId);
+    if (previous?.fingerprint === identity.fingerprint
+      && Date.now() - Date.parse(previous.lastSeen) < 5 * 60 * 1000) {
+      return; // avoid growing the signed ledger on every MCP process restart
+    }
+    await appendConnectionEvent(repoRoot, {
+      type: 'connection_seen',
+      connection_id: identity.connectionId,
+      fingerprint: identity.fingerprint,
+      connection_type: 'mcp_client',
+      client_name: identity.name,
+      client_version: identity.version,
+      protocol_version: identity.protocolVersion,
+      identity_source: 'peer_asserted_mcp_client_info',
+    });
   });
 }
 
