@@ -364,7 +364,7 @@ function validateToolArguments(tool: ToolDef, raw: unknown): Record<string, unkn
   return args;
 }
 
-async function callTool(name: string, args: Record<string, unknown>, repoRoot: string) {
+async function callTool(name: string, args: unknown, repoRoot: string) {
   if (!READ_ONLY_TOOLS.has(name)) {
     return { content: [{ type: 'text', text: `blocked by Torchpass MCP policy: ${name} is not in the fixed read-only allowlist` }], isError: true };
   }
@@ -374,7 +374,12 @@ async function callTool(name: string, args: Record<string, unknown>, repoRoot: s
   }
   try {
     const validatedArgs = validateToolArguments(tool, args);
-    const text = await tool.handler(validatedArgs, repoRoot);
+    const output = await tool.handler(validatedArgs, repoRoot);
+    const outputBytes = Buffer.from(output, 'utf8');
+    const maxOutputBytes = 256 * 1024;
+    const text = outputBytes.length > maxOutputBytes
+      ? outputBytes.subarray(0, maxOutputBytes).toString('utf8') + '\\n\\n[Torchpass: response truncated at 256 KiB]'
+      : output;
     return { content: [{ type: 'text', text }] };
   } catch (err) {
     const e = err as Error & { exitCode?: number };
@@ -490,10 +495,9 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
         return;
       case 'tools/call': {
         const params = req.params ?? {};
-        const name = String(params.name ?? '');
-        const rawArgs = params.arguments ?? {};
-        const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)
-          ? rawArgs as Record<string, unknown>
+        const name = typeof params.name === 'string' ? params.name.slice(0, 128) : '';
+        const args = Object.prototype.hasOwnProperty.call(params, 'arguments')
+          ? params.arguments
           : {};
         enqueue(id, async () => {
           const guarded = clientIdentity
