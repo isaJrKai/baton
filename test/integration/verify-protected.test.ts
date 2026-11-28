@@ -27,7 +27,7 @@ execution:
   mode: local
   acknowledged: true
   timeout_seconds: 60
-  docker_image: "node:22-alpine"
+  docker_image: "${process.env.TORCHPASS_DOCKER_IMAGE ?? ''}"
   sandbox: docker
 allowed_commands:
   - "node test/check.js"
