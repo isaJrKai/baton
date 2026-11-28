@@ -178,7 +178,6 @@ describe('Stage 2: verify engine', () => {
     let policyText = await readFile(policyPath, 'utf8');
     policyText = policyText
       .replace('  acknowledged: false', '  acknowledged: true')
-      .replace('  sandbox: none', '  sandbox: none\n  allow_unsafe_high_risk: false')
       .replace('allowed_commands: []', 'allowed_commands:\n  - "node *"');
     await writeFile(policyPath, policyText);
     execSync('git add -A && git commit -m "allow node command checks"', { cwd: repoDir, stdio: 'pipe' });
@@ -198,7 +197,7 @@ describe('Stage 2: verify engine', () => {
     execSync('git add -A && git commit -m "task ready"', { cwd: repoDir, stdio: 'pipe' });
     execSync('git checkout -b torchpass/T-0001-high-risk', { cwd: repoDir, stdio: 'pipe' });
     await mkdir(path.join(repoDir, 'src/api'), { recursive: true });
-    await writeFile(path.join(repoDir, 'src/api/handler.ts'), 'export const x = 1;\\n');
+    await writeFile(path.join(repoDir, 'src/api/handler.ts'), 'export const x = 1;\n');
     execSync('git add -A && git commit -m "worker output"', { cwd: repoDir, stdio: 'pipe' });
     const head = execSync('git rev-parse HEAD', { cwd: repoDir, encoding: 'utf8' }).trim();
 
