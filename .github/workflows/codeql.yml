@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       # Analysis and artifact export need repository read access only.
+      actions: read
       contents: read
       packages: read
     steps:
