@@ -24,7 +24,7 @@ import { gate } from '../commands/gate.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { TORCHPASS_VERSION } from '../version.js';
-import { identifyMcpClient, mcpClientAdmission, recordMcpClientSeen, type McpClientIdentity } from '../commands/connections.js';
+import { identifyMcpClient, mcpClientAdmission, recordMcpClientDenied, recordMcpClientSeen, type McpClientIdentity } from '../commands/connections.js';
 
 const SERVER_VERSION = TORCHPASS_VERSION;
 const DEFAULT_PROTOCOL_VERSION = '2025-06-18';
@@ -342,6 +342,7 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
   let pending = 0;
   let closed = false;
   let clientIdentity: McpClientIdentity | null = null;
+  const loggedDenials = new Set<string>();
 
   const maybeExit = () => {
     if (closed && pending === 0) process.exit(0);
@@ -360,6 +361,22 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
         pending--;
         maybeExit();
       });
+  };
+
+  const auditDenial = async (method: 'tools/list' | 'tools/call', reason: string, toolName?: string) => {
+    if (!clientIdentity) {
+      process.stderr.write(`[Torchpass] denied MCP ${method}: no registered client identity\n`);
+      return;
+    }
+    const key = `${clientIdentity.connectionId}:${method}:${reason}:${toolName ?? ''}`;
+    if (loggedDenials.has(key)) return;
+    loggedDenials.add(key);
+    try {
+      await recordMcpClientDenied(repoRoot, clientIdentity, method, reason, toolName);
+    } catch (err) {
+      // Access remains denied. Report the audit persistence failure out-of-band.
+      process.stderr.write(`[Torchpass] MCP denial audit failed: ${(err as Error).message}\n`);
+    }
   };
 
   const admission = async () => {
@@ -423,6 +440,7 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
       case 'tools/list':
         enqueue(id, async () => {
           const decision = await admission();
+          if (!decision.allowed) await auditDenial('tools/list', decision.reason);
           writeMessage({
             jsonrpc: '2.0',
             id,
@@ -442,6 +460,7 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
         enqueue(id, async () => {
           const decision = await admission();
           if (!decision.allowed) {
+            await auditDenial('tools/call', decision.reason, name);
             writeMessage({
               jsonrpc: '2.0',
               id,
@@ -451,6 +470,9 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
               },
             });
             return;
+          }
+          if (!READ_ONLY_TOOLS.has(name)) {
+            await auditDenial('tools/call', 'tool is not in the fixed read-only allowlist', name);
           }
           const result = await callTool(name, args, repoRoot);
           writeMessage({ jsonrpc: '2.0', id, result });
