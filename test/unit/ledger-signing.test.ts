@@ -124,6 +124,17 @@ describe('Ed25519 ledger signing', () => {
     ).rejects.toThrow('hash chain is broken');
   });
 
+  it('rejects non-string prev_hash values on append', async () => {
+    const invalid = { ...event('e-000001', 'task_locked', { task: 'T-0001' }), prev_hash: 42 };
+    await writeFile(path.join(repoDir, 'project-memory', 'ledger.jsonl'), JSON.stringify(invalid) + '\n');
+    await expect(
+      appendLedger(repoDir, event('e-000002', 'task_unlocked', { task: 'T-0001', reason: 'must refuse' }) as never),
+    ).rejects.toThrow('hash chain is broken');
+    await expect(
+      appendLedgerBatch(repoDir, [event('e-000002', 'task_unlocked', { task: 'T-0001', reason: 'must refuse' }) as never]),
+    ).rejects.toThrow('hash chain is broken');
+  });
+
   it('refuses to append after malformed ledger lines instead of silently extending partial history', async () => {
     await writeFile(path.join(repoDir, 'project-memory', 'ledger.jsonl'), '{"broken":\n');
     await expect(
