@@ -75,8 +75,11 @@ jobs:
         run: docker pull node:22-alpine
       - name: Typecheck
         run: npm run typecheck
-      - name: Exercise real sandbox twice
-        run: npx vitest run test/integration/docker-sandbox.test.ts && npx vitest run test/integration/docker-sandbox.test.ts
+      - name: Exercise Docker sandbox and worker-command integration twice
+        run: |
+          npx vitest run test/integration/docker-sandbox.test.ts
+          npx vitest run test/integration/cmd-argv.test.ts test/integration/run-logs.test.ts test/integration/spec68-missing.test.ts test/integration/verify-protected.test.ts
+          npx vitest run test/integration/docker-sandbox.test.ts
         env:
           TORCHPASS_DOCKER_TESTS: '1'
 
