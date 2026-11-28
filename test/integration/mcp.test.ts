@@ -172,7 +172,7 @@ describe('Torchpass MCP connection admission', () => {
       jsonrpc: '2.0',
       id: index + 2,
       method: 'tools/call',
-      params: { name: \`attacker-chosen-tool-\${index}\`, arguments: {} },
+      params: { name: 'attacker-chosen-tool-' + index, arguments: {} },
     }));
     await mcpExchange(repoDir, [initializeRequest(), ...calls]);
     const ledger = (await readFile(path.join(repoDir, 'project-memory/ledger.jsonl'), 'utf8'))
