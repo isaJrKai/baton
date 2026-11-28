@@ -198,7 +198,7 @@ export async function exportActiveLedgerPublicKey(outputPath: string): Promise<{
 export async function signLedgerEntry<T extends LedgerEvent>(entry: T): Promise<T> {
   const signer = await activeSigner();
   if (!signer) throw new Error('no active ledger signing key');
-  if ((entry as T & { signature?: LedgerSignature }).signature) {
+  if (Object.prototype.hasOwnProperty.call(entry, 'signature')) {
     throw new Error('ledger event signature is assigned by Torchpass and cannot be supplied by a caller');
   }
   const value = sign(null, signaturePayload(entry), signer.privateKey).toString('base64');
@@ -230,8 +230,9 @@ export async function verifyLedgerSignatures(events: LedgerEvent[]): Promise<Led
 
   for (const event of events) {
     const record = event as LedgerEvent & { signature?: LedgerSignature };
+    const hasSignatureField = Object.prototype.hasOwnProperty.call(record, 'signature');
     const signature = record.signature;
-    if (!signature) {
+    if (!hasSignatureField) {
       if (signingStarted) {
         report.issues.push({
           code: 'E_LEDGER_UNSIGNED_AFTER_SIGNING',
@@ -246,7 +247,7 @@ export async function verifyLedgerSignatures(events: LedgerEvent[]): Promise<Led
 
     signingStarted = true;
     report.signedEvents++;
-    if (signature.algorithm !== 'Ed25519' || typeof signature.key_id !== 'string' || typeof signature.value !== 'string') {
+    if (!signature || typeof signature !== 'object' || Array.isArray(signature) || signature.algorithm !== 'Ed25519' || typeof signature.key_id !== 'string' || typeof signature.value !== 'string') {
       report.issues.push({
         code: 'E_LEDGER_SIGNATURE_INVALID',
         eventId: event.id,
