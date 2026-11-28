@@ -102,6 +102,32 @@ describe('Ed25519 ledger signing', () => {
     expect(doctorResult.findings.some(f => f.code === 'E_LEDGER_SIGNATURE_INVALID')).toBe(true);
   });
 
+  it('refuses to extend a hash-chain-broken ledger through either append path', async () => {
+    await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001', title: 'original' }) as never);
+    await appendLedger(repoDir, event('e-000002', 'task_unlocked', { task: 'T-0001', reason: 'second' }) as never);
+    const file = path.join(repoDir, 'project-memory', 'ledger.jsonl');
+    const { events } = await readLedger(repoDir);
+    const tamperedFirst = { ...events[0]!, title: 'tampered' };
+    await writeFile(file, JSON.stringify(tamperedFirst) + '\\n' + JSON.stringify(events[1]) + '\\n');
+
+    await expect(
+      appendLedger(repoDir, event('e-000003', 'task_unlocked', { task: 'T-0001', reason: 'must refuse' }) as never),
+    ).rejects.toThrow('hash chain is broken');
+    await expect(
+      appendLedgerBatch(repoDir, [event('e-000003', 'task_unlocked', { task: 'T-0001', reason: 'must refuse' }) as never]),
+    ).rejects.toThrow('hash chain is broken');
+  });
+
+  it('refuses to append after malformed ledger lines instead of silently extending partial history', async () => {
+    await writeFile(path.join(repoDir, 'project-memory', 'ledger.jsonl'), '{"broken":\n');
+    await expect(
+      appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never),
+    ).rejects.toThrow('malformed line');
+    await expect(
+      appendLedgerBatch(repoDir, [event('e-000001', 'task_locked', { task: 'T-0001' }) as never]),
+    ).rejects.toThrow('malformed line');
+  });
+
   it('requires the signer public key to be explicitly trusted on another machine', async () => {
     const generated = await generateLedgerKey();
     await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
