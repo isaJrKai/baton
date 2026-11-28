@@ -49,7 +49,7 @@ describe('MCP client identity and admission', () => {
     const c = identifyMcpClient({ name: 'ClientOne', version: '2.0' }, '2025-06-18');
     expect(a.fingerprint).toBe(b.fingerprint);
     expect(a.fingerprint).not.toBe(c.fingerprint);
-    expect(a.connectionId).toMatch(/^mcp_[a-f0-9]{20}$/);
+    expect(a.connectionId).toMatch(/^mcp_[a-f0-9]{64}$/);
   });
 
   it('denies by default, enrolls a one-time token, grants only bounded read-only access, then revokes', async () => {
