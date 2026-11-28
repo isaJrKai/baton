@@ -129,7 +129,7 @@ export async function appendLedger(repoRoot: string, event: LedgerEvent): Promis
  */
 export async function appendLedgerBatch(repoRoot: string, events: LedgerEvent[]): Promise<void> {
   if (events.length === 0) return;
-  if (events.some(e => Boolean((e as LedgerEvent & { signature?: unknown }).signature))) {
+  if (events.some(e => Object.prototype.hasOwnProperty.call(e, 'signature'))) {
     throw new Error('ledger event signatures are assigned by Torchpass and cannot be supplied by a caller');
   }
   await mkdir(path.dirname(ledgerFile(repoRoot)), { recursive: true });
