@@ -1,0 +1,147 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtemp, mkdir, readFile, rm, writeFile, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { appendLedger, appendLedgerBatch, eventHash, readLedger } from '../../src/io/ledger-file.js';
+import {
+  exportActiveLedgerPublicKey,
+  generateLedgerKey,
+  trustLedgerPublicKeyFile,
+  verifyLedgerSignatures,
+} from '../../src/io/ledger-signing.js';
+import { doctor, doctorFix } from '../../src/commands/doctor.js';
+
+type AnyEvent = Record<string, unknown> & { id: string; type: string; ts: string; v: number };
+
+function event(id: string, type: string, extra: Record<string, unknown> = {}): AnyEvent {
+  return { v: 1, id, ts: '2026-11-28T00:00:00.000Z', type, ...extra };
+}
+
+describe('Ed25519 ledger signing', () => {
+  let configDir: string;
+  let repoDir: string;
+  const previousConfigDir = process.env.TORCHPASS_CONFIG_DIR;
+
+  beforeEach(async () => {
+    configDir = await mkdtemp(path.join(tmpdir(), 'torchpass-signing-config-'));
+    repoDir = await mkdtemp(path.join(tmpdir(), 'torchpass-signing-repo-'));
+    process.env.TORCHPASS_CONFIG_DIR = configDir;
+    await mkdir(path.join(repoDir, 'project-memory'), { recursive: true });
+    await mkdir(path.join(repoDir, '.baton'), { recursive: true });
+  });
+
+  afterEach(async () => {
+    if (previousConfigDir === undefined) delete process.env.TORCHPASS_CONFIG_DIR;
+    else process.env.TORCHPASS_CONFIG_DIR = previousConfigDir;
+    await rm(configDir, { recursive: true, force: true });
+    await rm(repoDir, { recursive: true, force: true });
+  });
+
+  it('generates an Ed25519 keypair outside the repository with a private key restricted to the user', async () => {
+    const generated = await generateLedgerKey();
+    expect(generated.keyId).toMatch(/^[a-f0-9]{64}$/);
+    expect(generated.privateKeyPath).toContain(configDir);
+    expect(generated.privateKeyPath).not.toContain(repoDir);
+    const privateInfo = await stat(generated.privateKeyPath);
+    if (process.platform !== 'win32') expect(privateInfo.mode & 0o777).toBe(0o600);
+    expect(await readFile(generated.publicKeyPath, 'utf8')).toContain('BEGIN PUBLIC KEY');
+    await expect(generateLedgerKey()).rejects.toThrow('already exists');
+  });
+
+  it('signs new entries after key generation while retaining unsigned legacy history', async () => {
+    await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
+    await generateLedgerKey();
+    await appendLedger(repoDir, event('e-000002', 'task_unlocked', { task: 'T-0001', reason: 'test' }) as never);
+
+    const { events } = await readLedger(repoDir);
+    expect((events[0] as AnyEvent & { signature?: unknown }).signature).toBeUndefined();
+    expect((events[1] as AnyEvent & { signature?: { algorithm: string; key_id: string } }).signature?.algorithm).toBe('Ed25519');
+    expect((events[1] as AnyEvent & { signature?: { key_id: string } }).signature?.key_id).toMatch(/^[a-f0-9]{64}$/);
+
+    const report = await verifyLedgerSignatures(events);
+    expect(report.signedEvents).toBe(1);
+    expect(report.unsignedLegacyEvents).toBe(1);
+    expect(report.issues).toHaveLength(0);
+  });
+
+  it('signs every entry in a batch and chains the signed entry hashes', async () => {
+    await generateLedgerKey();
+    await appendLedgerBatch(repoDir, [
+      event('e-000001', 'task_locked', { task: 'T-0001' }) as never,
+      event('e-000002', 'task_unlocked', { task: 'T-0001', reason: 'batch' }) as never,
+    ]);
+    const { events } = await readLedger(repoDir);
+    expect(events).toHaveLength(2);
+    expect((events[0] as AnyEvent & { signature?: unknown }).signature).toBeTruthy();
+    expect((events[1] as AnyEvent & { signature?: unknown }).signature).toBeTruthy();
+    expect((events[1] as AnyEvent & { prev_hash?: string }).prev_hash).toBe(eventHash(events[0]!));
+    expect((await verifyLedgerSignatures(events)).issues).toHaveLength(0);
+  });
+
+  it('detects event-content tampering', async () => {
+    await generateLedgerKey();
+    await appendLedger(repoDir, event('e-000001', 'task_unlocked', { task: 'T-0001', reason: 'original' }) as never);
+    const file = path.join(repoDir, 'project-memory', 'ledger.jsonl');
+    const { events } = await readLedger(repoDir);
+    const changed = { ...events[0], reason: 'tampered' };
+    await writeFile(file, JSON.stringify(changed) + '\n');
+    const report = await verifyLedgerSignatures([changed as never]);
+    expect(report.issues.some(issue => issue.code === 'E_LEDGER_SIGNATURE_INVALID')).toBe(true);
+    const doctorResult = await doctor(repoDir);
+    expect(doctorResult.findings.some(f => f.code === 'E_LEDGER_SIGNATURE_INVALID')).toBe(true);
+  });
+
+  it('requires the signer public key to be explicitly trusted on another machine', async () => {
+    const generated = await generateLedgerKey();
+    await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
+    const publicFile = path.join(repoDir, 'signer-public.pem');
+    await exportActiveLedgerPublicKey(publicFile);
+    const { events } = await readLedger(repoDir);
+
+    const otherConfig = await mkdtemp(path.join(tmpdir(), 'torchpass-signing-other-'));
+    try {
+      process.env.TORCHPASS_CONFIG_DIR = otherConfig;
+      const untrusted = await verifyLedgerSignatures(events);
+      expect(untrusted.issues.some(issue => issue.code === 'E_LEDGER_UNTRUSTED_KEY')).toBe(true);
+      const imported = await trustLedgerPublicKeyFile(publicFile);
+      expect(imported.keyId).toBe(generated.keyId);
+      const trusted = await verifyLedgerSignatures(events);
+      expect(trusted.issues).toHaveLength(0);
+    } finally {
+      process.env.TORCHPASS_CONFIG_DIR = configDir;
+      await rm(otherConfig, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses to append unsigned data after a signed history if the private key is unavailable', async () => {
+    const generated = await generateLedgerKey();
+    await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
+    await rm(generated.privateKeyPath);
+    await expect(
+      appendLedger(repoDir, event('e-000002', 'task_unlocked', { task: 'T-0001', reason: 'downgrade' }) as never),
+    ).rejects.toThrow('unsigned downgrade');
+  });
+
+  it('reports unsigned entries after signed history as an integrity error', async () => {
+    await generateLedgerKey();
+    await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
+    const { events } = await readLedger(repoDir);
+    const parent = eventHash(events[0]!);
+    const unsigned = { ...event('e-000002', 'task_unlocked', { task: 'T-0001', reason: 'unsigned' }), prev_hash: parent };
+    await writeFile(path.join(repoDir, 'project-memory', 'ledger.jsonl'), JSON.stringify(events[0]) + '\n' + JSON.stringify(unsigned) + '\n');
+    const report = await verifyLedgerSignatures([events[0]!, unsigned as never]);
+    expect(report.issues.some(issue => issue.code === 'E_LEDGER_UNSIGNED_AFTER_SIGNING')).toBe(true);
+    const doctorResult = await doctor(repoDir);
+    expect(doctorResult.findings.some(f => f.code === 'E_LEDGER_UNSIGNED_AFTER_SIGNING')).toBe(true);
+  });
+
+  it('refuses to rewrite signed event IDs during automatic merge repair', async () => {
+    await generateLedgerKey();
+    await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
+    await appendLedger(repoDir, event('e-000001', 'task_unlocked', { task: 'T-0001', reason: 'duplicate id' }) as never);
+    const file = path.join(repoDir, 'project-memory', 'ledger.jsonl');
+    const before = await readFile(file, 'utf8');
+    await expect(doctorFix(repoDir)).rejects.toThrow('cannot --fix a signed ledger');
+    expect(await readFile(file, 'utf8')).toBe(before);
+  });
+});
