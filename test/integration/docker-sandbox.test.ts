@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { dockerWrap } from '../../src/core/check-engine.js';
+import { dockerWrap, removeDockerContainer } from '../../src/core/check-engine.js';
 import { run } from '../../src/io/run-process.js';
 
 const enabled = process.env.TORCHPASS_DOCKER_TESTS === '1';
@@ -84,24 +84,14 @@ describe.skipIf(!enabled)('real Docker execution sandbox', () => {
   }, 45_000);
   it('removes a daemon-managed container when the host command times out', async () => {
     const worktree = mkdtempSync(path.join(os.tmpdir(), 'torchpass-docker-timeout-'));
-    const containerName = `torchpass-test-${randomUUID()}`;
+    const containerName = `torchpass-${randomUUID()}`;
     try {
       const result = await run(
         dockerWrap(['node', '-e', 'setInterval(() => {}, 1000)'], worktree, 'node:22-alpine', containerName),
         {
           cwd: worktree,
           timeoutMs: 1_500,
-          afterExit: async () => {
-            const cleanup = await run(['docker', 'rm', '--force', containerName], {
-              cwd: worktree,
-              timeoutMs: 5_000,
-            });
-            const output = `${cleanup.stdout}\\n${cleanup.stderr}`;
-            if (cleanup.cleanupError) throw new Error(cleanup.cleanupError);
-            if (cleanup.code !== 0 && !/no such container/i.test(output)) {
-              throw new Error(`docker rm failed (${cleanup.code}): ${output.slice(-1000)}`);
-            }
-          },
+          afterExit: () => removeDockerContainer(containerName, worktree),
         },
       );
       expect(result.timedOut).toBe(true);
