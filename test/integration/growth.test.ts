@@ -177,6 +177,10 @@ describe('torchpass growth — verified-work growth record', () => {
     const html = readFileSync(path.join(repoDir, '.baton', 'growth.html'), 'utf8');
     expect(html).toContain('Torchpass Growth');
     expect(html).toContain('First-pass rate');
+    expect(html).toContain('MCP admission posture');
+    expect(html).toContain('Observed MCP clients');
+    expect(html).toContain('Local stdio MCP clients only');
+    expect(html).toContain("default-src 'none'");
     expect(html).toContain('<svg');
   });
 });

@@ -2,12 +2,11 @@
 // Spec §5/§15: the MCP server consumes the same ledger, schemas, and CLI core.
 // Transport: stdio, newline-delimited JSON-RPC 2.0 (per MCP spec). No SDK dependency.
 //
-// Inspection tools are read-only. get_packet issues a packet and writes a ledger event;
-// lease_take and lease_release mutate lease state and write ledger events. The MCP
-// annotations expose this distinction to clients. Verify is NOT exposed because it
-// executes untrusted worker code (G21) and must stay under a trusted operator.
-// Every response is text content; errors are reported as isError text, never thrown.
+// The exposed MCP surface is a fixed read-only allowlist enforced at discovery and
+// dispatch. Mutations are not reachable through this transport. Verify is never exposed.
+// Every call is runtime-schema-validated and re-authorized against the signed ledger.
 import * as readline from 'node:readline';
+import { Transform } from 'node:stream';
 import { packet } from '../commands/packet.js';
 import { taskList, taskShow } from '../commands/task.js';
 import { status, formatStatusOutput } from '../commands/status.js';
@@ -24,6 +23,7 @@ import { gate } from '../commands/gate.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { TORCHPASS_VERSION } from '../version.js';
+import { identifyMcpClient, recordMcpClientDenied, recordMcpClientSeen, withMcpClientAdmission, type McpClientIdentity } from '../commands/connections.js';
 
 const SERVER_VERSION = TORCHPASS_VERSION;
 const DEFAULT_PROTOCOL_VERSION = '2025-06-18';
@@ -49,8 +49,9 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        status: { type: 'string', description: 'filter by task status' },
+        status: { type: 'string', enum: ['draft', 'ready', 'assigned', 'in_review', 'needs_work', 'blocked', 'done', 'rejected'], description: 'filter by task status' },
       },
+      additionalProperties: false,
     },
     handler: async (args, repoRoot) => {
       const tasks = await taskList(repoRoot, args.status as string | undefined);
@@ -64,9 +65,10 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        task_id: { type: 'string', description: 'task ID, e.g. T-0001' },
+        task_id: { type: 'string', pattern: '^T-\\d{4}$', description: 'task ID, e.g. T-0001' },
       },
       required: ['task_id'],
+      additionalProperties: false,
     },
     handler: async (args, repoRoot) => taskShow(repoRoot, String(args.task_id)),
   },
@@ -98,7 +100,7 @@ const TOOLS: ToolDef[] = [
     description: 'Project status summary: task counts by status, stale claims, items needing attention, base commit.',
     inputSchema: { type: 'object', properties: {} },
     handler: async (_args, repoRoot) => {
-      const result = await status(repoRoot, {});
+      const result = await status(repoRoot, { writeState: false });
       return formatStatusOutput(result, true);
     },
   },
@@ -135,12 +137,13 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        task: { type: 'string', description: 'filter by task ID' },
-        type: { type: 'string', description: 'filter by event type' },
-        last: { type: 'number', description: 'only the most recent N matches' },
-        limit: { type: 'number', description: 'page size' },
-        offset: { type: 'number', description: 'page offset' },
+        task: { type: 'string', pattern: '^T-\\d{4}$', description: 'filter by task ID' },
+        type: { type: 'string', maxLength: 64, description: 'filter by event type' },
+        last: { type: 'integer', minimum: 1, maximum: 500, description: 'only the most recent N matches' },
+        limit: { type: 'integer', minimum: 1, maximum: 500, description: 'page size' },
+        offset: { type: 'integer', minimum: 0, maximum: 100000, description: 'page offset' },
       },
+      additionalProperties: false,
     },
     handler: async (args, repoRoot) => {
       const { matches, total } = await search(repoRoot, {
@@ -160,10 +163,11 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'free-text query' },
-        top: { type: 'number', description: 'max hits (default 8)' },
+        query: { type: 'string', minLength: 1, maxLength: 500, description: 'free-text query' },
+        top: { type: 'integer', minimum: 1, maximum: 25, description: 'max hits (default 8)' },
       },
       required: ['query'],
+      additionalProperties: false,
     },
     handler: async (args, repoRoot) => {
       const { hits } = await searchFiles(repoRoot, String(args.query), {
@@ -305,22 +309,78 @@ const READ_ONLY_TOOLS = new Set([
 
 function toolListResult() {
   return {
-    tools: TOOLS.map(t => ({
+    tools: TOOLS.filter(t => READ_ONLY_TOOLS.has(t.name)).map(t => ({
       name: t.name,
       description: t.description,
       inputSchema: t.inputSchema,
-      annotations: { readOnlyHint: READ_ONLY_TOOLS.has(t.name) },
+      annotations: { readOnlyHint: true },
     })),
   };
 }
 
-async function callTool(name: string, args: Record<string, unknown>, repoRoot: string) {
+function validateToolArguments(tool: ToolDef, raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('tool arguments must be a JSON object');
+  }
+  const args = raw as Record<string, unknown>;
+  const schema = tool.inputSchema;
+  if (schema.type !== 'object') throw new Error(`invalid server schema for ${tool.name}: expected object`);
+  const properties = (schema.properties ?? {}) as Record<string, unknown>;
+  const required = Array.isArray(schema.required) ? schema.required.filter((v): v is string => typeof v === 'string') : [];
+
+  for (const key of required) {
+    if (!Object.prototype.hasOwnProperty.call(args, key)) throw new Error(`missing required argument: ${key}`);
+  }
+  for (const key of Object.keys(args)) {
+    if (!Object.prototype.hasOwnProperty.call(properties, key) && schema.additionalProperties !== true) {
+      throw new Error(`unknown argument: ${key}`);
+    }
+  }
+
+  for (const [key, value] of Object.entries(args)) {
+    const rawProperty = properties[key];
+    if (!rawProperty || typeof rawProperty !== 'object' || Array.isArray(rawProperty)) {
+      if (schema.additionalProperties === true) continue;
+      throw new Error(`invalid argument schema for: ${key}`);
+    }
+    const property = rawProperty as Record<string, unknown>;
+    const expectedType = property.type;
+    if (expectedType === 'string' && typeof value !== 'string') throw new Error(`${key} must be a string`);
+    if (expectedType === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) throw new Error(`${key} must be a finite number`);
+    if (expectedType === 'integer' && (typeof value !== 'number' || !Number.isSafeInteger(value))) throw new Error(`${key} must be a safe integer`);
+    if (expectedType === 'boolean' && typeof value !== 'boolean') throw new Error(`${key} must be a boolean`);
+    if (expectedType === 'string' && typeof value === 'string') {
+      if (typeof property.minLength === 'number' && value.length < property.minLength) throw new Error(`${key} is too short`);
+      if (typeof property.maxLength === 'number' && value.length > property.maxLength) throw new Error(`${key} is too long`);
+      if (typeof property.pattern === 'string' && !new RegExp(property.pattern).test(value)) throw new Error(`${key} has an invalid format`);
+    }
+    if ((expectedType === 'number' || expectedType === 'integer') && typeof value === 'number') {
+      if (typeof property.minimum === 'number' && value < property.minimum) throw new Error(`${key} is below its minimum`);
+      if (typeof property.maximum === 'number' && value > property.maximum) throw new Error(`${key} exceeds its maximum`);
+    }
+    if (Array.isArray(property.enum) && !property.enum.some(option => option === value)) {
+      throw new Error(`${key} is not an allowed value`);
+    }
+  }
+  return args;
+}
+
+async function callTool(name: string, args: unknown, repoRoot: string) {
+  if (!READ_ONLY_TOOLS.has(name)) {
+    return { content: [{ type: 'text', text: `blocked by Torchpass MCP policy: ${name} is not in the fixed read-only allowlist` }], isError: true };
+  }
   const tool = TOOLS.find(t => t.name === name);
   if (!tool) {
     return { content: [{ type: 'text', text: `unknown tool: ${name}` }], isError: true };
   }
   try {
-    const text = await tool.handler(args ?? {}, repoRoot);
+    const validatedArgs = validateToolArguments(tool, args);
+    const output = await tool.handler(validatedArgs, repoRoot);
+    const outputBytes = Buffer.from(output, 'utf8');
+    const maxOutputBytes = 256 * 1024;
+    const text = outputBytes.length > maxOutputBytes
+      ? outputBytes.subarray(0, maxOutputBytes).toString('utf8') + String.fromCharCode(10, 10) + '[Torchpass: response truncated at 256 KiB]'
+      : output;
     return { content: [{ type: 'text', text }] };
   } catch (err) {
     const e = err as Error & { exitCode?: number };
@@ -332,15 +392,101 @@ function writeMessage(obj: unknown): void {
   process.stdout.write(JSON.stringify(obj) + '\n');
 }
 
-export async function runMcpServer(repoRoot: string): Promise<void> {
-  const rl = readline.createInterface({ input: process.stdin, terminal: false });
-  let toolQueue: Promise<void> = Promise.resolve();
+const MAX_MCP_LINE_BYTES = 1024 * 1024;
+const OVERSIZED_MCP_LINE = Buffer.concat([Buffer.from('__TORCHPASS_OVERSIZED_LINE__', 'utf8'), Buffer.from([0x0a])]);
 
-  // Wait for in-flight tool calls before exiting when stdin closes.
+class BoundedMcpInput extends Transform {
+  private parts: Buffer[] = [];
+  private byteLength = 0;
+  private discarding = false;
+
+  private addPiece(piece: Buffer): void {
+    if (this.discarding) return;
+    if (this.byteLength + piece.length > MAX_MCP_LINE_BYTES) {
+      this.parts = [];
+      this.byteLength = 0;
+      this.discarding = true;
+      return;
+    }
+    this.parts.push(Buffer.from(piece));
+    this.byteLength += piece.length;
+  }
+
+  private finishLine(): void {
+    if (this.discarding) this.push(OVERSIZED_MCP_LINE);
+    else if (this.parts.length > 0) this.push(Buffer.concat(this.parts));
+    this.parts = [];
+    this.byteLength = 0;
+    this.discarding = false;
+  }
+
+  override _transform(chunk: Buffer, _encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
+    let offset = 0;
+    for (let index = 0; index < chunk.length; index++) {
+      if (chunk[index] === 0x0a) {
+        this.addPiece(chunk.subarray(offset, index + 1));
+        this.finishLine();
+        offset = index + 1;
+      }
+    }
+    if (offset < chunk.length) this.addPiece(chunk.subarray(offset));
+    callback();
+  }
+
+  override _flush(callback: (error?: Error | null) => void): void {
+    if (this.discarding) this.push(Buffer.from('__TORCHPASS_OVERSIZED_LINE__', 'utf8'));
+    else if (this.parts.length > 0) this.push(Buffer.concat(this.parts));
+    this.parts = [];
+    this.byteLength = 0;
+    this.discarding = false;
+    callback();
+  }
+}
+
+export async function runMcpServer(repoRoot: string, connectionToken?: string): Promise<void> {
+  const boundedInput = new BoundedMcpInput();
+  process.stdin.pipe(boundedInput);
+  const rl = readline.createInterface({ input: boundedInput, terminal: false });
+  let toolQueue: Promise<void> = Promise.resolve();
   let pending = 0;
   let closed = false;
+  let clientIdentity: McpClientIdentity | null = null;
+  const loggedDenials = new Set<string>();
+
   const maybeExit = () => {
     if (closed && pending === 0) process.exit(0);
+  };
+
+  const enqueue = (id: number | string | null, work: () => Promise<void>) => {
+    pending++;
+    toolQueue = toolQueue
+      .then(work)
+      .catch(err => writeMessage({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32603, message: `internal error: ${(err as Error).message}` },
+      }))
+      .finally(() => {
+        pending--;
+        maybeExit();
+      });
+  };
+
+  const auditDenial = async (method: 'tools/list' | 'tools/call', reason: string, toolName?: string) => {
+    if (!clientIdentity) {
+      process.stderr.write(`[Torchpass] denied MCP ${method}: no registered client identity\n`);
+      return;
+    }
+    // A client can vary arbitrary tool names; do not let unique denied names
+    // turn the signed ledger into an unbounded write-amplification target.
+    const key = `${clientIdentity.connectionId}:${method}:${reason}`;
+    if (loggedDenials.has(key)) return;
+    loggedDenials.add(key);
+    try {
+      await recordMcpClientDenied(repoRoot, clientIdentity, method, reason, toolName);
+    } catch (err) {
+      process.stderr.write(`[Torchpass] MCP denial audit failed: ${(err as Error).message}\n`);
+    }
   };
 
   rl.on('line', line => {
@@ -359,46 +505,79 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
     const isNotification = req.id === undefined || req.id === null;
 
     switch (req.method) {
-      case 'initialize':
-        writeMessage({
-          jsonrpc: '2.0',
-          id,
-          result: {
-            protocolVersion: DEFAULT_PROTOCOL_VERSION,
-            capabilities: { tools: {} },
-            serverInfo: { name: 'torchpass', version: SERVER_VERSION },
-          },
+      case 'initialize': {
+        enqueue(id, async () => {
+          const params = req.params ?? {};
+          const identity = identifyMcpClient(params.clientInfo, params.protocolVersion);
+          if (clientIdentity && clientIdentity.fingerprint !== identity.fingerprint) {
+            throw new Error('client identity cannot change after MCP session initialization');
+          }
+          await recordMcpClientSeen(repoRoot, identity);
+          clientIdentity = identity;
+          writeMessage({
+            jsonrpc: '2.0',
+            id,
+            result: {
+              protocolVersion: DEFAULT_PROTOCOL_VERSION,
+              capabilities: { tools: {} },
+              serverInfo: { name: 'torchpass', version: SERVER_VERSION },
+            },
+          });
         });
         return;
+      }
       case 'notifications/initialized':
       case 'notifications/cancelled':
-        // notifications: no response
         return;
       case 'ping':
         writeMessage({ jsonrpc: '2.0', id, result: {} });
         return;
       case 'tools/list':
-        writeMessage({ jsonrpc: '2.0', id, result: toolListResult() });
+        enqueue(id, async () => {
+          const guarded = clientIdentity
+            ? await withMcpClientAdmission(repoRoot, clientIdentity, connectionToken, async () => toolListResult())
+            : { allowed: false as const, decision: { allowed: false, status: 'UNVERIFIED' as const, reason: 'MCP initialize with clientInfo is required' } };
+          if (!guarded.allowed) {
+            await auditDenial('tools/list', guarded.decision.reason);
+            writeMessage({
+              jsonrpc: '2.0',
+              id,
+              result: { tools: [], _meta: { torchpass: { status: guarded.decision.status, reason: guarded.decision.reason } } },
+            });
+            return;
+          }
+          writeMessage({ jsonrpc: '2.0', id, result: guarded.value });
+        });
         return;
       case 'tools/call': {
         const params = req.params ?? {};
-        const name = String(params.name ?? '');
-        const args = (params.arguments ?? {}) as Record<string, unknown>;
-        pending++;
-        // Serialize tool calls: get_packet, lease_take and lease_release write the
-        // ledger; serial execution preserves deterministic event allocation.
-        toolQueue = toolQueue
-          .then(() => callTool(name, args, repoRoot))
-          .then(result => writeMessage({ jsonrpc: '2.0', id, result }))
-          .catch(err => writeMessage({
-            jsonrpc: '2.0',
-            id,
-            error: { code: -32603, message: `internal error: ${(err as Error).message}` },
-          }))
-          .finally(() => {
-            pending--;
-            maybeExit();
-          });
+        const name = typeof params.name === 'string' ? params.name.slice(0, 128) : '';
+        const args = Object.prototype.hasOwnProperty.call(params, 'arguments')
+          ? params.arguments
+          : {};
+        enqueue(id, async () => {
+          const guarded = clientIdentity
+            ? await withMcpClientAdmission(repoRoot, clientIdentity, connectionToken, async () => {
+                return callTool(name, args, repoRoot);
+              })
+            : { allowed: false as const, decision: { allowed: false, status: 'UNVERIFIED' as const, reason: 'MCP initialize with clientInfo is required' } };
+          if (!guarded.allowed) {
+            await auditDenial('tools/call', guarded.decision.reason, name);
+            writeMessage({
+              jsonrpc: '2.0',
+              id,
+              result: {
+                content: [{ type: 'text', text: `blocked by Torchpass connection admission (${guarded.decision.status}): ${guarded.decision.reason}` }],
+                isError: true,
+              },
+            });
+            return;
+          }
+          if (!READ_ONLY_TOOLS.has(name)) {
+            await auditDenial('tools/call', 'tool is not in the fixed read-only allowlist', name);
+          }
+          writeMessage({ jsonrpc: '2.0', id, result: guarded.value });
+        });
         return;
       }
       default:
@@ -418,6 +597,5 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
     maybeExit();
   });
 
-  // Keep the process alive until stdin closes.
   await new Promise<void>(() => { /* resolved by rl 'close' */ });
 }

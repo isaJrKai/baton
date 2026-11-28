@@ -1,0 +1,419 @@
+// Local MCP connection admission, credential enrollment and inventory.
+// MCP clientInfo is peer-asserted. A separate one-time bearer credential proves
+// possession of an operator-enrolled client secret, not the model vendor's identity.
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { appendLedger, findLedgerChainBreak, nextEventId, readLedger } from '../io/ledger-file.js';
+import { withLock } from '../io/lock.js';
+import { hasActiveLedgerKey, verifyLedgerSignatures } from '../io/ledger-signing.js';
+import { sha256Sync } from '../io/hash.js';
+import { LedgerEventSchema, type LedgerEvent } from '../core/schemas.js';
+
+export interface McpClientIdentity {
+  connectionId: string;
+  fingerprint: string;
+  name: string;
+  version: string;
+  protocolVersion: string;
+}
+
+export type ConnectionStatus = 'APPROVED' | 'EXPIRED' | 'REVOKED' | 'UNVERIFIED' | 'ENROLLED' | 'SUSPICIOUS';
+
+export interface ConnectionInventoryRow {
+  icon: string;
+  connectionId: string;
+  connectionType: 'mcp_client';
+  fingerprint: string;
+  clientName: string;
+  clientVersion: string;
+  protocolVersion: string;
+  identitySource: 'peer_asserted_mcp_client_info';
+  status: ConnectionStatus;
+  lastSeen: string;
+  credentialFingerprint?: string;
+  approvedUntil?: string;
+  reason?: string;
+  warning?: string;
+  lastDeniedAt?: string;
+  lastDenialReason?: string;
+  lastDeniedMethod?: 'tools/list' | 'tools/call';
+  lastDeniedTool?: string;
+}
+
+export interface ConnectionInventory {
+  rows: ConnectionInventoryRow[];
+  integrityIssues: string[];
+}
+
+function cleanPart(value: unknown, field: string, max: number): string {
+  if (typeof value !== 'string') throw new Error(`MCP clientInfo.${field} must be a string`);
+  const cleaned = value.replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
+  if (!cleaned || cleaned.length > max) {
+    throw new Error(`MCP clientInfo.${field} must contain 1..${max} printable characters`);
+  }
+  return cleaned;
+}
+
+export function identifyMcpClient(clientInfo: unknown, protocolVersion: unknown): McpClientIdentity {
+  if (!clientInfo || typeof clientInfo !== 'object' || Array.isArray(clientInfo)) {
+    throw new Error('MCP initialize requires clientInfo { name, version }');
+  }
+  const info = clientInfo as Record<string, unknown>;
+  const name = cleanPart(info.name, 'name', 128);
+  const version = cleanPart(info.version, 'version', 64);
+  const protocol = cleanPart(protocolVersion, 'protocolVersion', 64);
+  const fingerprint = sha256Sync(JSON.stringify({
+    connectionType: 'mcp_client', name, version, protocolVersion: protocol,
+  }));
+  return {
+    connectionId: `mcp_${fingerprint}`,
+    fingerprint, name, version, protocolVersion: protocol,
+  };
+}
+
+function signaturePresent(event: LedgerEvent): boolean {
+  return Object.prototype.hasOwnProperty.call(event, 'signature')
+    && !!(event as LedgerEvent & { signature?: { value?: string } }).signature?.value;
+}
+
+async function checkedLedger(repoRoot: string): Promise<LedgerEvent[]> {
+  const loaded = await readLedger(repoRoot);
+  if (loaded.malformed.length > 0) {
+    throw new Error(`connection admission blocked: malformed ledger line ${loaded.malformed[0]!.line}`);
+  }
+  for (let index = 0; index < loaded.events.length; index++) {
+    const parsed = LedgerEventSchema.safeParse(loaded.events[index]);
+    if (!parsed.success) throw new Error(`connection admission blocked: invalid ledger event at line ${index + 1}`);
+  }
+  const chainBreak = findLedgerChainBreak(loaded.events);
+  if (chainBreak) throw new Error(`connection admission blocked: ledger hash chain breaks at ${chainBreak}`);
+  const signatures = await verifyLedgerSignatures(loaded.events);
+  if (signatures.issues.length > 0) {
+    throw new Error(`connection admission blocked: ${signatures.issues[0]!.message}`);
+  }
+  return loaded.events;
+}
+
+// Caller must already hold the repository lock. This keeps the ledger
+// integrity check, append, and post-append verification in one critical section.
+async function appendConnectionEventUnlocked(repoRoot: string, fields: Record<string, unknown>): Promise<void> {
+  await checkedLedger(repoRoot);
+  const id = await nextEventId(repoRoot);
+  await appendLedger(repoRoot, {
+    v: 1,
+    id,
+    ts: new Date().toISOString(),
+    ...fields,
+  } as LedgerEvent);
+  await checkedLedger(repoRoot);
+}
+
+// Use this wrapper only when the caller does not already hold the repository lock.
+async function appendConnectionEvent(repoRoot: string, fields: Record<string, unknown>): Promise<void> {
+  await withLock(repoRoot, () => appendConnectionEventUnlocked(repoRoot, fields));
+}
+
+export async function recordMcpClientSeen(repoRoot: string, identity: McpClientIdentity): Promise<void> {
+  await withLock(repoRoot, async () => {
+    const inventory = await loadConnectionInventoryUnlocked(repoRoot);
+    if (inventory.integrityIssues.length > 0) {
+      throw new Error(`cannot record MCP connection while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
+    }
+    const previous = inventory.rows.find(row => row.connectionId === identity.connectionId);
+    if (previous?.fingerprint === identity.fingerprint
+      && Date.now() - Date.parse(previous.lastSeen) < 5 * 60 * 1000) {
+      return; // avoid growing the signed ledger on every MCP process restart
+    }
+    await appendConnectionEventUnlocked(repoRoot, {
+      type: 'connection_seen',
+      connection_id: identity.connectionId,
+      fingerprint: identity.fingerprint,
+      connection_type: 'mcp_client',
+      client_name: identity.name,
+      client_version: identity.version,
+      protocol_version: identity.protocolVersion,
+      identity_source: 'peer_asserted_mcp_client_info',
+    });
+  });
+}
+
+async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.now()): Promise<ConnectionInventory> {
+  const loaded = await readLedger(repoRoot);
+  const issues: string[] = [];
+  if (loaded.malformed.length > 0) issues.push(`malformed ledger line(s): ${loaded.malformed.map(m => m.line).join(', ')}`);
+  const invalidLines: number[] = [];
+  for (let index = 0; index < loaded.events.length; index++) {
+    if (!LedgerEventSchema.safeParse(loaded.events[index]).success) invalidLines.push(index + 1);
+  }
+  if (invalidLines.length > 0) issues.push(`invalid ledger event schema at line(s): ${invalidLines.join(', ')}`);
+  const chainBreak = findLedgerChainBreak(loaded.events);
+  if (chainBreak) issues.push(`ledger hash chain break at ${chainBreak}`);
+  const signatureReport = await verifyLedgerSignatures(loaded.events);
+  for (const issue of signatureReport.issues) issues.push(`${issue.code}: ${issue.message}`);
+
+  type Seen = Extract<LedgerEvent, { type: 'connection_seen' }>;
+  type Credential = Extract<LedgerEvent, { type: 'connection_credential_set' }>;
+  type Control = Extract<LedgerEvent, { type: 'connection_approved' | 'connection_revoked' }>;
+  type Denied = Extract<LedgerEvent, { type: 'connection_denied' }>;
+  const state = new Map<string, { seen: Seen; credential?: Credential; control?: Control; denied?: Denied; inconsistent: boolean }>();
+
+  for (const event of loaded.events) {
+    if (event.type === 'connection_seen') {
+      const previous = state.get(event.connection_id);
+      if (!previous) state.set(event.connection_id, { seen: event, inconsistent: false });
+      else {
+        if (previous.seen.fingerprint !== event.fingerprint) previous.inconsistent = true;
+        previous.seen = event;
+      }
+    } else if (event.type === 'connection_credential_set') {
+      const row = state.get(event.connection_id);
+      if (row) {
+        if (row.seen.fingerprint !== event.fingerprint) row.inconsistent = true;
+        row.credential = event;
+      }
+    } else if (event.type === 'connection_approved' || event.type === 'connection_revoked') {
+      const row = state.get(event.connection_id);
+      if (row) {
+        if (row.seen.fingerprint !== event.fingerprint) row.inconsistent = true;
+        row.control = event;
+      }
+    } else if (event.type === 'connection_denied') {
+      const row = state.get(event.connection_id);
+      if (row) {
+        if (row.seen.fingerprint !== event.fingerprint) row.inconsistent = true;
+        row.denied = event;
+      }
+    }
+  }
+
+  const rows: ConnectionInventoryRow[] = [];
+  for (const [connectionId, row] of state) {
+    const credential = row.credential;
+    const control = row.control;
+    let status: ConnectionStatus = 'UNVERIFIED';
+    let reason: string | undefined;
+    let approvedUntil: string | undefined;
+    let warning: string | undefined;
+
+    if (issues.length > 0 || row.inconsistent) {
+      status = 'SUSPICIOUS';
+      warning = row.inconsistent ? 'connection ID observed with inconsistent identity fingerprints' : issues[0];
+    } else if (control?.type === 'connection_revoked') {
+      status = 'REVOKED';
+      reason = control.reason;
+    } else if (!credential || !signaturePresent(credential)) {
+      status = 'UNVERIFIED';
+      reason = 'no signed client credential is enrolled';
+    } else if (control?.type === 'connection_approved'
+      && signaturePresent(control)
+      && control.scope === 'mcp.read-only'
+      && control.credential_fingerprint === credential.credential_fingerprint) {
+      approvedUntil = control.expires_at;
+      reason = control.reason;
+      status = Date.parse(control.expires_at) > nowMs ? 'APPROVED' : 'EXPIRED';
+    } else {
+      status = 'ENROLLED';
+      reason = control?.type === 'connection_approved'
+        ? 'credential changed after approval; re-approval required'
+        : 'credential enrolled; awaiting explicit read-only approval';
+    }
+
+    rows.push({
+      icon: '🔌',
+      connectionId,
+      connectionType: 'mcp_client',
+      fingerprint: row.seen.fingerprint,
+      clientName: row.seen.client_name,
+      clientVersion: row.seen.client_version,
+      protocolVersion: row.seen.protocol_version,
+      identitySource: 'peer_asserted_mcp_client_info',
+      status,
+      lastSeen: row.seen.ts,
+      credentialFingerprint: credential?.credential_fingerprint,
+      approvedUntil,
+      reason,
+      warning,
+      lastDeniedAt: row.denied?.ts,
+      lastDenialReason: row.denied?.reason,
+      lastDeniedMethod: row.denied?.method,
+      lastDeniedTool: row.denied?.tool_name,
+    });
+  }
+  rows.sort((a, b) => a.clientName.localeCompare(b.clientName) || a.connectionId.localeCompare(b.connectionId));
+  return { rows, integrityIssues: issues };
+}
+
+export async function loadConnectionInventory(repoRoot: string, nowMs = Date.now()): Promise<ConnectionInventory> {
+  return withLock(repoRoot, () => loadConnectionInventoryUnlocked(repoRoot, nowMs));
+}
+
+export async function recordMcpClientDenied(
+  repoRoot: string,
+  identity: McpClientIdentity,
+  method: 'tools/list' | 'tools/call',
+  reason: string,
+  toolName?: string,
+): Promise<void> {
+  await appendConnectionEvent(repoRoot, {
+    type: 'connection_denied',
+    connection_id: identity.connectionId,
+    fingerprint: identity.fingerprint,
+    method,
+    reason: reason.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, 300),
+    ...(toolName ? { tool_name: toolName.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 128) } : {}),
+  });
+}
+
+type AdmissionDecision = { allowed: boolean; status: ConnectionStatus | 'BLOCKED'; reason: string };
+
+async function mcpClientAdmissionUnlocked(
+  repoRoot: string,
+  identity: McpClientIdentity,
+  bearerToken: string | undefined,
+  nowMs = Date.now(),
+): Promise<AdmissionDecision> {
+  const inventory = await loadConnectionInventoryUnlocked(repoRoot, nowMs);
+  if (inventory.integrityIssues.length > 0) {
+    return { allowed: false, status: 'SUSPICIOUS', reason: inventory.integrityIssues[0]! };
+  }
+  const row = inventory.rows.find(r => r.connectionId === identity.connectionId);
+  if (!row || row.fingerprint !== identity.fingerprint) {
+    return { allowed: false, status: 'UNVERIFIED', reason: 'connection identity is not registered' };
+  }
+  if (!bearerToken) return { allowed: false, status: row.status, reason: 'missing TORCHPASS_CONNECTION_TOKEN' };
+  if (!/^[A-Za-z0-9_-]{43}$/.test(bearerToken)) {
+    return { allowed: false, status: 'BLOCKED', reason: 'connection credential has invalid format' };
+  }
+  const suppliedFingerprint = Buffer.from(sha256Sync(bearerToken), 'hex');
+  const enrolledFingerprint = row.credentialFingerprint ? Buffer.from(row.credentialFingerprint, 'hex') : Buffer.alloc(0);
+  if (enrolledFingerprint.length !== suppliedFingerprint.length || !timingSafeEqual(suppliedFingerprint, enrolledFingerprint)) {
+    return { allowed: false, status: 'BLOCKED', reason: 'connection credential does not match the enrolled client secret' };
+  }
+  if (row.status !== 'APPROVED' || !row.approvedUntil) {
+    return { allowed: false, status: row.status, reason: row.reason ?? `connection state is ${row.status}` };
+  }
+  return { allowed: true, status: 'APPROVED', reason: 'signed, unexpired mcp.read-only approval and enrolled credential verified' };
+}
+
+export async function mcpClientAdmission(
+  repoRoot: string,
+  identity: McpClientIdentity,
+  bearerToken: string | undefined,
+  nowMs = Date.now(),
+): Promise<AdmissionDecision> {
+  return withLock(repoRoot, () => mcpClientAdmissionUnlocked(repoRoot, identity, bearerToken, nowMs));
+}
+
+/**
+ * Linearize authorization with the protected read. Revocation/credential rotation
+ * must acquire the same repository lock, so no stale authorization can start after
+ * the control event has committed.
+ */
+export async function withMcpClientAdmission<T>(
+  repoRoot: string,
+  identity: McpClientIdentity,
+  bearerToken: string | undefined,
+  action: () => Promise<T>,
+): Promise<{ allowed: false; decision: AdmissionDecision } | { allowed: true; value: T }> {
+  return withLock(repoRoot, async () => {
+    const decision = await mcpClientAdmissionUnlocked(repoRoot, identity, bearerToken);
+    if (!decision.allowed) return { allowed: false, decision };
+    return { allowed: true, value: await action() };
+  });
+}
+
+export async function enrollMcpClient(
+  repoRoot: string,
+  connectionId: string,
+  reason: string,
+): Promise<{ token: string; credentialFingerprint: string }> {
+  if (!await hasActiveLedgerKey()) throw new Error('a trusted Ed25519 ledger key is required; run: torchpass ledger keygen');
+  if (reason.trim().length < 8 || reason.length > 500) throw new Error('reason must be 8..500 characters');
+  return withLock(repoRoot, async () => {
+    const inventory = await loadConnectionInventoryUnlocked(repoRoot);
+    if (inventory.integrityIssues.length > 0) throw new Error(`cannot enroll while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
+    const row = inventory.rows.find(r => r.connectionId === connectionId);
+    if (!row || row.status === 'SUSPICIOUS') throw new Error('connection must be observed and non-suspicious before enrollment');
+    const token = randomBytes(32).toString('base64url');
+    const credentialFingerprint = sha256Sync(token);
+    await appendConnectionEventUnlocked(repoRoot, {
+      type: 'connection_credential_set',
+      connection_id: row.connectionId,
+      fingerprint: row.fingerprint,
+      credential_fingerprint: credentialFingerprint,
+      reason: reason.trim(),
+    });
+    return { token, credentialFingerprint };
+  });
+}
+
+export async function approveMcpConnection(
+  repoRoot: string,
+  connectionId: string,
+  reason: string,
+  ttlHours = 8,
+): Promise<{ expiresAt: string }> {
+  if (!await hasActiveLedgerKey()) throw new Error('a trusted Ed25519 ledger key is required; run: torchpass ledger keygen');
+  if (reason.trim().length < 8 || reason.length > 500) throw new Error('reason must be 8..500 characters');
+  if (!Number.isInteger(ttlHours) || ttlHours < 1 || ttlHours > 24) throw new Error('TTL must be an integer from 1 to 24 hours');
+  return withLock(repoRoot, async () => {
+    const inventory = await loadConnectionInventoryUnlocked(repoRoot);
+    if (inventory.integrityIssues.length > 0) throw new Error(`cannot approve while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
+    const row = inventory.rows.find(r => r.connectionId === connectionId);
+    if (!row || !row.credentialFingerprint || row.status === 'SUSPICIOUS') {
+      throw new Error('connection must be observed and credential-enrolled before approval');
+    }
+    const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000).toISOString();
+    await appendConnectionEventUnlocked(repoRoot, {
+      type: 'connection_approved',
+      connection_id: row.connectionId,
+      fingerprint: row.fingerprint,
+      scope: 'mcp.read-only',
+      credential_fingerprint: row.credentialFingerprint,
+      reason: reason.trim(),
+      expires_at: expiresAt,
+    });
+    const after = await loadConnectionInventoryUnlocked(repoRoot);
+    if (after.rows.find(r => r.connectionId === connectionId)?.status !== 'APPROVED') {
+      throw new Error('approval did not verify as active; connection remains blocked');
+    }
+    return { expiresAt };
+  });
+}
+
+export async function revokeMcpConnection(repoRoot: string, connectionId: string, reason: string): Promise<void> {
+  if (!await hasActiveLedgerKey()) throw new Error('a trusted Ed25519 ledger key is required; run: torchpass ledger keygen');
+  if (reason.trim().length < 8 || reason.length > 500) throw new Error('reason must be 8..500 characters');
+  await withLock(repoRoot, async () => {
+    const inventory = await loadConnectionInventoryUnlocked(repoRoot);
+    if (inventory.integrityIssues.length > 0) throw new Error(`cannot revoke while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
+    const row = inventory.rows.find(r => r.connectionId === connectionId);
+    if (!row) throw new Error(`unknown MCP connection: ${connectionId}`);
+    await appendConnectionEventUnlocked(repoRoot, {
+      type: 'connection_revoked',
+      connection_id: row.connectionId,
+      fingerprint: row.fingerprint,
+      reason: reason.trim(),
+    });
+    const after = await loadConnectionInventoryUnlocked(repoRoot);
+    if (after.rows.find(r => r.connectionId === connectionId)?.status !== 'REVOKED') {
+      throw new Error('revocation did not verify as active');
+    }
+  });
+}
+
+export function formatConnectionInventory(inventory: ConnectionInventory): string {
+  const lines = ['ICON  STATUS       CONNECTION ID               CLIENT / VERSION'];
+  for (const row of inventory.rows) {
+    lines.push(`${row.icon}    ${row.status.padEnd(12)} ${row.connectionId.padEnd(28)} ${row.clientName}/${row.clientVersion}`);
+    lines.push(`  Source: peer-asserted clientInfo (not vendor/model attestation); fingerprint ${row.fingerprint.slice(0, 16)}…`);
+    lines.push(`  Last seen: ${row.lastSeen}`);
+    if (row.credentialFingerprint) lines.push(`  Credential fingerprint: ${row.credentialFingerprint.slice(0, 16)}…`);
+    if (row.approvedUntil) lines.push(`  Read-only approval expires: ${row.approvedUntil}`);
+    if (row.reason) lines.push(`  Reason: ${row.reason}`);
+    if (row.warning) lines.push(`  WARNING: ${row.warning}`);
+    if (row.lastDeniedAt) lines.push(`  Last denied ${row.lastDeniedMethod}: ${row.lastDenialReason}${row.lastDeniedTool ? ` (tool: ${row.lastDeniedTool})` : ''} at ${row.lastDeniedAt}`);
+  }
+  if (inventory.rows.length === 0) lines.push('No MCP clients have been observed.');
+  for (const issue of inventory.integrityIssues) lines.push(`INTEGRITY WARNING: ${issue}`);
+  return lines.join('\n');
+}

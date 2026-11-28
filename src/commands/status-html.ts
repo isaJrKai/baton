@@ -10,6 +10,8 @@ import { getCommitSha } from '../io/git.js';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import * as yaml from 'yaml';
+import { loadConnectionInventory, type ConnectionInventory } from './connections.js';
+import { renderConnectionInventoryHtml } from './connections-html.js';
 
 function escapeHtml(text: string): string {
   return text
@@ -43,7 +45,26 @@ td { padding: 0.5rem; border-bottom: 1px solid #f1f3f5; }
 .badge-blocked { background: #f8d7da; color: #721c24; }
 .muted { color: #6c757d; }
 .empty { color: #adb5bd; font-style: italic; }
-@media print { body { background: #fff; } .section { break-inside: avoid; } }
+.connection-inventory { background:#fff; border:1px solid #dee2e6; border-radius:6px; padding:1rem; margin-bottom:1rem; break-inside:avoid; }
+.connection-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:.5rem; }
+.connection-heading h2 { margin:0; border:0; padding:0; font-size:1.1rem; }
+.connection-heading span,.connection-note,.connection-footnote { color:#6c757d; font-size:.75rem; }
+.connection-note,.connection-footnote { margin:.5rem 0; }
+.connection-integrity { background:#f8d7da; color:#721c24; border:1px solid #f1aeb5; border-radius:4px; padding:.65rem; margin:.75rem 0; font-size:.8rem; }
+.connection-integrity ul { margin:.4rem 0 0 1.2rem; }
+.connection-integrity-ok,.connection-empty { color:#6c757d; font-size:.8rem; padding:.5rem 0; }
+.connection-table-wrap { overflow-x:auto; }
+.connection-table { min-width:780px; }
+.connection-table td { vertical-align:top; overflow-wrap:anywhere; }
+.connection-table small { color:#6c757d; font-size:.7rem; }
+.connection-table code { font-size:.7rem; overflow-wrap:anywhere; }
+.connection-state { display:inline-block; padding:.125rem .5rem; border-radius:3px; font-size:.7rem; font-weight:700; white-space:nowrap; }
+.connection-approved { background:#d4edda; color:#155724; }
+.connection-suspicious,.connection-revoked { background:#f8d7da; color:#721c24; }
+.connection-expired,.connection-enrolled { background:#fff3cd; color:#856404; }
+.connection-unverified { background:#e2e3e5; color:#383d41; }
+.connection-muted { color:#6c757d; font-size:.75rem; }
+@media print { body { background: #fff; } .section,.connection-inventory { break-inside: avoid; } }
 `;
 
 function badgeClass(status: string): string {
@@ -62,6 +83,7 @@ export async function statusHtml(
 ): Promise<{ outputPath: string; sizeBytes: number }> {
   const { events } = await readLedger(repoRoot);
   const state = replay(events);
+  const connectionInventory = await loadConnectionInventory(repoRoot);
 
   let baseBranch = opts.baseBranch ?? 'main';
   try {
@@ -130,7 +152,7 @@ export async function statusHtml(
   }
 
   // Assemble HTML
-  const html = buildHtml(baseSha, tasksByStatus, needsAttention, staleClaims, recentEvents, claimsByStatus, decisions);
+  const html = buildHtml(baseSha, tasksByStatus, needsAttention, staleClaims, recentEvents, claimsByStatus, decisions, connectionInventory);
 
   // Write output
   const outPath = opts.out
@@ -155,6 +177,7 @@ function buildHtml(
   recentEvents: { ts: string; type: string; task: string; detail: string }[],
   claimsByStatus: Record<string, { id: string; statement: string; taskId: string }[]>,
   decisions: { id: string; status: string; key?: string }[],
+  connectionInventory: ConnectionInventory,
 ): string {
   const parts: string[] = [];
 
@@ -194,6 +217,8 @@ function buildHtml(
     }
     parts.push(`</div>`);
   }
+
+  parts.push(renderConnectionInventoryHtml(connectionInventory));
 
   // Tasks by status
   parts.push(`<div class="section">`);

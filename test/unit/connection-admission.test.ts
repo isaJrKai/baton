@@ -1,0 +1,110 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import {
+  approveMcpConnection,
+  enrollMcpClient,
+  identifyMcpClient,
+  loadConnectionInventory,
+  mcpClientAdmission,
+  recordMcpClientSeen,
+  recordMcpClientDenied,
+  revokeMcpConnection,
+} from '../../src/commands/connections.js';
+import { generateLedgerKey } from '../../src/io/ledger-signing.js';
+
+const roots: string[] = [];
+const previousConfig = process.env.TORCHPASS_CONFIG_DIR;
+
+async function fixture() {
+  const repo = await mkdtemp(path.join(tmpdir(), 'torchpass-connections-'));
+  const config = await mkdtemp(path.join(tmpdir(), 'torchpass-config-'));
+  roots.push(repo, config);
+  await mkdir(path.join(repo, '.baton'), { recursive: true });
+  await mkdir(path.join(repo, 'project-memory'), { recursive: true });
+  await writeFile(path.join(repo, 'project-memory/ledger.jsonl'), '');
+  process.env.TORCHPASS_CONFIG_DIR = config;
+  await generateLedgerKey();
+  const identity = identifyMcpClient({ name: 'Unit Test MCP', version: '1.2.3' }, '2025-06-18');
+  return { repo, config, identity };
+}
+
+afterEach(async () => {
+  if (previousConfig === undefined) delete process.env.TORCHPASS_CONFIG_DIR;
+  else process.env.TORCHPASS_CONFIG_DIR = previousConfig;
+  await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })));
+});
+
+describe('MCP client identity and admission', () => {
+  it('rejects missing, malformed and oversized self-asserted client identity', () => {
+    expect(() => identifyMcpClient(null, '2025-06-18')).toThrow(/clientInfo/);
+    expect(() => identifyMcpClient({ name: 'client' }, '2025-06-18')).toThrow(/version/);
+    expect(() => identifyMcpClient({ name: 'x'.repeat(129), version: '1' }, '2025-06-18')).toThrow(/printable characters/);
+  });
+
+  it('normalizes control characters but binds fingerprint to all claimed identity fields', () => {
+    const a = identifyMcpClient({ name: 'Client\u0000One', version: '1.0' }, '2025-06-18');
+    const b = identifyMcpClient({ name: 'ClientOne', version: '1.0' }, '2025-06-18');
+    const bidi = identifyMcpClient({ name: 'Client\u202eOne', version: '1.0' }, '2025-06-18');
+    const c = identifyMcpClient({ name: 'ClientOne', version: '2.0' }, '2025-06-18');
+    expect(a.fingerprint).toBe(b.fingerprint);
+    expect(bidi.name).toBe('ClientOne');
+    expect(bidi.fingerprint).toBe(b.fingerprint);
+    expect(a.fingerprint).not.toBe(c.fingerprint);
+    expect(a.connectionId).toMatch(/^mcp_[a-f0-9]{64}$/);
+  });
+
+  it('denies by default, enrolls a one-time token, grants only bounded read-only access, then revokes', async () => {
+    const { repo, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+
+    const beforeEnrollment = await mcpClientAdmission(repo, identity, undefined);
+    expect(beforeEnrollment.allowed).toBe(false);
+    await recordMcpClientDenied(repo, identity, 'tools/call', 'missing credential', 'status');
+    const attempted = await loadConnectionInventory(repo);
+    expect(attempted.rows[0]?.lastDenialReason).toBe('missing credential');
+    expect(attempted.rows[0]?.lastDeniedTool).toBe('status');
+
+    const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enrolled for controlled integration testing');
+    expect(enrollment.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+
+    const beforeApproval = await mcpClientAdmission(repo, identity, enrollment.token);
+    expect(beforeApproval.allowed).toBe(false);
+
+    const wrongToken = await mcpClientAdmission(repo, identity, 'A'.repeat(43));
+    expect(wrongToken.allowed).toBe(false);
+
+    const approval = await approveMcpConnection(repo, identity.connectionId, 'Read-only project inspection only', 1);
+    expect(Date.parse(approval.expiresAt)).toBeGreaterThan(Date.now());
+
+    const admitted = await mcpClientAdmission(repo, identity, enrollment.token);
+    expect(admitted.allowed).toBe(true);
+    expect(admitted.status).toBe('APPROVED');
+
+    const expired = await loadConnectionInventory(repo, Date.now() + 2 * 60 * 60 * 1000);
+    expect(expired.rows[0]?.status).toBe('EXPIRED');
+
+    await revokeMcpConnection(repo, identity.connectionId, 'Unit test revokes client access');
+    const revoked = await mcpClientAdmission(repo, identity, enrollment.token);
+    expect(revoked.allowed).toBe(false);
+    expect(revoked.status).toBe('REVOKED');
+  });
+
+  it('fails closed when the signed ledger is modified', async () => {
+    const { repo, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+    const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enrolled for integrity test');
+    await approveMcpConnection(repo, identity.connectionId, 'Read-only integrity test access', 1);
+
+    const ledgerPath = path.join(repo, 'project-memory/ledger.jsonl');
+    const original = await readFile(ledgerPath, 'utf8');
+    const tampered = original.replace('Read-only integrity test access', 'Read-only altered integrity test');
+    expect(tampered).not.toBe(original);
+    await writeFile(ledgerPath, tampered);
+
+    const admission = await mcpClientAdmission(repo, identity, enrollment.token);
+    expect(admission.allowed).toBe(false);
+    expect(admission.status).toBe('SUSPICIOUS');
+  });
+});

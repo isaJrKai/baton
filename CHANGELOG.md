@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — security hardening and connection admission
+
+**Command isolation:** Require the hardened Docker sandbox for worker-controlled command checks. Host command execution cannot be re-enabled by task, model, policy or CLI configuration. Container identity and cleanup are treated as part of the verification result. Docker remains a container boundary, not a VM boundary; the host kernel and daemon remain trusted.
+
+**MCP boundary:** Restrict MCP discovery and dispatch to a fixed 14-tool read-only allowlist. Unknown clients are denied by default and must be enrolled with a one-time credential and explicitly approved for bounded `mcp.read-only` access. Authority changes require fresh OS sudo authentication and exact interactive confirmation on supported Linux/macOS platforms. Expiry, revocation, credential binding and ledger integrity are rechecked for protected operations.
+
+**Worker environment:** Block secret-like parent environment variables from worker-controlled command environments, including variables explicitly listed for passthrough.
+
+**Connection inventory:** Add a project-ledger MCP connection inventory to the local read-only Control Centre and `torchpass status --html` export, plus a compact admission-posture summary in `torchpass growth --html`. The views show peer-asserted client identity, admission state, denied requests and integrity warnings; credential enrollment and approval require signed ledger events. They never display bearer credentials or credential fingerprints. The inventory explicitly covers local stdio MCP clients only and shows the approval expiry. Client-supplied identity and denial labels strip Unicode control/format characters; denial audit writes are deduplicated by request class to resist tool-name flooding.
+
+**Limits:** MCP client identity remains peer-asserted; a bearer credential proves possession, not publisher/model/binary identity. This release does not implement a universal inventory for all providers, executables, plugins, containers or network services. Local stdio continues to inherit the parent OS identity. No malware-free or complete-host-monitoring claim is made.
+
 ## 1.7.0 — Local control centre and release packaging
 
 **Dashboard:** Added `torchpass dashboard`, a responsive, self-contained, read-only control-centre snapshot derived from the local ledger and task state. It surfaces task flow, execution activity, scheduler readiness, verification integrity and operator attention without opening a network listener or adding dependencies. Dashboard output is ignored by Git because it can contain workspace-specific task and worker information.

@@ -88,6 +88,19 @@ describe('run() environment sandbox (v1.3.2 P1)', () => {
     expect(existsSync(dir)).toBe(false);
   });
 
+  it('env_passthrough cannot restore a secret-like parent variable', async () => {
+    process.env.TORCHPASS_TEST_TOKEN = 'must-not-cross-boundary';
+    try {
+      const r = await run(['node', '-e', 'process.stdout.write(String(process.env.TORCHPASS_TEST_TOKEN))'], {
+        cwd: os.tmpdir(), timeoutMs: 15000, envPassthrough: ['TORCHPASS_TEST_TOKEN'],
+      });
+      expect(r.code).toBe(0);
+      expect(r.stdout).toBe('undefined');
+    } finally {
+      delete process.env.TORCHPASS_TEST_TOKEN;
+    }
+  });
+
   it('secret-like env vars are still dropped (existing behavior)', async () => {
     process.env.TORCHPASS_TEST_TOKEN = 'supersecretvalue';
     try {

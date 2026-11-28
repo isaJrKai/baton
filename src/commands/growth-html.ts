@@ -4,9 +4,11 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { computeGrowth, type Growth } from './growth.js';
+import { loadConnectionInventory } from './connections.js';
 
 function escapeHtml(text: string): string {
   return text
+    .replace(/[\p{Cc}\p{Cf}]/gu, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -70,7 +72,7 @@ function weeklyChart(g: Growth): string {
 }
 
 export async function growthHtml(repoRoot: string, opts: { out?: string } = {}): Promise<{ outputPath: string; sizeBytes: number }> {
-  const g = await computeGrowth(repoRoot);
+  const [g, connections] = await Promise.all([computeGrowth(repoRoot), loadConnectionInventory(repoRoot)]);
   const outPath = opts.out ?? path.join(repoRoot, '.baton', 'growth.html');
 
   const workerRows = g.workers.length === 0
@@ -84,18 +86,31 @@ export async function growthHtml(repoRoot: string, opts: { out?: string } = {}):
         return `<tr><td>${escapeHtml(t.task)}</td><td><span class="badge ${cls}">${escapeHtml(t.outcome)}</span></td><td>${t.verify_runs}</td><td>${t.failed_runs}</td><td>${escapeHtml(t.worker ?? 'unattributed')}</td></tr>`;
       }).join('');
 
+  const approvedConnections = connections.rows.filter(row => row.status === 'APPROVED').length;
+  const notApprovedConnections = connections.rows.length - approvedConnections;
+  const connectionSummary =
+    '<section><h2>MCP admission posture</h2><div class="cards">' +
+    '<div class="card"><div class="kpi">' + connections.rows.length + '</div><div class="label">Observed MCP clients</div></div>' +
+    '<div class="card"><div class="kpi">' + approvedConnections + '</div><div class="label">Approved read-only</div></div>' +
+    '<div class="card"><div class="kpi">' + notApprovedConnections + '</div><div class="label">Not approved</div></div>' +
+    '<div class="card"><div class="kpi">' + connections.integrityIssues.length + '</div><div class="label">Ledger warnings</div></div>' +
+    '</div><p class="meta">Local stdio MCP clients only. Client identity is peer-asserted, not vendor or binary attestation. Full approval expiry and denial details are in the Control Centre and status HTML. ' +
+    (connections.integrityIssues.length > 0 ? 'Integrity warning: ' + escapeHtml(connections.integrityIssues.join('; ')) : 'No connection-inventory integrity issues reported.') +
+    '</p></section>';
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torchpass Growth</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <style>${STYLES}</style>
 </head>
 <body>
 <h1>Torchpass Growth — verified-work monitor</h1>
 <p class="meta">Derived from the hash-chained ledger at ${escapeHtml(g.head_event_id || 'empty')} (${escapeHtml(g.head_ts || 'no events')}). Every number is verified work, never self-reported.</p>
 ${kpiCards(g)}
+${connectionSummary}
 <section>
   <h2>Weekly cadence — accepted (green) vs failed verify runs (red)</h2>
   ${weeklyChart(g) || '<p class="meta">No ledger events yet.</p>'}

@@ -358,6 +358,7 @@ export async function taskList(repoRoot: string, statusFilter?: string): Promise
 }
 
 export async function taskShow(repoRoot: string, taskId: string): Promise<string> {
+  if (!/^T-\d{4}$/.test(taskId)) throw new Error('invalid task ID; expected T-0001 format');
   const filePath = path.join(repoRoot, 'project-memory/tasks', `${taskId}.md`);
   let text: string;
   try {

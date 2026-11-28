@@ -40,7 +40,7 @@ verdict.
 | T7 | Secret exfiltration | Credentials in packets, reports, diffs, or HTML artifacts | Secret scan with real-world credential shapes (AWS, GitHub, Slack, Stripe, OpenAI/Anthropic `sk-`, Google `AIza`, JWTs, connection URLs, `.env` assignments); masked output only | `src/core/secrets.ts` |
 | T8 | Worker code phones home | Network I/O in `src/` | Zero-network invariant: no http/https/net/dns/tls/fetch in source; static guard + CI gate + CodeQL | `scripts/guard-network.js`, CI |
 | T9 | Import cycles rot the architecture | Tangled dependencies as the code grows | Zero-dependency cycle guard, deterministic order, CI-gated | `scripts/guard-cycles.js` |
-| T10 | Verification itself invoked by a worker via MCP | `verify` runs untrusted code, so exposing it to an agent connection is dangerous | `verify` is deliberately NOT an MCP tool. The server exposes 14 read-only inspection tools and 3 state-changing tools: `get_packet`, `lease_take`, `lease_release`; `tools/list` marks read-only tools with `readOnlyHint`. Local stdio clients inherit the authority of the process user; there is no per-tool authentication or approval layer. | `src/mcp/server.ts` |
+| T10 | Untrusted MCP client or direct mutation call | Peer-asserted identity can be spoofed; MCP clients can try direct calls even when a tool is hidden | Default-deny MCP admission: signed 256-bit bearer-credential enrollment, fresh OS sudo authentication plus exact typed action confirmation for local enroll/approve/revoke (Linux/macOS only; unsupported platforms fail closed), signed time-bounded `mcp.read-only` approval, per-request ledger/integrity/expiry/revocation checks, fixed 14-tool allowlist, runtime argument validation, and direct-call denial for mutations. Identity is self-reported clientInfo, not vendor/model attestation; stdio still inherits parent OS authority. | `src/mcp/server.ts`, `src/commands/connections.ts` |
 | T11 | Orchestrator acts on vibes instead of signals | Humans/agents polling status informally | Machine-actionable exits: `done` exits 0 only when all gates pass; gates/stale/conflicts have dedicated exit codes (flag 4, lease 5, verify-fail 6, gate 7, done 1) | `src/commands/{done,gate,verify}.ts` |
 | T12 | Growth metrics gamed by re-running commands | Re-derived numbers drifting from evidence | `growth` derives everything from the ledger only; `--snapshot` sections anchor to the ledger head event id | `src/commands/growth.ts` |
 
@@ -136,7 +136,7 @@ review cannot mask a later failed verification.
 | I3 | Fenced paths auto-fail worker diffs | `check-engine.ts` always-denied list |
 | I4 | No network modules in `src/` | `guard:network` (CI) |
 | I5 | No import cycles in `src/` | `guard:cycles` (CI) |
-| I6 | MCP tool list classifies inspection tools as read-only; packet/lease mutations are explicit; no `verify` | MCP integration tests + `mcp/server.ts` |
+| I6 | MCP exposes only 14 fixed read-only tools after signed credential enrollment and scoped approval; every call is re-authorized; mutation calls fail closed | MCP admission tests + `mcp/server.ts` + signed connection ledger events |
 | I7 | Ledger writes require base branch (or explicit override) | `branch-guard.ts` |
 | I8 | Check commands require allowlist entry; Docker sandbox is optional and constrained when enabled | `check-engine.ts` + policy |
 | I9 | Secrets are detected and masked in all outputs | `secrets.ts` |
