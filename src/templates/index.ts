@@ -169,6 +169,7 @@ execution:
   mode: local
   acknowledged: false
   timeout_seconds: 300
+  # Must be an immutable image reference: name@sha256:<64 lowercase hex>; tags are rejected.
   docker_image: ""
   # All worker-controlled command checks require the hardened Docker sandbox.
   # Host execution is prohibited; this invariant cannot be disabled by policy.
