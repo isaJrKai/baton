@@ -45,6 +45,9 @@ export function ledgerPath(repoRoot: string): string {
  * v1.3.2 P3: rebuilds the prev_hash chain over the rewritten sequence.
  */
 export async function rewriteLedger(repoRoot: string, events: LedgerEvent[]): Promise<void> {
+  if (events.some(e => Boolean((e as LedgerEvent & { signature?: unknown }).signature))) {
+    throw new Error('cannot rewrite a signed ledger: rewriting changes signed chain metadata and would invalidate signatures');
+  }
   const { rename } = await import('node:fs/promises');
   let parent = '';
   const lines = events.map(e => {
