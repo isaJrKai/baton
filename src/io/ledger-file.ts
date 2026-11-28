@@ -35,8 +35,9 @@ export function eventHash(event: LedgerEvent): string {
 export function findLedgerChainBreak(events: LedgerEvent[]): string | undefined {
   const seenHashes = new Set<string>();
   for (const event of events) {
-    const prev = (event as LedgerEvent & { prev_hash?: string }).prev_hash;
-    if (prev && prev.length > 0 && !seenHashes.has(prev)) return event.id;
+    const prev = (event as LedgerEvent & { prev_hash?: unknown }).prev_hash;
+    if (prev !== undefined && typeof prev !== 'string') return event.id;
+    if (typeof prev === 'string' && prev.length > 0 && !seenHashes.has(prev)) return event.id;
     seenHashes.add(eventHash(event));
   }
   return undefined;
