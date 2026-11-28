@@ -477,7 +477,9 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
       process.stderr.write(`[Torchpass] denied MCP ${method}: no registered client identity\n`);
       return;
     }
-    const key = `${clientIdentity.connectionId}:${method}:${reason}:${toolName ?? ''}`;
+    // A client can vary arbitrary tool names; do not let unique denied names
+    // turn the signed ledger into an unbounded write-amplification target.
+    const key = `${clientIdentity.connectionId}:${method}:${reason}`;
     if (loggedDenials.has(key)) return;
     loggedDenials.add(key);
     try {
