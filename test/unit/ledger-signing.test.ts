@@ -159,6 +159,26 @@ describe('Ed25519 ledger signing', () => {
     await expect(appendLedger(repoDir, explicitNull as never)).rejects.toThrow('signatures are assigned by Torchpass');
   });
 
+  it('does not downgrade a ledger with an explicit null signature field', async () => {
+    const damaged = { ...event('e-000001', 'task_locked', { task: 'T-0001' }), signature: null };
+    await writeFile(path.join(repoDir, 'project-memory', 'ledger.jsonl'), JSON.stringify(damaged) + '\n');
+    await expect(
+      appendLedger(repoDir, event('e-000002', 'task_unlocked', { task: 'T-0001', reason: 'append' }) as never),
+    ).rejects.toThrow('unsigned downgrade');
+  });
+
+  it('does not allow doctor repair to rewrite signature-bearing malformed history', async () => {
+    const damaged = [
+      { ...event('e-000001', 'task_locked', { task: 'T-0001' }), signature: null },
+      event('e-000001', 'task_unlocked', { task: 'T-0001', reason: 'duplicate id' }),
+    ];
+    const file = path.join(repoDir, 'project-memory', 'ledger.jsonl');
+    await writeFile(file, damaged.map(e => JSON.stringify(e)).join('\n') + '\n');
+    const before = await readFile(file, 'utf8');
+    await expect(doctorFix(repoDir)).rejects.toThrow('cannot --fix a signed ledger');
+    expect(await readFile(file, 'utf8')).toBe(before);
+  });
+
   it('reports unsigned entries after signed history as an integrity error', async () => {
     await generateLedgerKey();
     await appendLedger(repoDir, event('e-000001', 'task_locked', { task: 'T-0001' }) as never);
