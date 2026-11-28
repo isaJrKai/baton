@@ -189,7 +189,7 @@ process.exit(0);
       /^allowed_commands: \[\]/m,
       `allowed_commands:\n  - "node src/flood.js"`
     );
-    policyText = policyText.replace('docker_image: ""', 'docker_image: "node:22-alpine"').replace('sandbox: none', 'sandbox: docker');
+    policyText = policyText.replace('docker_image: ""', `docker_image: "${process.env.TORCHPASS_DOCKER_IMAGE ?? ''}"`).replace('sandbox: none', 'sandbox: docker');
     await writeFile(policyPath, policyText);
     execSync('git add -A && git commit -m "setup" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
     runTorchpass(['task', 'ready', 'T-0001'], repoDir);
@@ -350,7 +350,7 @@ if (val) {
       /^allowed_commands: \[\]/m,
       `allowed_commands:\n  - "node src/check_env.js"`
     );
-    policyText = policyText.replace('docker_image: ""', 'docker_image: "node:22-alpine"').replace('sandbox: none', 'sandbox: docker');
+    policyText = policyText.replace('docker_image: ""', `docker_image: "${process.env.TORCHPASS_DOCKER_IMAGE ?? ''}"`).replace('sandbox: none', 'sandbox: docker');
     await writeFile(policyPath, policyText);
     execSync('git add -A && git commit -m "setup" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
     runTorchpass(['task', 'ready', 'T-0001'], repoDir);
