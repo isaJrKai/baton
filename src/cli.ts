@@ -729,6 +729,10 @@ program
 const connections = program.command('connections').description('inspect and control admitted MCP clients');
 
 function requireFreshOperatorAuthentication(): void {
+  // Do not resolve the authentication binary through PATH: a substituted `sudo`
+  // executable would turn the approval check into a spoofable shell command.
+  // Both supported platforms provide the system sudo at this fixed path.
+  const sudoPath = '/usr/bin/sudo';
   // The model/client may be able to control a pseudo-terminal. A typed phrase is
   // not an independent approval factor. Require a fresh OS sudo password prompt.
   // Unsupported platforms fail closed until a native user-presence provider exists.
@@ -739,7 +743,7 @@ function requireFreshOperatorAuthentication(): void {
     throw new Error('refusing connection authority changes from a root session; authenticate as a non-root operator');
   }
 
-  const invalidate = spawnSync('sudo', ['-k'], {
+  const invalidate = spawnSync(sudoPath, ['-k'], {
     stdio: 'ignore',
     shell: false,
     timeout: 5_000,
@@ -749,7 +753,7 @@ function requireFreshOperatorAuthentication(): void {
     throw new Error('could not invalidate cached sudo credentials; connection authority change refused');
   }
 
-  const passwordless = spawnSync('sudo', ['-n', '-v'], {
+  const passwordless = spawnSync(sudoPath, ['-n', '-v'], {
     stdio: 'ignore',
     shell: false,
     timeout: 5_000,
@@ -759,7 +763,7 @@ function requireFreshOperatorAuthentication(): void {
     throw new Error('passwordless sudo is not accepted for connection authority changes; configure password-required operator authentication');
   }
 
-  const authenticate = spawnSync('sudo', ['-v'], {
+  const authenticate = spawnSync(sudoPath, ['-v'], {
     stdio: 'inherit',
     shell: false,
     timeout: 120_000,
