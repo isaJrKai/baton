@@ -133,7 +133,7 @@ describe('Ed25519 ledger signing', () => {
     const { events } = await readLedger(repoDir);
     // The exported PEM is the same key as the locally trusted key. Replace the
     // trusted path with a symlink to that PEM and require verification to fail.
-    const keyId = (events[0] as AnyEvent & { signature: { key_id: string } }).signature.key_id;
+    const keyId = (events[0]! as unknown as AnyEvent & { signature: { key_id: string } }).signature.key_id;
     const actualTrustedPath = path.join(configDir, 'trusted-keys', keyId + '.pem');
     const moved = actualTrustedPath + '.real';
     await rename(actualTrustedPath, moved);
