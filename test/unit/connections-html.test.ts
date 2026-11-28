@@ -41,6 +41,8 @@ describe('read-only MCP connection HTML', () => {
     expect(html).not.toContain('credential-fingerprint-must-not-be-rendered');
     expect(html).not.toContain('TORCHPASS_CONNECTION_TOKEN');
     expect(html).toContain('MCP read-only');
+    expect(html).toContain('Approval expiry');
+    expect(html).toContain('2026-11-28T18:00:00.000Z');
     expect(html).toContain('Peer-asserted MCP identity');
   });
 
