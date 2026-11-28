@@ -83,7 +83,7 @@ describe('Ed25519 ledger signing', () => {
     await appendLedger(repoDir, event('e-000001', 'task_unlocked', { task: 'T-0001', reason: 'original' }) as never);
     const file = path.join(repoDir, 'project-memory', 'ledger.jsonl');
     const { events } = await readLedger(repoDir);
-    const changed = { ...events[0], reason: 'tampered' };
+    const changed = { ...events[0]!, reason: 'tampered' };
     await writeFile(file, JSON.stringify(changed) + '\n');
     const report = await verifyLedgerSignatures([changed as never]);
     expect(report.issues.some(issue => issue.code === 'E_LEDGER_SIGNATURE_INVALID')).toBe(true);
