@@ -386,7 +386,7 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     client_version: z.string().min(1).max(64),
     protocol_version: z.string().min(1).max(64),
     identity_source: z.literal('peer_asserted_mcp_client_info'),
-  }),
+  }).strict(),
   baseEvent.extend({
     // Hash only; plaintext bearer credential is generated and displayed once by local CLI.
     type: z.literal('connection_credential_set'),
@@ -394,7 +394,7 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     credential_fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     reason: z.string().min(8).max(500),
-  }),
+  }).strict(),
   baseEvent.extend({
     // Only the fixed read-only MCP surface can be approved in this version.
     // Approval records must be signed by the locally trusted Torchpass key.
@@ -405,7 +405,7 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     credential_fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     reason: z.string().min(8).max(500),
     expires_at: z.string().datetime(),
-  }),
+  }).strict(),
   baseEvent.extend({
     // Log denied MCP operations without storing raw arguments or bearer secrets.
     type: z.literal('connection_denied'),
@@ -414,12 +414,12 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     method: z.enum(['tools/list', 'tools/call']),
     reason: z.string().min(1).max(300),
     tool_name: z.string().min(1).max(128).optional(),
-  }),
+  }).strict(),
   baseEvent.extend({
     type: z.literal('connection_revoked'),
     connection_id: z.string().regex(/^mcp_[a-f0-9]{20}$/),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     reason: z.string().min(8).max(500),
-  }),
+  }).strict(),
 ]);
 export type LedgerEvent = z.infer<typeof LedgerEventSchema>;
