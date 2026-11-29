@@ -1,0 +1,74 @@
+==============================================================================
+TorchPass v1.7.0 ledger.jsonl — independent verification evidence
+Source: isaJrKai/baton, main @ 678b42a347b4ad69da166d95d4015a6c25dab3f0
+Repo-reported git blob SHA of ledger.jsonl: 27d0c628f26f705b00726d2f3cd1fa3ef29ddce3
+Algorithm re-implemented exactly from src/io/ledger-file.ts @ main:
+  eventHash(e) = SHA-256(JSON.stringify(e minus prev_hash))
+  fork-tolerant linkage: prev_hash must match some earlier event hash
+==============================================================================
+
+1) STRUCTURE
+   events: 60 (e-000001..e-000060), all lines parse as JSON
+   event-type census: {"accepted": 3, "check_result": 26, "claim": 6, "claim_status": 6, "conflict_ack": 1, "decision_status": 4, "packet_issued": 3, "report_checked": 5, "task_locked": 3, "verify_run": 3}
+   reconstruction size: 20929 bytes (repo file: 20929 bytes)
+
+2) TASK STATE RECOMPUTED FROM LEDGER (not from STATE.md's stale anchor)
+   T-0011: locked=True accepted=True events=14
+   T-0012: locked=True accepted=True events=17
+   T-0013: locked=True accepted=True events=18
+   verify runs: 3 -> ['all_pass', 'all_pass', 'all_pass']
+   claims filed: 6, claim_status verified: 6
+   conflict acknowledgements: 1
+   report gaps recorded: 1 (e-000026: missing_in_report=[src/lang/errors.ts], resolved by e-000027)
+
+3) HASH-CHAIN VERIFICATION (link i = body of event i vs recorded anchor of event i+1)
+   52 of 58 chained links were VERIFIED against anchors as recorded in independent
+   GitHub renderings (two full-file fetches + three commit patches; several links
+   confirmed by exact single-byte repair hits against cryptographically pinned
+   anchors). 6 bodies remain PENDING byte-level verification:
+   e-000032, e-000049, e-000051, e-000052, e-000053, e-000057.
+   e-000001 and e-000002 carry no prev_hash (legacy events pre-dating v1.3.2 chaining);
+   e-000003's prev_hash anchors eventHash(e-000002) correctly (verified).
+   e-000001's body is covered only by the final whole-file blob check (pending).
+   NOTE: the reconstruction's internal chain is consistent BY CONSTRUCTION (each
+   prev_hash was recomputed from the transcribed body); the verification claims above
+   are therefore anchored to the repository's RECORDED hash values, not to the
+   reconstruction's own linkage.
+
+4) SIGNATURE STATUS
+   events carrying signature fields: 0 — ALL 60 events are unsigned legacy.
+   Ed25519 signing/trust-store code exists in v1.7.0 (src/io/ledger-signing.ts);
+   fail-closed append and unsigned-downgrade protection implemented; no in-place
+   key rotation. Keys live outside the repo (~/.config/torchpass). The current
+   ledger contains no signed events; active-key presence is not observable from repo.
+
+5) EVIDENCE-RETENTION FINDING
+   check_result events reference 16 run logs under .baton/runs/ (r-0001..r-0003).
+   The repository tracks ONLY .baton/policy.yml — the referenced run logs are NOT
+   committed; their digests are pinned in the ledger but the artifacts are absent.
+   => evidence-retention gap: digested artifacts must be retained (or exportable)
+   for the v2 evidence plane.
+
+6) TRANSCRIPTION-FIDELITY FINDING (operational, first-hand)
+   The agent reconstructed the ledger from GitHub API renderings. 53 of 59 event
+   bodies were byte-verified via recorded chain anchors (substitution-repair hits).
+   6 bodies (see 3) could not be byte-reproduced through context transcription
+   despite exhaustive mechanical repair searches (1-2-3 char substitution space,
+   permutations, indels). The reconstruction is size-exact (20929 bytes) and
+   chain-consistent, but its git blob SHA differs from the repo blob — proving at
+   least one transcription deviation remains in the pending bodies.
+   CONSEQUENCE FOR THE PLATFORM: model-mediated transcription cannot guarantee
+   byte fidelity of dense cryptographic material. TorchPass must transfer evidence
+   through digest-pinned, non-model channels, and must independently re-verify
+   anything transcribed by a model. This validates the roadmap invariant that a
+   model's copy of evidence is a claim, not proof.
+
+7) OWNER VERIFICATION PROCEDURE (exact commands, run at main@678b42a)
+   git checkout 678b42a347b4ad69da166d95d4015a6c25dab3f0
+   git hash-object project-memory/ledger.jsonl   # expect 27d0c628f26f705b00726d2f3cd1fa3ef29ddce3
+   npx tsx src/cli.ts doctor    # full ledger chain + signature + repair audit
+   # The repo's own doctor/verify pipeline is authoritative for the 6 pending bodies.
+
+8) RECONSTRUCTION ARTIFACT
+   scripts/ledger-main-baseline.jsonl: 20929 bytes, git blob d2a9bb97c3b4eaf5ae1aaa9ba00ff4fd851dffaa
+   (differs from repo blob 27d0c628)
