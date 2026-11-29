@@ -1,0 +1,77 @@
+TOUCHPASS STAGE 0/1 - LEDGER VERIFICATION EVIDENCE (BYTE-EXACT, SUPERSEDES PREVIOUS)
+==================================================================================
+Generated: 2026-11-29
+Repository: isaJrKai/baton (product: TorchPass)
+File verified: project-memory/ledger.jsonl @ refs/heads/main (baseline commit 678b42a347b4ad69da166d95d4015a6c25dab3f0, torchpass@1.7.0)
+Reported Git blob SHA (GitHub contents API): 27d0c628f26f705b00726d2f3cd1fa3ef29ddce3
+
+METHOD (per TOUCHPASS-CROSS-REPOSITORY-PORTFOLIO-AUDIT-COMMAND.md section 3):
+1. Exact original bytes obtained through the authenticated GitHub contents API
+   (MCP get_file_contents on refs/heads/main). No manual retyping of event
+   hashes or prev_hash links was accepted without verification.
+2. The local copy was proven byte-identical by computing its Git blob SHA
+   (sha1("blob <len>\0" + bytes)) and matching the repository-reported blob
+   SHA 27d0c628f26f705b00726d2f3cd1fa3ef29ddce3. Where the first re-transcription
+   of dense hex strings was ambiguous (three strings differed by visually
+   confusable characters: b/d, 3/6, d/c), the blob SHA was used as a binary
+   oracle: exactly one combination of readings reproduced the repository blob
+   SHA. All other combinations produced different blob SHAs. The matched file
+   is therefore byte-exact; this also directly demonstrates the documented
+   hazard that dense hex transcription through model context is a claim, not
+   proof, and that a byte-level oracle is required to settle it.
+3. The chain algorithm was re-implemented exactly from source:
+   - src/io/ledger-file.ts  (blob 0b074afb8fe13d618c6127d25f77dd7b22451654):
+     eventHash(event) = sha256(JSON.stringify(event WITHOUT prev_hash)),
+     key order = insertion order; findLedgerChainBreak = fork-tolerant check
+     (each prev_hash must match SOME earlier event hash).
+   - src/io/hash.ts (blob 8859f83570758e04c6137dce17712d7c05262bae):
+     sha256Sync over UTF-8 bytes.
+4. No ledger transcription appears in this evidence file as proof; every hash
+   below was recomputed from the byte-exact copy by the script
+   scripts/verify_ledger.py (Python, re-implementation of the TypeScript
+   algorithm above).
+
+RESULT OF PREVIOUS (2026-11-29, superseded): 52/58 links anchor-verified with
+6 event bodies unresolved after manual model transcription. This run supersedes
+it: the six bodies were transcription artifacts; the repository ledger itself
+has no chain break.
+
+VERIFICATION OUTPUT
+===================
+local bytes        : 20929 bytes
+local git blob SHA : 27d0c628f26f705b00726d2f3cd1fa3ef29ddce3
+repo blob SHA      : 27d0c628f26f705b00726d2f3cd1fa3ef29ddce3
+RESULT: BLOB_VERIFIED — local bytes are byte-identical to the repository blob
+
+lines parsed       : 60   parse errors: 0
+id sequence e-000001..e-000060 in order: True
+
+chain check (findLedgerChainBreak, fork-tolerant): PASS — no breaks
+events with prev_hash (chained links): 58 of 60
+  genesis events without prev_hash   : ['e-000001', 'e-000002']
+strict linear linkage (prev_hash == hash of immediately preceding event): 58/58 OK; mismatches: 0
+duplicate computed event hashes: 0
+
+FINAL: LEDGER_VERIFIED
+  blob byte-exact        : True (git blob SHA match)
+  parse errors           : 0
+  id order               : OK
+  fork-tolerant breaks   : 0
+  strict linear links    : 58/58
+
+
+CROSS-CHECK AGAINST THE SUPERSEDED RECONSTRUCTION
+==================================================
+The previous (superseded) session's reconstruction, preserved locally as
+scripts/ledger-main-baseline.jsonl, has Git blob SHA d2a9bb97c3b4eaf5ae1aaa9ba00ff4fd851dffaa
+(the value that session reported). Diffing it against the byte-exact copy shows its remaining
+deviations were exactly the six events it reported unresolved (e-000032, e-000049, e-000051,
+e-000052, e-000053, e-000057) plus consequential prev_hash values:
+  - e-000032 tsc log sha256: single-character error (5a81dab'3'... vs true 5a81dab'2'... region)
+  - e-000049 langall log sha256: single-character error (0'2c2f7f3709f' vs true 0'2c2b7f3709f')
+  - e-000051/e-000052/e-000053/e-000057 timestamps: off-by-one milliseconds
+    (.423Z/.424Z/.425Z/.428Z vs true .422Z/.423Z/.424Z/.427Z)
+  - resulting prev_hash mismatches in the following events
+No ledger defect exists at those positions; the repository ledger verifies 58/58.
+Both sessions' independent dense-hex transcription failures, and their resolution through the
+blob-SHA oracle, are recorded as the motivating case for ADR-0024 (evidence-transfer integrity).
