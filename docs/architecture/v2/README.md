@@ -77,6 +77,7 @@ The system must support parallel work. An unresolved dependency blocks only work
 
 - [Master roadmap — complete full-stack rebuild and GLM-5 mandate](MASTER-ROADMAP.md)
 - [GLM-5 Start Here — authorized Stage 0/1 assignment](GLM5-START-HERE.md)
+- [GLM-5 Technical Field Guide — current stack, tools, GitHub source map and migration hazards](GLM5-TECHNICAL-FIELD-GUIDE.md)
 
 The owner has approved the Seismic direction. GLM-5 is authorized to complete Stage 0 and Stage 1 planning/investigation only. Every subsequent implementation stage requires a separate evidence-based owner acceptance.
 
