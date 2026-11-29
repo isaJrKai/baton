@@ -7,6 +7,8 @@
 
 The assurance system decides whether a defined requirement is supported by sufficient, relevant, attributable and trustworthy evidence.
 
+Its methods may be intelligence-enhanced: models can improve requirement decomposition, discover counterexamples, propose checks and help interpret complex evidence. Those contributions must remain subordinate to the protected contract and evidence rules. The verifier must not depend solely on the worker or model that produced the work. Multi-model agreement is not a verdict.
+
 It must not merely ask whether a model says a task is complete or whether a command returned exit code zero. It must connect:
 - the objective;
 - versioned requirements;
@@ -101,7 +103,13 @@ Task disposition is a separate state: accepted, rejected, needs-work, blocked, e
 
 An inconclusive requirement cannot be silently converted to confirmed through majority vote or model confidence. A human may authorize a documented exception where policy allows, but that is an exception decision, not a rewritten verification result.
 
-## 6. Independence requirements
+## 6. Intelligence-enhanced assurance without self-certification
+
+The assurance workflow should use intelligence to improve coverage and challenge weak reasoning, not to replace its trust model. Model seats may independently propose verification plans, adversarial cases, alternative interpretations and evidence gaps. TorchPass must preserve those proposals as attributable inputs and validate the selected checks before they affect the locked verification plan.
+
+The assurance system must continue to function when all model providers are unavailable. A model may assist with evaluation, but it cannot be the sole verifier of its own work or the sole source of a CONFIRMED result. Every model-assisted judgement must be anchored to observable evidence and assessed under the independence rules below.
+
+## 7. Independence requirements
 
 Independence is a property to demonstrate, not a label to assign.
 
@@ -117,7 +125,7 @@ Prefer verification mechanisms that are structurally different from the work mec
 
 Different model vendors do not guarantee independent errors. Same-vendor models do not guarantee identical errors. Measure actual co-failure and peer susceptibility on the task domain.
 
-## 7. Verifier assurance
+## 8. Verifier assurance
 
 The verifier itself requires testing.
 
@@ -134,7 +142,7 @@ Minimum requirements:
 
 The assurance system must report the limitations of its checks. A passing test suite proves only what its checks actually cover.
 
-## 8. Requirement traceability
+## 9. Requirement traceability
 
 Every accepted task should be traceable through:
 
@@ -144,7 +152,7 @@ Requirements without a verification method must be marked as such before executi
 
 High-risk workflows should include two-person approval and separation of author, executor, verifier and approver.
 
-## 9. Current baseline and target gap
+## 10. Current baseline and target gap
 
 The inspected v1.7.0 repository already includes task contracts and readiness locks, protected checks, report checking, detached-worktree verification, acceptance/rejection, scheduler and leases, a hash-chained ledger, Ed25519 signing support, doctor/integrity checks and local MCP interfaces.
 
@@ -152,7 +160,7 @@ These existing capabilities establish that TorchPass is already a software-work 
 
 The v2 work must measure and close these gaps rather than discard useful foundations.
 
-## 10. Acceptance rule
+## 11. Acceptance rule
 
 A task can be accepted only when:
 - its contract and policy version are identifiable;
