@@ -14,6 +14,12 @@ The architecture is built around one governing objective:
 
 > Build an enterprise-grade multi-model system that becomes better through collaboration and accumulated experience without allowing its models to corrupt its memory, its verification, its permissions or its definition of success.
 
+Its governing capability rule is:
+
+> Every primary TorchPass capability should be intelligence-enhanced, evidence-governed and independently verifiable.
+
+Multi-model collaboration, collective problem-solving, adaptive intelligence, accumulated experience and controlled self-improvement strengthen the execution of TorchPass's primary capabilities. They are not a separate product or an alternate authority layer. The capability-by-capability integration contract is defined in [08 — Intelligence-enhanced primary capability model](08-intelligence-enhanced-capability-model.md).
+
 ## The fundamental product distinction
 
 TorchPass is the persistent system — the body. It owns identity, operating rules, task continuity, memory boundaries, tool access, execution controls, verification, evidence, audit and recovery.
@@ -43,6 +49,8 @@ The system is organized into five cooperating planes. These are trust and respon
 5. **Continuity and evidence plane** — event history, artifacts, project state, scoped lessons, provenance and audit export.
 
 The assurance plane must not be subordinate to the intelligence plane. The evidence and control boundaries must remain protected even when every connected model is unavailable or compromised.
+
+Every primary capability must use intelligence where it demonstrably improves its outcome, preserve evidence and authority boundaries, and expose a verification method that does not depend solely on the component being evaluated.
 
 ## Canonical flow
 
@@ -76,6 +84,7 @@ The system must support parallel work. An unresolved dependency blocks only work
 | [04 — State, memory and evidence](04-state-memory-and-evidence.md) | Data ownership, ledger, artifacts and learning memory |
 | [05 — Security, reliability and enterprise operations](05-security-reliability-enterprise-operations.md) | Threat boundaries, execution security and operational controls |
 | [06 — Roadmap and acceptance gates](06-roadmap-and-acceptance-gates.md) | Build order, experiments and pass/fail criteria |
+| [08 — Intelligence-enhanced primary capability model](08-intelligence-enhanced-capability-model.md) | How intelligence strengthens every primary capability without weakening evidence, authority or independent verification |
 
 ## Relationship to the previous drafts
 
