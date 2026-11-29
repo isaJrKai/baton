@@ -1,0 +1,474 @@
+{
+  "inventory_version": "1.0.0",
+  "generated": "2026-11-29",
+  "generated_by": "GLM-5 (TouchPass Stage 0/1 authorization extended by TOUCHPASS-CROSS-REPOSITORY-PORTFOLIO-AUDIT-COMMAND.md)",
+  "owner_account": "isaJrKai",
+  "census_method": "GitHub search API user:isaJrKai (authenticated, perPage=100, single page, total_count=27) cross-checked against get_me public_repos=19 (19 public + 8 private = 27) and the owner's census list in the audit command (27 entries, exact match)",
+  "status_vocabulary": ["VERIFIED", "OWNER-DECLARED", "INFERRED", "INCONCLUSIVE", "NOT_PRESENT", "NOT_ACCESSIBLE"],
+  "evidence_gaps": [
+    "CI check-run and combined-status endpoints returned 403 'Resource not accessible by integration' for isaJrKai/baton (tried PR #16 head and PR #19 head). CI run status is NOT_ACCESSIBLE through this integration for all repositories; workflow FILES were verified as repository content instead.",
+    "search_code MCP transport failed during this session ('connection closed' / 'invalid message version tag'); code-search cross-checks were not possible.",
+    "Elastico and mudaala branch lists paginated; page 2 fetches pending GitHub connection recovery (open-PR head branches not in page 1 are still recorded via the PR inventory)."
+  ],
+  "repositories": [
+    {
+      "name": "isaJrKai/baton",
+      "product_family": "TouchPass (TorchPass)",
+      "identity": "TorchPass v1.7.0 verification CLI and platform rebuild (Seismic programme)",
+      "visibility": "private", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "678b42a347b4ad69da166d95d4015a6c25dab3f0",
+      "head_commit_date": "2026-11-28T07:48:00Z",
+      "head_commit_summary": "feat(security): add signed ledger entries (PR #15 merge)",
+      "branches_count": 30,
+      "key_branches": {
+        "main": "678b42a347b4ad69da166d95d4015a6c25dab3f0",
+        "seismic/torchpass-v2-architecture": "db2f528f595fb0878ab1137d365a49d662fefd96",
+        "release/npm-staged-dashboard-1.7.0": "8fa807ec4dd40753d850f7be560474eff170da34"
+      },
+      "open_prs": [
+        {"number": 3, "title": "docs: establish strict Build-Test-Verify-Improve doctrine", "head": "docs/engineering-doctrine-loop@cc17dbc4", "base": "main@3782123", "state": "open", "notes": "STALE base (12+ commits behind main); owner decision needed"},
+        {"number": 16, "title": "security: make Docker isolation mandatory for command checks", "head": "hardening/high-risk-docker-enforcement@389bd0ea", "base": "main@678b42a", "state": "open", "notes": "bottom of stacked chain"},
+        {"number": 17, "title": "security: restrict MCP to read-only tools", "head": "hardening/mcp-read-only-boundary@bd69dacd", "base": "hardening/high-risk-docker-enforcement@1fd2a9a", "state": "open", "notes": "stacked on #16 branch"},
+        {"number": 18, "title": "security: never pass secret environment variables to workers", "head": "hardening/never-pass-secrets-to-workers@a57fe436", "base": "hardening/mcp-read-only-boundary@4172c8b", "state": "open", "notes": "stacked on #17 branch"},
+        {"number": 19, "title": "security: establish connection admission constitution", "head": "security/connection-security-constitution@8bcb74bb", "base": "main@678b42a", "state": "open", "notes": "independent"}
+      ],
+      "ci_workflows": ["ci.yml", "codeql.yml", "verify.yml", "publish.yml"],
+      "stack": {"language": "TypeScript/Node.js >=20", "deps": ["commander 12.1.0", "zod 4.6.7", "yaml 2.9.1", "picomatch 4.0.7"], "test": "Vitest 2.1.9", "evidence_ledger": "project-memory/ledger.jsonl SHA-256 chain + Ed25519 signing code"},
+      "verified_facts": [
+        "main baseline 678b42a = torchpass@1.7.0 (package.json blob 7b501136)",
+        "architecture branch 24 commits ahead of main, 0 behind, all docs-only (verified commit subjects)",
+        "8 architecture documents verified with live blob SHAs (see architecture_documents section)",
+        "ledger.jsonl byte-exact verification: git blob SHA 27d0c628f26f705b00726d2f3cd1fa3ef29ddce3 matched; 60 events; 58/58 chained links verify; fork-tolerant check passes"
+      ],
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/mudaala-cloudflare",
+      "product_family": "Mudaala",
+      "identity": "Mudaala production codebase (Uganda local-commerce marketplace); shop identity + public catalogue",
+      "visibility": "private", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "5489a696378d46e4842d86a707bace4c8eab868f",
+      "head_commit_date": "2026-11-28T14:57:56Z",
+      "head_commit_summary": "fix: remove unused imports blocking production typecheck",
+      "branches_count": 475,
+      "open_pr_count": 30,
+      "open_prs_representative": [
+        {"number": 481, "title": "Prevent merchant profile state leaking between accounts", "created": "2026-11-28", "state": "open"},
+        {"number": 450, "title": "[Security P0] Introduce backward-compatible session token digests", "created": "2026-11-26", "state": "open"},
+        {"number": 449, "title": "[Security P0] Sanitize quarantined image metadata before publication", "created": "2026-11-26", "state": "open"},
+        {"number": 386, "title": "Deploy isolated Hermes stack on Oracle Always Free", "head": "infra/oracle-hermes-always-free@86441d99", "base": "feat/hermes-supplier-restock@6ca5510e", "state": "open", "notes": "stacked chain top"},
+        {"number": 384, "title": "Hermes Increment 2: read-only supplier restock analysis", "head": "feat/hermes-supplier-restock@6ca5510e", "base": "feat/nous-hermes-agent-integration@1a5c9404", "state": "open", "notes": "stacked"},
+        {"number": 379, "title": "feat(hermes): integrate NousResearch Hermes Agent with Mudaala", "head": "feat/nous-hermes-agent-integration@1a5c9404", "base": "main", "state": "open", "notes": "stacked chain bottom"},
+        {"number": 345, "title": "Intelligence Increment 1 foundation - review only", "state": "open", "notes": "stacked chain bottom (with #343, #344)"},
+        {"number": 89, "title": "Fix Worker database reuse and add safe listing video media", "created": "2026-10-16", "state": "open", "notes": "oldest open PR"}
+      ],
+      "stacked_pr_chains": [
+        "#345 -> #343 (fix/hermes-tenant-scoped-lifecycle-save) -> #344 (intelligence-e2e-refinement)",
+        "#379 -> #384 -> #386 (Hermes/NousResearch -> Oracle Always Free)"
+      ],
+      "ci_workflows": ["deploy-cloudflare.yml", "deploy-concept-preview.yml", "register-telegram-webhook.yml", "validate-pr.yml", "validate-workers-dev-migration.yml", "verify-live-api.yml", "verify-live-business-insights.yml", "verify-live-category-order.yml", "verify-live-search.yml", "verify-photo-auth-fix.yml", "verify-shop-cover-photo.yml"],
+      "stack": {"app": "Next.js App Router + TypeScript on Cloudflare Workers via OpenNext", "database": "PostgreSQL on Supabase via Cloudflare Hyperdrive + Prisma PostgreSQL adapter", "photos": "Supabase Storage bucket mudaala-photos", "production_url": "mudaala-cloudflare.kaisoisaac.workers.dev / mudaala.store", "deploy": "GitHub Actions build+deploy on main push with /api/health check and rollback"},
+      "integrations": ["Telegram (merchant journeys, webhook, mini-app)", "WhatsApp merchant assistant (planned)", "Google sign-in", "Gmail delivery", "Hermes agent (NousResearch)", "VAPID web push"],
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/mudaala",
+      "product_family": "Mudaala",
+      "identity": "Mudaala local-commerce discovery platform (earlier/parallel public codebase; Render era superseded by mudaala-cloudflare production runbook)",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "c2673f24e2116c5035d86a905f513d8ae6ed9dce",
+      "head_commit_date": "2026-10-13T05:34:16Z",
+      "head_commit_summary": "Keep seed flag updates in one transaction client",
+      "branches_count": 30,
+      "open_pr_count": 5,
+      "open_prs": [
+        {"number": 24, "title": "Fix missing dependencies blocking CI", "state": "open"},
+        {"number": 23, "title": "Restore cross-area fallback for empty local offers", "state": "open", "draft": true},
+        {"number": 22, "title": "Make confirmation and completion icons consistent", "state": "open", "draft": true},
+        {"number": 16, "title": "feat: Cloudflare Workers deployment", "head": "cloudflare-mudaala@beb46e84", "state": "open", "notes": "Cloudflare deployment of this codebase (superseded by mudaala-cloudflare repo)"},
+        {"number": 15, "title": "test: Cloudflare Workers compatibility", "state": "open", "draft": true}
+      ],
+      "stack": {"app": "Next.js 16 + Prisma (SQLite sandbox, PostgreSQL target)", "contacts": "WhatsApp wa.me deep links + tel:", "extras": ["render.yaml (Render era)", "wrangler.jsonc (Cloudflare)", "Africa's Talking SMS (password reset)", "S3-compatible photo storage"]},
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/mudaala_backup",
+      "product_family": "Mudaala",
+      "identity": "Mudaala production backup and recovery workflow repository (encrypted Supabase database + storage backup with restore drill)",
+      "visibility": "private", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "8e20c78c0c80835ccd9c9ff5311d3e826cf71d72",
+      "head_commit_date": "2026-11-23T13:35:49Z",
+      "head_commit_summary": "Return recovery backup workflow to manual-only execution",
+      "root_contents": [".github/scripts", ".github/workflows/backup.yml", ".github/workflows/complete-recovery.yml"],
+      "backup_target": "Mudaala production Supabase (aws-0-eu-west-2.pooler.supabase.com, backup_reader role, public/auth/storage schemas; GPG-AES256 encrypted artifacts; isolated restore drill using supabase/postgres image; storage-object manifest + checksums)",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/Hal-Argumentatio",
+      "product_family": "HAL / HALBiz",
+      "identity": "HAL Business Operating Intelligence Platform (Huuman Argumentation Layer): lead harvesting, SEO audits, landing generation, outreach, client intelligence, cryptographic audit ledger; prepared for sale",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "fad1630336d81b80892c09579d23cdfaa0b1e7e2",
+      "head_commit_date": "2026-11-13T14:22:48Z",
+      "head_commit_summary": "Close tenant artifact and connector credential isolation gaps (#122)",
+      "branches_count": 141,
+      "open_pr_count": 10,
+      "open_prs": [
+        {"number": 117, "title": "Move MCP shared secret out of request URLs", "state": "open", "draft": true},
+        {"number": 116, "title": "Revalidate and close revoked SSE sessions", "state": "open", "draft": true},
+        {"number": 114, "title": "Handle missing TimesFM history as a readiness state", "state": "open", "draft": true},
+        {"number": 111, "title": "Close SSE streams when sessions are revoked or expire", "state": "open", "draft": true},
+        {"number": 109, "title": "Fix Hermes artifact ownership response", "state": "open", "draft": true},
+        {"number": 108, "title": "Test buyer demo read-only enforcement over HTTP", "state": "open", "draft": true},
+        {"number": 107, "title": "Make security audit evidence truthful and fix DNS/provider telemetry", "state": "open"},
+        {"number": 91, "title": "Make the five core HALBiz capabilities work end to end", "state": "open", "draft": true},
+        {"number": 85, "title": "Instrument HAL application and AI response latency", "state": "open"},
+        {"number": 82, "title": "feat: make Hermes identity and AI provider reporting truthful", "state": "open", "draft": true}
+      ],
+      "ci_workflows": ["ci.yml", "communications-outbox-worker.yml", "timesfm-batch.yml"],
+      "stack": {"frontend": "React 19 + Vite + Tailwind v4", "backend": "Node.js + Express + SSE", "database": "Neon PostgreSQL via Drizzle (some legacy JSON stores; Render has no persistent disk)", "crypto": "AES-256-GCM lead PII + SHA-256 audit hashing", "providers": "Google Gemini, NVIDIA Nemotron, Hugging Face, OpenRouter, MCP; TimesFM forecasting; Hermes AI orchestration"},
+      "deployment": {"host": "Render (service halbiz-full-application, URL https://halbiz-full-application.onrender.com, free plan, no persistent disk, auto-deploy from main)"},
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/Elastico",
+      "product_family": "Football prediction / analytics (Elastico + football-prediction-mega)",
+      "identity": "GLE 5 football prediction platform (Elo, Dixon-Coles, walk-forward evaluation, African leagues); contains orphaned submodule gitlinks to football-prediction-mega and an Elastico self-snapshot",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "90a6d80ba6bc2497f24b88649d2ea9792baeb7a7",
+      "head_commit_date": "2026-10-27T21:08:09Z",
+      "head_commit_summary": "security: remove exposed database credentials and unsafe seed paths",
+      "branches_count": 29,
+      "branches_page2_pending": true,
+      "open_pr_count": 26,
+      "open_prs_notable": [
+        {"number": 42, "title": "feat: add reproducible walk-forward evaluation for African leagues", "state": "open", "draft": true},
+        {"number": 41, "title": "fix: patch high-severity Prisma transitive dependency", "state": "open", "draft": true},
+        {"number": 28, "title": "feat(ml): add walk-forward Dixon-Coles evaluation and African data plan", "state": "open"},
+        {"number": 29, "title": "Redesign login page and remove nonfunctional demo shortcuts", "base": "feat/walk-forward-dixon-coles-africa", "state": "open", "notes": "STACKED on #28"},
+        {"number": 30, "title": "fix(ci): repair lint blockers and scope checks to application source", "base": "feat/walk-forward-dixon-coles-africa", "state": "open", "notes": "STACKED on #28"},
+        {"number": 1, "title": "Production readiness: security and deployment hardening (WIP)", "state": "open", "draft": true, "notes": "oldest open PR (2026-10-22)"},
+        {"number": 17, "title": "[WIP] Remove committed database credentials from maintenance scripts and audit artifacts", "state": "open", "draft": true, "notes": "credential exposure remediation"}
+      ],
+      "submodules": [
+        {"path": "football-prediction-mega", "gitlink_sha": "cf7c7988559c2aeaf5f16a6b1b430cc215e0f90c", "resolves_to": "isaJrKai/football-prediction-mega main HEAD (EXACT MATCH)", "status": "VERIFIED cross-repository reference; ORPHANED (no .gitmodules on main; PR #12 removes the orphaned entry that breaks clean checkout)"},
+        {"path": "elastico-source", "gitlink_sha": "60245a5d6c40cb19177cf9b5578594afaed82a9e", "resolves_to": "isaJrKai/Elastico own commit 'Fix: remove cache bust comment, clean deploy with ESPN logos working' (2026-08-13)", "status": "VERIFIED self-snapshot gitlink; ORPHANED"}
+      ],
+      "ci_workflows": ["ci.yml"],
+      "stack": {"app": "Next.js + Prisma (db/ + prisma/), Vercel (vercel.json), Docker; agent container artifacts committed (.zscripts, agent-ctx, download/, skills/, upload/, worklog.md, DESIGN_STATE.md)"},
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/football-prediction-mega",
+      "product_family": "Football prediction / analytics (Elastico + football-prediction-mega)",
+      "identity": "ML/DL football prediction engine (XGBoost, bidirectional LSTM+attention, Merton Jump-Diffusion + GARCH Monte Carlo, Kelly criterion, super-ensemble); ESPN/API-Football/Odds API data sources; referenced as a submodule by Elastico",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "cf7c7988559c2aeaf5f16a6b1b430cc215e0f90c",
+      "head_commit_date": "2026-08-16T16:33:20Z",
+      "head_commit_summary": "merge: incorporate our version (complete ML/DL engine)",
+      "stack": {"language": "Python", "db": "Async SQLAlchemy + Neon PostgreSQL (13 ORM models)", "packaging": "Dockerfile multi-stage + docker-compose", "files": "33 Python files ~10,800 lines"},
+      "authorship_note": "HEAD commits authored by 'Z User' z@container (container-agent authored)",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/planned",
+      "product_family": "Planned (independent)",
+      "identity": "Planned - family financial education platform (children's saving/goals/investments/tokens/financial literacy)",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "f3bfc1d63c7e9cfef3b3bccc044a06ee5aa42cff",
+      "head_commit_date": "2026-09-21T07:59:02Z",
+      "head_commit_summary": "fix: remove old loading.tsx with hardcoded green/gold colors",
+      "branches_count": 16,
+      "open_pr_count": 9,
+      "open_prs": [
+        {"number": 13, "title": "Apply Mudaala design principles to Planned frontend", "created": "2026-11-26", "state": "open", "notes": "CROSS-PRODUCT design dependency on Mudaala"},
+        {"number": 8, "title": "feat: delete capabilities", "state": "open", "notes": "created 2026-07-01; stale"},
+        {"number": 7, "title": "feat: multi-family isolation - scope all data by familyId", "state": "open", "notes": "stale"},
+        {"number": 6, "title": "security: implement server-side session management", "state": "open", "notes": "stale"},
+        {"number": 5, "title": "test: add auth acceptance test script + verify .env gitignore", "state": "open", "notes": "stale"},
+        {"number": 4, "title": "ci: add GitHub Actions pipeline with lint, typecheck, build, audit, SBOM", "state": "open", "notes": "stale"},
+        {"number": 3, "title": "security: add CSP and security headers to middleware", "state": "open", "notes": "stale"},
+        {"number": 2, "title": "security: add auth gates to 4 unprotected API routes", "state": "open", "notes": "stale"},
+        {"number": 1, "title": "security: remove INSECURE_DEFAULT JWT_SECRET fallback", "state": "open", "notes": "stale"}
+      ],
+      "ci_workflows": ["ci.yml"],
+      "stack": {"app": "Next.js App Router + Prisma + SQLite", "auth": "JWT HttpOnly sessions + bcrypt + TOTP 2FA + backup codes + DB rate limiting", "ai": "AI Financial Coach (GLM via z-ai-web-dev-sdk)", "deploy_target": "Vercel or self-hosted standalone"},
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/Hostpro",
+      "product_family": "Hostpro (independent)",
+      "identity": "HostPro all-in-one hospitality management platform (POS, KDS, reservations, rooms, inventory, staff, loyalty; customer mobile ordering)",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "86684a4596f119ada93e4c59ae0636702a75eb9a",
+      "head_commit_date": "2026-11-14T08:57:51Z",
+      "head_commit_summary": "Update the README with the current project overview and initial production-hardening changes.",
+      "stack": {"app": "Next.js 16 + TypeScript + Tailwind 4 + shadcn/ui", "db": "PostgreSQL 15+ + Prisma 6", "auth": "custom token-based, scrypt + per-session DB tokens", "noted_gaps": "documented in README (rate limiter, validation coverage, tests, real-time wiring, object storage, audit logging, payments)"},
+      "related": "isaJrKai/Vincent- contains hostpro-export.md (verified file name)",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/khamis-lovis-ryspers",
+      "product_family": "UNCLASSIFIED (client website deployment artifact)",
+      "identity": "Built Next.js static export of a client website (construction/equipment themed: excavator.jpg, rebar.jpg, workbench.jpg); source not present in repo",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "07a3f3d9f5b53a723fb4d5771eea5bfa8d8e9bc3",
+      "head_commit_date": "2026-11-14T17:03:40Z",
+      "head_commit_summary": "Fix broken website image paths",
+      "branches": ["main", "fix/site-image-paths@38c75c32"],
+      "contents_note": "compiled static assets (hashed JS/CSS/woff2), index.html, README-DEPLOY.txt",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/Fromhere",
+      "product_family": "Mudaala (transfer staging)",
+      "identity": "File-transfer staging repository for Mudaala (description: 'Transfer this file from here to mudaala-cloudflare')",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "2e3d0ea329b7b46aef73623ada7e8938ec2f386e",
+      "head_commit_date": "2026-11-18T15:16:29Z",
+      "head_commit_summary": "Add files via upload",
+      "contents": ["merchant-kb.patch", "mudaala-delivery.zip"],
+      "relationship_evidence": "repo description names mudaala-cloudflare explicitly; merchant-kb.patch corresponds to mudaala-cloudflare branch feat/merchant-knowledge-base-import",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/world-ai-analyst",
+      "product_family": "World-Cup AI analyst family (INFERRED)",
+      "identity": "World Cup AI Analyst - Final Production Version (JWT auth, Elo-scaled simulation, DeepSeek AI chat, Flutterwave mobile money, Twilio SMS, admin panel)",
+      "visibility": "private", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "bf6550881353fd411a9892670dde3de22c0ba109",
+      "head_commit_date": "2026-06-08T21:10:15Z",
+      "head_commit_summary": "Add dotenv dependency to package.json",
+      "contents": [".env.example", "README.md", "backend/", "frontend/", "package.json", "start.sh", "worldcup-ai-analyst.zip", "zipFile.zip"],
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/kickiq-worldcup2026",
+      "product_family": "World-Cup AI analyst family (INFERRED)",
+      "identity": "KickIQ - World Cup 2026 AI Analyst (ELO, Dixon-Coles Poisson, Monte Carlo, AI chat; Express+SQLite backend, React/Vite frontend)",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "e16f5d79f727db6306cbc3e90668a3790c80cef8",
+      "head_commit_date": "2026-06-09T06:24:43Z",
+      "head_commit_summary": "Initial commit (only commit)",
+      "license": "MIT",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/kickIq",
+      "product_family": "World-Cup AI analyst family (INFERRED)",
+      "identity": "Google AI Studio app export (Gemini API) - KickIQ variant",
+      "visibility": "private", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "69ceb14b279c9e65b43975e15ecaea692a02851d",
+      "head_commit_date": "2026-06-12T12:25:48Z",
+      "head_commit_summary": "Add files via upload",
+      "ai_studio_app_id": "24236f38-a866-4d57-be96-dd9297ffa56e",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/kick-iq-version-2.0",
+      "product_family": "World-Cup AI analyst family (INFERRED, empty repo)",
+      "visibility": "private", "empty": true,
+      "evidence": "GET /commits returned 409 'Git Repository is empty'",
+      "default_branch_declared": "main",
+      "status": "VERIFIED (empty)"
+    },
+    {
+      "name": "isaJrKai/hermes",
+      "product_family": "UNCLASSIFIED (empty; HAL-adjacent name)",
+      "visibility": "public", "empty": true,
+      "description": "i saved my hermes here",
+      "evidence": "GET /commits returned 409 'Git Repository is empty'; Hermes AI-orchestration work actually lives in Hal-Argumentatio (feat/hermes-* branches) and Mudaala integration PRs (mudaala-cloudflare #379/#384/#386)",
+      "status": "VERIFIED (empty)"
+    },
+    {
+      "name": "isaJrKai/skill-store",
+      "product_family": "UNCLASSIFIED (empty; HAL-adjacent name, description 'for hal')",
+      "visibility": "public", "empty": true,
+      "evidence": "GET /commits returned 409 'Git Repository is empty'",
+      "status": "VERIFIED (empty)"
+    },
+    {
+      "name": "isaJrKai/Hal-V2",
+      "product_family": "HAL / HALBiz (empty)",
+      "visibility": "public", "empty": true,
+      "evidence": "GET /commits returned 409 'Git Repository is empty'",
+      "status": "VERIFIED (empty)"
+    },
+    {
+      "name": "isaJrKai/hal-office",
+      "product_family": "HAL / HALBiz (empty)",
+      "visibility": "public", "empty": true,
+      "evidence": "GET /commits returned 409 'Git Repository is empty'",
+      "status": "VERIFIED (empty)"
+    },
+    {
+      "name": "isaJrKai/hal",
+      "product_family": "HAL / HALBiz",
+      "identity": "Zip archive storage: 'halbiz (4).zip' (single file)",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "dce4756cb51ac8e8f72751a93aafadcde8703381",
+      "head_commit_date": "2026-07-07T10:04:26Z",
+      "head_commit_summary": "Add files via upload (only commit)",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/hal_biz",
+      "product_family": "HAL / HALBiz",
+      "identity": "hal_biz Node.js app with Render deployment (README.md, package.json, render.yaml, server.js)",
+      "visibility": "private", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "02e8405126d3863a5d7a7b4e6559b5bea6b3b18b",
+      "head_commit_date": "2026-07-07T15:38:21Z",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/bizhal-Backend",
+      "product_family": "HAL / HALBiz",
+      "identity": "bizhal backend Node.js app with Render deployment (README.md, package.json, render.yaml, server.js)",
+      "visibility": "private", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "896bb3983b980fb2a84d4598979e456bfb3cae5f",
+      "head_commit_date": "2026-07-07T16:33:39Z",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/Hal-biz-skill-store",
+      "product_family": "HAL / HALBiz",
+      "identity": "Zip archive storage: 'HAL INTEGRALS.zip' (single file)",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "65946f6863e1d4c9a49a240abf6537ca9152c01b",
+      "head_commit_date": "2026-07-08T08:49:35Z",
+      "head_commit_summary": "Add files via upload (only commit)",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/halbizOFFICE",
+      "product_family": "HAL / HALBiz",
+      "identity": "HAL office full-stack app (Next.js + Drizzle; single initial commit, author kaiso@kaisoagency.com)",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "df9afb6c4cc526b12aa992bc4b7e379fb43b0ec4",
+      "head_commit_date": "2026-09-06T09:10:58Z",
+      "head_commit_summary": "Initial commit: HAL office full-stack app",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/verkel-by-qwen",
+      "product_family": "UNCLASSIFIED",
+      "identity": "Zip archive storage: 'vertex-workspace (2).zip' (single file; description 'by qwen')",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "1f4f7e2d2d98a8185957230e8cb9a9f0effd5aaf",
+      "head_commit_date": "2026-09-18T05:15:36Z",
+      "head_commit_summary": "Add files via upload (only commit)",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/Vincent-",
+      "product_family": "UNCLASSIFIED (Hostpro-related export)",
+      "identity": "Single-file repository containing hostpro-export.md (description 'Portifolio')",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "fd6f528adbf7462a87b6cdd88776f1fe002f81db",
+      "head_commit_date": "2026-08-18T14:22:16Z",
+      "head_commit_summary": "Add files via upload (only commit)",
+      "status": "VERIFIED"
+    },
+    {
+      "name": "isaJrKai/babirye",
+      "product_family": "UNCLASSIFIED",
+      "identity": "Next.js + Prisma application with committed agent-container artifacts (agent-ctx/, .zscripts, worklog.md, download/, upload/) and a committed .env file (RISK); description 'hwean'",
+      "visibility": "public", "archived": false, "empty": false,
+      "default_branch": "main",
+      "default_branch_head_sha": "462c80dcf5a168395fd9c74aa55fdb21b439a554",
+      "head_commit_date": "2026-08-18T15:30:42Z (commit predates repo creation 2026-09-28; imported history; UUID commit messages by 'Z User' z@container)",
+      "status": "VERIFIED"
+    }
+  ],
+  "product_families": {
+    "TouchPass": {"canonical_repo": "isaJrKai/baton", "members": ["isaJrKai/baton"], "evidence": "MASTER-ROADMAP.md; package torchpass@1.7.0"},
+    "Mudaala": {"canonical_repo": "isaJrKai/mudaala-cloudflare (production)", "members": ["isaJrKai/mudaala-cloudflare", "isaJrKai/mudaala", "isaJrKai/mudaala_backup", "isaJrKai/Fromhere (staging)"], "evidence": "README cross-references; Fromhere description names mudaala-cloudflare; mudaala_backup workflows dump the Mudaala production Supabase; mudaala PR #16 'Cloudflare Workers deployment' lineage"},
+    "HAL / HALBiz": {"canonical_repo": "isaJrKai/Hal-Argumentatio", "members": ["isaJrKai/Hal-Argumentatio", "isaJrKai/hal (zip archive)", "isaJrKai/hal_biz", "isaJrKai/bizhal-Backend", "isaJrKai/Hal-biz-skill-store (zip archive)", "isaJrKai/halbizOFFICE", "isaJrKai/Hal-V2 (empty)", "isaJrKai/hal-office (empty)", "isaJrKai/skill-store (empty, description 'for hal')"], "evidence": "hal repo contains halbiz (4).zip; hal_biz/bizhal-Backend are Node+Render HAL variants; Hal-Argumentatio README documents the HAL platform family and Render deployment; halbizOFFICE is 'HAL office full-stack app'"},
+    "Football prediction / analytics": {"canonical_repo": "isaJrKai/Elastico (product) + isaJrKai/football-prediction-mega (engine)", "members": ["isaJrKai/Elastico", "isaJrKai/football-prediction-mega"], "evidence": "Elastico tree contains football-prediction-mega gitlink == football-prediction-mega main HEAD (VERIFIED submodule reference; orphaned - PR #12)"},
+    "World-Cup AI analyst family (INFERRED)": {"members": ["isaJrKai/world-ai-analyst", "isaJrKai/kickiq-worldcup2026", "isaJrKai/kickIq", "isaJrKai/kick-iq-version-2.0 (empty)"], "evidence": "same product domain (World Cup 2026 AI analyst, Elo/Dixon-Coles/Monte Carlo); world-ai-analyst contains worldcup-ai-analyst.zip; kickIq is an AI Studio export; NO direct code/submodule link verified - grouping is INFERRED, not proven"},
+    "Planned": {"members": ["isaJrKai/planned"], "evidence": "README; PR #13 applies Mudaala design principles to Planned (documented cross-product design dependency)"},
+    "Hostpro": {"members": ["isaJrKai/Hostpro", "isaJrKai/Vincent- (hostpro-export.md)"], "evidence": "Vincent- single file is a Hostpro export"},
+    "UNCLASSIFIED": {"members": ["isaJrKai/khamis-lovis-ryspers", "isaJrKai/verkel-by-qwen", "isaJrKai/babirye", "isaJrKai/hermes (empty)"], "evidence": "no source-evidence link to another family yet; hermes named after the HAL Hermes component but the repo is empty (work lives in Hal-Argumentatio)"}
+  },
+  "relationships": [
+    {"from": "OwnerAccount:isaJrKai", "type": "CONTAINS", "to": "each of the 27 repositories", "evidence": "authenticated account census (search user:isaJrKai total_count=27; get_me public_repos=19)"},
+    {"from": "isaJrKai/Elastico", "type": "REFERENCES Repository via orphaned gitlink", "to": "isaJrKai/football-prediction-mega", "evidence": "Elastico main tree entry football-prediction-mega = gitlink cf7c7988559c2aeaf5f16a6b1b430cc215e0f90c == football-prediction-mega main HEAD (contents API, type=submodule); .gitmodules NOT_PRESENT on main; PR #12 removes orphaned submodule"},
+    {"from": "isaJrKai/Elastico", "type": "REFERENCES own-history snapshot via orphaned gitlink", "to": "isaJrKai/Elastico@60245a5d6c40cb19177cf9b5578594afaed82a9e", "evidence": "tree entry elastico-source gitlink 60245a5d resolved via commit API to Elastico commit 'Fix: remove cache bust comment' (2026-08-13)"},
+    {"from": "isaJrKai/Fromhere", "type": "TRANSFER_STAGING_FOR", "to": "isaJrKai/mudaala-cloudflare", "evidence": "repo description 'Transfer this file from here to mudaala-cloudflare'; contents merchant-kb.patch + mudaala-delivery.zip; mudaala-cloudflare has feat/merchant-knowledge-base-import branch"},
+    {"from": "isaJrKai/mudaala_backup", "type": "BACKS_UP production database + storage of", "to": "Mudaala production (Supabase project xuzdkfqahshokenlgvjh / aws-0-eu-west-2.pooler.supabase.com)", "evidence": "backup.yml and complete-recovery.yml contents (pg_dump --schema=public/auth/storage; storage-object manifest; restore drill; workflow file evidence, execution NOT_ACCESSIBLE)"},
+    {"from": "isaJrKai/mudaala (public)", "type": "LINEAGE_PREDECESSOR of", "to": "isaJrKai/mudaala-cloudflare", "evidence": "mudaala README documents Render-era deployment; mudaala-cloudflare README states 'The old Render and always-on-VM deployment instructions are no longer the production runbook'; mudaala branch cloudflare-mudaala (PR #16)"},
+    {"from": "isaJrKai/mudaala-cloudflare", "type": "INTEGRATES Hermes agent from", "to": "Hermes (NousResearch Hermes Agent; component of Hal-Argumentatio family)", "evidence": "open PRs #379/#384/#386 (stacked); branch docs/hermes-mudaala-integration-audit; branch feat/nous-hermes-agent-integration; infra/oracle-hermes-always-free branch (Oracle Always Free deployment)"},
+    {"from": "isaJrKai/planned PR #13", "type": "APPLIES_DESIGN_PRINCIPLES_FROM", "to": "Mudaala design system", "evidence": "planned PR #13 title 'Apply Mudaala design principles to Planned frontend' (created 2026-11-26)"},
+    {"from": "isaJrKai/Vincent-", "type": "EXPORT_OF", "to": "isaJrKai/Hostpro content", "evidence": "Vincent- root file hostpro-export.md"},
+    {"from": "isaJrKai/baton architecture branch", "type": "DOCUMENTS", "to": "TouchPass Seismic programme", "evidence": "8 architecture documents verified with blob SHAs; 24 docs-only commits ahead of main"}
+  ],
+  "architecture_documents_verified": [
+    {"path": "docs/architecture/v2/MASTER-ROADMAP.md", "blob_sha": "db058a207bd1214098af9216acf4599d2cefce91", "size": 62737},
+    {"path": "docs/architecture/v2/GLM5-START-HERE.md", "blob_sha": "edc5288193c487b823d1ae08158301d45f14b56c", "size": 4236},
+    {"path": "docs/architecture/v2/GLM5-TECHNICAL-FIELD-GUIDE.md", "blob_sha": "f9605b0c7846850c2d1fb84473ea9373eab71e13", "size": 18989},
+    {"path": "docs/architecture/v2/README.md", "blob_sha": "b729b045902fbde4ecbab1d7ab15a06fbdaee18a", "size": 6952},
+    {"path": "docs/architecture/v2/08-intelligence-enhanced-capability-model.md", "blob_sha": "e8dbe329f365805737984c0292e32e165d2ef9a1", "size": 10766},
+    {"path": "docs/architecture/v2/09-relationship-and-agent-communication-fabric.md", "blob_sha": "24486b5338a6dd17de120b8f6af7e0290f4ffced", "size": 34692},
+    {"path": "docs/architecture/v2/TOUCHPASS-RELATIONSHIP-FABRIC-BUILD-PROMPT.md", "blob_sha": "491e743f2aea7c20eff5d47d1456b385259264c1", "size": 14064},
+    {"path": "docs/architecture/v2/TOUCHPASS-FIRST-BUILD-COMMAND.md", "blob_sha": "80d192c1525c9c623b1e6d01fea220ab3d3f645e", "size": 24683}
+  ],
+  "additional_live_architecture_files": [
+    {"path": "docs/architecture/v2/00-vision-and-product-model.md", "blob_sha": "558b9fe029b20250d558b13d252043d2dff0cf31", "size": 7498},
+    {"path": "docs/architecture/v2/01-architecture-constitution.md", "blob_sha": "4a26c5f9412143d349713b56c8a05f988f1a27b6", "size": 9094},
+    {"path": "docs/architecture/v2/02-assurance-and-verification.md", "blob_sha": "ec05f0b2ff9604f57fe4eef8db8070d08c99d043", "size": 10531},
+    {"path": "docs/architecture/v2/03-multi-model-intelligence-runtime.md", "blob_sha": "4f361ff44d02a8cbc48775790cfec89a28c44a14", "size": 9350},
+    {"path": "docs/architecture/v2/04-state-memory-and-evidence.md", "blob_sha": "bb97d19442fe4e7c366414a3fe944bcd852990db", "size": 8583},
+    {"path": "docs/architecture/v2/05-security-reliability-enterprise-operations.md", "blob_sha": "aef765f12349e449cca5decbb3eeb231eab07212", "size": 8227},
+    {"path": "docs/architecture/v2/06-roadmap-and-acceptance-gates.md", "blob_sha": "ab7ebf87cf4b27cd21a48191cdb5c6236905acba", "size": 10797},
+    {"path": "docs/architecture/v2/07-v1.7.0-baseline-and-migration-map.md", "blob_sha": "8f5e3cf4cb19aa0a8e6da109a9dda6d61f0a5827", "size": 18100},
+    {"path": "docs/architecture/v2/TOUCHPASS-CROSS-REPOSITORY-PORTFOLIO-AUDIT-COMMAND.md", "blob_sha": "23c23521ba632abaa99a47a9c86d0e51d4d178e1", "size": 15696}
+  ],
+  "ledger_verification": {
+    "file": "project-memory/ledger.jsonl",
+    "ref": "main @ 678b42a347b4ad69da166d95d4015a6c25dab3f0",
+    "repo_blob_sha": "27d0c628f26f705b00726d2f3cd1fa3ef29ddce3",
+    "local_blob_sha_match": true,
+    "events": 60,
+    "chained_links": 58,
+    "chain_result": "ALL 58/58 chained links verify linearly (prev_hash == eventHash of immediately preceding event); fork-tolerant check passes with zero breaks; ids sequential e-000001..e-000060; 0 parse errors; 0 duplicate hashes; events e-000001/e-000002 are legacy genesis events without prev_hash",
+    "algorithm_source": "src/io/ledger-file.ts (blob 0b074afb8fe13d618c6127d25f77dd7b22451654) + src/io/hash.ts (blob 8859f83570758e04c6137dce17712d7c05262bae)",
+    "supersedes": "previous 52/58 result with 6 pending bodies (those were transcription artifacts, not ledger defects)"
+  },
+  "uploaded_context_documents": [
+    {"local_file": "GLM5-TECHNICAL-FIELD-GUIDE.md", "local_blob_sha": "f9605b0c7846850c2d1fb84473ea9373eab71e13", "matches_live_branch_file": true, "note": "byte-identical to docs/architecture/v2/GLM5-TECHNICAL-FIELD-GUIDE.md"},
+    {"local_file": "TORCHPASS_SEISMIC_MASTER_ROADMAP_GLM5.md", "local_blob_sha": "80a35d1a4739a5cdb53e467b870ad94e9f453361", "matches_live_branch_file": false, "note": "69,325 bytes vs live MASTER-ROADMAP.md 62,737 bytes (blob db058a20): the uploaded context document is a DIFFERENT, longer variant; the repository file (unchanged since d6a6818) governs"}
+  ],
+  "risks_and_warnings": [
+    "babirye (public) has a committed .env file at repository root - potential secret exposure; content NOT read (least-privilege: file name only). Owner should audit and purge history if secrets are present.",
+    "Elastico main HEAD commit message and PR #17 indicate previously committed database credentials in maintenance scripts/audit artifacts; remediation PRs are open drafts, not merged.",
+    "Elastico clean checkout is broken by orphaned submodule gitlinks (no .gitmodules); PR #12 open (draft).",
+    "planned PR #1-#8 are June-July security PRs still open and stale (JWT fallback, CSP, auth gates, session management, CI, multi-family isolation).",
+    "baton PR #3 base is 12+ commits behind main (stale); security PRs #16-#19 stacked with merge-order dependency; CI run evidence NOT_ACCESSIBLE via this integration.",
+    "mudaala-cloudflare has 30 open PRs including two Security P0 items (#449, #450) and 475 branches - branch sprawl; stacked chains (#345->#343->#344, #379->#384->#386).",
+    "Hal-Argumentatio production runs on Render free plan without persistent disk while legacy JSON-backed domains persist (documented in its README).",
+    "mudaala_backup workflows expose production Supabase host/user identifiers (not credentials; passwords are repo secrets) - acceptable but should stay private; repo is private.",
+    "Z User/z@container commit authorship in football-prediction-mega and babirye indicates agent-container-authored commits; container artifacts (agent-ctx, .zscripts, tool-results, worklog.md, download/, upload/, skills/) are committed in Elastico, babirye, mudaala, mudaala-cloudflare, planned-era worktrees - potential accidental data leakage surface to review.",
+    "World-Cup family grouping (world-ai-analyst, kickIq, kickiq-worldcup2026, kick-iq-version-2.0) is INFERRED from product domain, not code-verified."
+  ]
+}
