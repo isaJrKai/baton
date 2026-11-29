@@ -69,47 +69,36 @@ flowchart TD
 Tasks: 2-1 IaC skeleton for dev/integration/staging/prod (ADR-0014) · 2-2 network segmentation/TLS/private connectivity · 2-3 secret manager/KMS + service identities (ADR-0012) · 2-4 CI/CD promotion + signed artifacts + SBOM provenance + rollback · 2-5 baseline observability (ADR-0013) with redaction · 2-6 backup destinations + restore rehearsal · 2-7 production/non-production isolation. **Exit gate:** environments recreatable from code; no secrets in source/prompts/logs; rehearsed roll-forward/rollback; demonstrated restore; CI blocks required failures.
 
 ### Stage 3 — Persistent data platform
-
 Canonical schema/migrations for the full entity model; append-only ledger subsystem (signatures, trusted-key registry, revocation, external checkpoints, replay); content-addressed artifact store; cache/queue/workflow/vector integrations strictly per STACK-LOCK; event IDs/idempotency/outbox/DLQ; derived indexes rebuildable. **Exit gate:** migration/backup/restore/replay tests pass; tenant isolation at every layer; duplicate/reorder/crash tests; ledger tamper tests; single source of truth per entity.
 
 ### Stage 4 — Identity, policy and authority
-
 User/service identity; org/tenant/project/task scope; RBAC/capabilities; deny-by-default PDP/PEP; policy versioning + approvals + dual-control + break-glass; model-seat identities separate; auditable grants/denials. **Exit gate:** cross-tenant adversarial tests; model cannot gain permissions via prompt content.
 
 ### Stage 5 — Assurance and verification kernel
-
 Versioned requirement contracts; protected verification plan + pre-execution digest lock; executor/collector/evaluator/adjudicator/approver separation; evidence envelopes + provenance; deterministic check framework + strength classification; five-verdict model; mutation/property/fuzz/adversarial/isomorphic suites; LLM evaluation advisory-only. **Exit gate:** missing/weak/contradictory evidence cannot confirm; worker cannot weaken the plan or write verdicts; deterministic replay; assurance runs with all models/network disabled.
 
 ### Stage 6 — Execution and durable workflow platform
-
 DAG/scheduler/durable runs/leases/fencing/heartbeats/retries/cancellation/human-review queue; worker registration/identity/capabilities; workspace isolation per threat model (ADR-0016); tool broker with schema validation; idempotent side effects + reconciliation; restart recovery. **Exit gate:** crash/duplicate/race/lease-expiry/cancellation tests; untrusted workers cannot reach host secrets or unauthorized networks; sandbox boundaries demonstrated per OS.
 
 ### Stage 7 — Hydra model-seat runtime and provider gateway
-
 Model-seat contract; hosted adapters per STACK-LOCK; capability registry/structured-output validation; routing/budgets/rate limits/timeouts/failover; invocation metadata with privacy controls; provider secrets outside contexts; graceful degradation. **Exit gate:** one live provider seat passes conformance+failure tests; provider identity labelled with correct assurance level; provider failures cannot corrupt state; no model touches production DBs or unrestricted execution.
 
 ### Stage 8 — Hydra Team mode (measured collaboration)
-
 Two-seat isolated attempts; sealed/hashed candidates pre-peer-exposure; pair-quality battery (error correlation, peer resistance, conformity, constraint retention); selective critique; synthesis as fresh candidate; budget-aware routing + best-single fallback; locked evaluation corpus + predeclared margin. **Exit gate:** enabled only for tested pairs; no majority-vote-as-proof; every synthesis independently verified; measured benefit or honest no-benefit routing to best single.
 
 ### Stage 9 — Governed memory and strategy learning
-
 Separated memory classes; scoped retrieval with provenance/freshness/sensitivity filters; candidate quarantine → reproduction → independent admission; conflict/expiry/supersession/revocation; strategy versioning + canary + rollback; poisoning/stale/cross-tenant tests. **Exit gate:** unapproved lessons never returned as trusted context; model cannot unilaterally promote/edit/erase approved memory.
 
 ### Stage 10 — Unified operator experience
-
 Console (projects/workflows/task graphs/seats/runs/evidence/verdicts/approvals/audit/health); preserved CLI; REST/API + SDK; IDE/CI/GitHub App; governed MCP; role views; provenance-rendered evidence; audit export. **Exit gate:** UI traces to authoritative records; UI cannot bypass API policy; role/tenant isolation tests; all mutations authenticated/authorized/audited.
 
 ### Stage 11 — Enterprise readiness and production operations
-
 Independent security/architecture review; SLO/load/cost verification; key rotation/revocation/recovery + backup/DR exercises; incident/access-review runbooks; audit retention/residency/deletion; tenant isolation across every store; reproducible signed releases. **Exit gate:** findings fixed or risk-accepted; RPO/RTO met; SLOs measured; release/rollback rehearsed — only then "enterprise-ready" may be claimed.
 
 ### Stage 12 — Hydra Local, Blend and Grow research lab
-
 Local hardware/runtime per budget; exact models/licenses/quantization/VRAM/throughput/isolation; same model-seat contract; Blend (internals rights) and Grow (dataset governance) strictly separated from production trust roots. **Exit gate:** reproducibility, license approval, rollback; research cannot modify production trust roots.
 
 ### Stage 13 — Higher-assurance maturity (levels 1–5)
-
 Extension points kept open (trusted time, WORM retention, traceability matrices, two-person rules, evidence adapters for devices, formal-methods hooks). Not prerequisites for first production.
 
 ## 6.3 Cross-stage invariants (enforced at every gate)
