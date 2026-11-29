@@ -16,7 +16,7 @@ The governing objective is:
 
 The governing capability rule is:
 
-> Every primary TouchPass capability should be intelligence-enhanced, evidence-governed and independently verifiable.
+> Every primary TorchPass capability should be intelligence-enhanced, evidence-governed and independently verifiable.
 
 ## Product boundaries
 
@@ -57,6 +57,12 @@ The [Cross-Repository Portfolio Audit Command](TOUCHPASS-CROSS-REPOSITORY-PORTFO
 - [Technical field guide — current implementation, toolchain and migration map](GLM5-TECHNICAL-FIELD-GUIDE.md)
 - [Stage 0/1 implementation assignment](GLM5-START-HERE.md)
 - [Relationship and Agent Communication Fabric](09-relationship-and-agent-communication-fabric.md)
+
+## Stage 0/1 deliverables and portfolio audit (published 2026-11-29)
+
+- [Stage 0/1 deliverables — index and README](stage0-1/00-STAGE0-1-DELIVERABLES-README.md): repository forensic inventory; reproducible v1.7.0 baseline report with byte-exact ledger verification; module-to-target migration map; STACK-LOCK draft (owner decisions pending); ADR index; phase-by-phase task graph; data-flow and verification-flow diagrams; threat model and acceptance matrix; first bounded implementation proposal; ledger verification evidence files.
+- [Cross-repository portfolio audit report](portfolio/REPOSITORY-PORTFOLIO-AUDIT.md): complete 27-repository census with verified per-repository status, branch/PR inventory, recent-activity map, project-family map, cross-repository dependency graph with per-edge provenance, publication inventory with verified blob SHAs, risks and the recommended next bounded implementation sequence.
+- [Machine-readable repository portfolio inventory](portfolio/repository-portfolio-inventory.json): versioned JSON companion to the audit report (census, relationships, evidence gaps, ledger verification).
 
 ## Architecture documents
 
