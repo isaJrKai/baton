@@ -1,6 +1,6 @@
 # TouchPass — System Architecture
 
-**Status:** Owner-approved Seismic architecture direction; Stage 0/1 planning authorized  
+**Status:** Owner-approved Seismic architecture direction; first bounded build slice separately authorized  
 **Product name:** TouchPass  
 **Repository:** isaJrKai/baton  
 **Baseline:** v1.7.0 on main at 678b42a347b4ad69da166d95d4015a6c25dab3f0  
@@ -43,13 +43,18 @@ Objective → contract and policy lock → plan → authorized dispatch → boun
 
 The system must support parallel work. An unresolved dependency blocks only work that depends on it; safe, independent subtasks may continue.
 
+## Build entry point
+
+The immediate implementation priority is the [TouchPass First Build Command](TOUCHPASS-FIRST-BUILD-COMMAND.md). It specifies the first bounded code slice, order of construction, reliability patterns and safeguards. It does not authorize production infrastructure or unapproved database/vendor selection.
+
+The broader [Relationship Fabric Build Prompt](TOUCHPASS-RELATIONSHIP-FABRIC-BUILD-PROMPT.md) contains the detailed ontology, communication and query-contract implementation requirements.
+
 ## Governing implementation documents
 
 - [Master roadmap — complete full-stack architecture and stage gates](MASTER-ROADMAP.md)
 - [Technical field guide — current implementation, toolchain and migration map](GLM5-TECHNICAL-FIELD-GUIDE.md)
 - [Stage 0/1 implementation assignment](GLM5-START-HERE.md)
 - [Relationship and Agent Communication Fabric](09-relationship-and-agent-communication-fabric.md)
-- [Relationship Fabric Build Prompt](TOUCHPASS-RELATIONSHIP-FABRIC-BUILD-PROMPT.md)
 
 ## Architecture documents
 
