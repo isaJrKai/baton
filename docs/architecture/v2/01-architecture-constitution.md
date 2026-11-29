@@ -13,6 +13,12 @@ Its central rule is:
 
 ## 2. Constitutional principles
 
+**Cross-cutting capability rule:**
+
+> Every primary TorchPass capability should be intelligence-enhanced, evidence-governed and independently verifiable.
+
+This rule applies to task verification, independent validation, evidence collection, integrity and traceability, acceptance and rejection, policy enforcement, execution control, auditability and interoperability. Intelligence may improve how each responsibility is performed, but it cannot take over its authority or weaken its assurance requirements. See [08 — Intelligence-enhanced primary capability model](08-intelligence-enhanced-capability-model.md) for the capability-level contract and acceptance criteria.
+
 1. **Body identity:** TorchPass owns its purpose, identity, project continuity, policy, permissions and system state. No mounted model owns or can replace them.
 2. **Model neutrality:** The system must support multiple providers and local models without making one vendor or agent runtime the system of record.
 3. **Verification is core:** Verification is a first-class TorchPass responsibility, not a model-supplied opinion or optional integration.
@@ -31,6 +37,7 @@ Its central rule is:
 16. **Measured complexity:** No language, database, queue, service, cluster or infrastructure dependency is adopted without a demonstrated requirement and an operational owner.
 17. **Backward compatibility:** Existing TorchPass projects, ledgers, contracts and user workflows require documented migrations, compatibility tests and reversible rollout where feasible.
 18. **No self-certification:** No model or agent may certify that its own behaviour, checks, memory write or security posture is trustworthy merely by asserting it.
+19. **Integrated capability:** Intelligence is a cross-cutting enhancer of TorchPass's primary capabilities, not a separate authority system. Each capability must retain evidence governance and independent verification appropriate to its risk.
 
 ## 3. Five architecture planes
 
