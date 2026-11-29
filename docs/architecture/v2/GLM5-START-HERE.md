@@ -2,7 +2,7 @@
 
 You are the primary implementation agent for the TorchPass Seismic Stage in `isaJrKai/baton`. The owner has approved the Seismic direction and authorized you to complete Stage 0 and Stage 1 planning/investigation only.
 
-Before editing code, read the complete document `TORCHPASS_SEISMIC_MASTER_ROADMAP_GLM5.md` from beginning to end. It is the governing product direction, architecture, data-flow specification, verification design, stage roadmap and implementation mandate.
+Before editing code, read the complete [Master Roadmap](MASTER-ROADMAP.md) from beginning to end. It is the governing product direction, architecture, data-flow specification, verification design, stage roadmap and implementation mandate. Then read the [GLM-5 Technical Field Guide](GLM5-TECHNICAL-FIELD-GUIDE.md) for the verified current stack, toolchain, GitHub source map, candidate-versus-approved technology distinctions and migration hazards.
 
 This is a full-stack rebuild of TorchPass into a persistent enterprise-grade verification and intelligence platform. It includes the previously selected databases and full technology stack, durable storage, event/queue transport, workflow engine, permanent compute, identity and permissions, security, observability, execution isolation, model infrastructure, evidence, audit and governed memory. A database-backed and infrastructure-backed system is mandatory; the existing CLI and file-only persistence are not the final platform architecture. Reconcile the actual owner-approved stack selections before writing `STACK-LOCK.md`; do not guess or silently substitute.
 
