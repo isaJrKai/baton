@@ -9,6 +9,8 @@ The intelligence runtime equips TorchPass with interchangeable model capabilitie
 
 It does not own identity, authorization, task truth, evidence integrity, verification policy or final acceptance.
 
+The runtime is a shared intelligence capability used by TorchPass's primary functions, not a separate product operating alongside them. Each integration must identify the primary capability it strengthens, the measurable benefit expected, the evidence it may consume or propose, and the independent mechanism that checks the resulting outcome. The capability contract is defined in [08 — Intelligence-enhanced primary capability model](08-intelligence-enhanced-capability-model.md).
+
 The runtime may become more capable when multiple models are mounted, but its capabilities must be measured against single-model baselines. More models do not automatically mean more intelligence.
 
 ## 2. Separate model providers from agent runtimes
