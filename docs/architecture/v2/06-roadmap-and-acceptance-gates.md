@@ -3,6 +3,8 @@
 **Status:** Proposed sequencing; no stage is automatically authorized by this document  
 **Governing method:** Baseline → Specify → Build → Test → Verify → Improve
 
+> **Authority and precedence:** The complete program sequence, permanent full-stack requirement, stack-lock process and current approval boundary are governed by [MASTER-ROADMAP.md](MASTER-ROADMAP.md). This file is a capability/assurance acceptance reference; its legacy stage numbers must not be confused with the master roadmap's numbered Seismic stages. Where the documents conflict, MASTER-ROADMAP.md takes precedence.
+
 ## 1. Rules before implementation
 
 The architecture is a clean-sheet target. Implementation is not a delete-and-rewrite exercise.
@@ -22,14 +24,7 @@ No stage passes on model self-report.
 
 ## 2. Existing freeze and baseline
 
-The current README and project growth record state that the feature freeze remains until ten real, independently accepted handoffs are completed. The latest inspected growth snapshot is dated 2026-11-27 and records three accepted tasks. Re-read the live ledger and project state before treating that number as current.
-
-The freeze remains active until:
-- ten qualifying real handoffs are evidenced;
-- the evidence is independently checked;
-- the owner explicitly lifts the freeze.
-
-Architecture documentation does not lift the freeze.
+The ten-handoff freeze was a control on additional feature development within the legacy v1.7.0 CLI. It does not block the owner-approved Seismic architecture, full-stack foundations or migration planning. Do not automatically apply that legacy feature threshold to the Seismic rebuild. The owner may separately retain, revise or lift the freeze for legacy CLI feature work.
 
 ## 3. Stage 0 — Architecture approval and current-state map
 
@@ -47,7 +42,7 @@ Pass criteria:
 - every primary capability is specified as intelligence-enhanced, evidence-governed and independently verifiable;
 - model intelligence cannot override authority, verification or memory admission;
 - data ownership and trust boundaries are unambiguous;
-- no speculative infrastructure is mandatory;
+- the complete permanent full-stack infrastructure is mandatory, with exact products governed by `STACK-LOCK.md`;
 - the v1.7.0 behaviour baseline is reproducible;
 - every unresolved design question has an owner and a decision gate.
 
@@ -206,14 +201,13 @@ A failed stage returns to the relevant design or implementation task. It does no
 
 ## 12. Immediate recommended sequence
 
-1. Review and approve this architecture package.
-2. Map v1.7.0 modules and current protections to the target planes.
-3. Keep the existing freeze until the ten-handoff evidence gate is met.
-4. Close release, dependency, signing, backup and execution-isolation gaps.
-5. Strengthen TorchPass's assurance and evidence foundation.
-6. Add a bounded model-seat contract.
-7. Integrate one seat, then a second.
-8. Run controlled, held-out collaboration experiments.
-9. Add governed strategy learning only after evidence of benefit.
+1. Follow the master roadmap's Stage 0 and Stage 1: architecture/stack reconciliation, reproducible baseline, branch/PR audit and migration plan.
+2. Obtain owner acceptance of Stage 0/1 outputs before beginning the full-stack foundation stage.
+3. Provision the complete approved persistent stack in isolated non-production environments, then verify recovery and security before production promotion.
+4. Rebuild identity, authority, persistence, execution and assurance against the approved stack.
+5. Add a bounded model-seat contract and one provider integration.
+6. Add a second seat and run controlled, held-out collaboration experiments against the best-single baseline.
+7. Add governed strategy learning only after evidence of benefit.
+8. Treat Blend, Grow and higher-assurance extensions as later gated research.
 
 The immediate goal is not to build a swarm. It is to make the body trustworthy enough to host intelligence without surrendering control to it.
