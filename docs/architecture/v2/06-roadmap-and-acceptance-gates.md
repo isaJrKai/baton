@@ -34,7 +34,8 @@ Architecture documentation does not lift the freeze.
 ## 3. Stage 0 — Architecture approval and current-state map
 
 Deliverables:
-- owner-reviewed v2 architecture documents;
+- owner-reviewed v2 architecture documents, including the intelligence-enhanced primary capability model;
+- a capability-by-capability map showing how intelligence strengthens each primary function, what evidence governs it and how it is independently verified;
 - current module-to-target-component map;
 - explicit list of invariants that must not regress;
 - threat model and principal data flows;
@@ -43,6 +44,7 @@ Deliverables:
 
 Pass criteria:
 - TorchPass's role as assurance and verification system is explicit;
+- every primary capability is specified as intelligence-enhanced, evidence-governed and independently verifiable;
 - model intelligence cannot override authority, verification or memory admission;
 - data ownership and trust boundaries are unambiguous;
 - no speculative infrastructure is mandatory;
@@ -76,6 +78,7 @@ Pass criteria:
 Work:
 - formalize versioned requirement and verification contracts;
 - establish canonical evidence envelopes;
+- for each primary capability, specify its intelligence contribution, evidence inputs, independent check, failure states and measurable acceptance criteria;
 - separate claim, evidence, verdict and disposition types;
 - test the full verdict model;
 - protect checks and acceptance criteria from worker modification;
