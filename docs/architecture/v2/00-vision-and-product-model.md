@@ -66,7 +66,21 @@ The system must be allowed to conclude:
 
 A system that knows when not to collaborate is more capable than one that always calls every model.
 
-## 5. What TorchPass is — and is not
+## 5. Integrated primary capabilities
+
+The extended capabilities are not a second layer that sits beside the primary product. Collaboration, collective problem-solving, adaptive intelligence, accumulated experience and controlled self-improvement must strengthen the way each primary capability is executed.
+
+The governing rule is:
+
+> Every primary TorchPass capability should be intelligence-enhanced, evidence-governed and independently verifiable.
+
+This applies to task verification, independent validation, evidence collection, integrity and traceability, acceptance and rejection, policy enforcement, execution control, auditability and interoperability. Intelligence contributes better analysis, challenge, coordination and adaptation. Evidence determines what can be claimed. TorchPass's protected authority and verification mechanisms determine what can be done and what can be accepted.
+
+The integration is capability-by-capability, not model-count driven. A deterministic check, one specialist model or a human expert may be better than a multi-model workflow for a given task. The system must choose based on measured benefit and preserve a non-model assurance path.
+
+See [08 — Intelligence-enhanced primary capability model](08-intelligence-enhanced-capability-model.md) for the detailed capability matrix and acceptance rules.
+
+## 6. What TorchPass is — and is not
 
 TorchPass is:
 - a task and workflow continuity system;
@@ -85,13 +99,13 @@ TorchPass is not:
 - a guarantee of superintelligence;
 - an automatic model-training laboratory.
 
-## 6. Product boundary
+## 7. Product boundary
 
 The first practical domain remains AI-assisted software engineering because the current repository already has task contracts, verification checks, worktree workflows, a ledger, scheduler and agent-facing interfaces.
 
 The architecture should make later extension possible for other digital work and eventually physical evidence sources, but should not build generic robotics, industrial control or sensor infrastructure before a real use case requires it.
 
-## 7. The trust invariant
+## 8. The trust invariant
 
 The mounted models may propose:
 - interpretations of an objective;
