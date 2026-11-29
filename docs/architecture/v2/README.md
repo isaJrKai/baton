@@ -49,6 +49,8 @@ The immediate implementation priority is the [TouchPass First Build Command](TOU
 
 The broader [Relationship Fabric Build Prompt](TOUCHPASS-RELATIONSHIP-FABRIC-BUILD-PROMPT.md) contains the detailed ontology, communication and query-contract implementation requirements.
 
+The [Cross-Repository Portfolio Audit Command](TOUCHPASS-CROSS-REPOSITORY-PORTFOLIO-AUDIT-COMMAND.md) requires a full owner-repository census, cross-repository relationship map and publication verification for the Stage 0/1 deliverables.
+
 ## Governing implementation documents
 
 - [Master roadmap — complete full-stack architecture and stage gates](MASTER-ROADMAP.md)
@@ -70,6 +72,8 @@ The broader [Relationship Fabric Build Prompt](TOUCHPASS-RELATIONSHIP-FABRIC-BUI
 | [07 — v1.7.0 baseline and migration map](07-v1.7.0-baseline-and-migration-map.md) | Existing modules, verified behaviour and target responsibilities |
 | [08 — Intelligence-enhanced primary capability model](08-intelligence-enhanced-capability-model.md) | How intelligence strengthens each primary capability |
 | [09 — Relationship and Agent Communication Fabric](09-relationship-and-agent-communication-fabric.md) | Ontology, message contracts, graph architecture and open-source evaluation |
+| [TouchPass First Build Command](TOUCHPASS-FIRST-BUILD-COMMAND.md) | First implementation sequence and conditional infrastructure patterns |
+| [Cross-Repository Portfolio Audit Command](TOUCHPASS-CROSS-REPOSITORY-PORTFOLIO-AUDIT-COMMAND.md) | Full repository census, product grouping, dependency map and publication verification |
 
 ## Naming authority
 
