@@ -1,14 +1,14 @@
 # TorchPass v2 — System Architecture
 
-**Status:** Proposed target architecture for the Seismic Stage  
-**Decision status:** Not yet approved for implementation  
+**Status:** Owner-approved Seismic direction; Stage 0 and Stage 1 planning authorized  
+**Decision status:** Later implementation stages remain owner-gated  
 **Repository baseline:** v1.7.0, main at 678b42a347b4ad69da166d95d4015a6c25dab3f0  
 **Architecture branch:** seismic/torchpass-v2-architecture  
 **Date:** 2026-11-29
 
 ## Purpose
 
-This directory defines a clean-sheet target architecture for TorchPass and its optional multi-model intelligence runtime. It is a new architecture proposal, not a claim that the current code already implements these capabilities and not authorization for an uncontrolled rewrite.
+This directory defines the approved clean-sheet target architecture for the complete TorchPass Seismic rebuild and its multi-model intelligence runtime. It is not a claim that the current code already implements these capabilities. The master roadmap governs the complete persistent full-stack rebuild; implementation proceeds only through its explicit stage gates.
 
 The architecture is built around one governing objective:
 
@@ -70,8 +70,15 @@ The system must support parallel work. An unresolved dependency blocks only work
 - Verify every synthesized or revised candidate from scratch.
 - Learn first by changing routing, workflow choice and retrieval — not by automatically changing model weights.
 - Keep model training and weight merging as optional later research tracks.
-- Begin as a modular system with explicit process and trust boundaries; do not start with microservices or mandatory hosted infrastructure.
-- Preserve the existing feature freeze until its evidence-based exit condition is met.
+- Build the permanent full stack selected in the canonical stack lock. The deployment topology may use a modular core and separately deployed services according to workload, security and reliability requirements; a local-only or file-only final architecture is not acceptable.
+- The legacy v1.7.0 feature freeze applies to changes within the old CLI product. It does not block the approved Seismic rebuild, its architecture work or its foundational infrastructure stages.
+
+## Governing implementation documents
+
+- [Master roadmap — complete full-stack rebuild and GLM-5 mandate](MASTER-ROADMAP.md)
+- [GLM-5 Start Here — authorized Stage 0/1 assignment](GLM5-START-HERE.md)
+
+The owner has approved the Seismic direction. GLM-5 is authorized to complete Stage 0 and Stage 1 planning/investigation only. Every subsequent implementation stage requires a separate evidence-based owner acceptance.
 
 ## Documents
 
