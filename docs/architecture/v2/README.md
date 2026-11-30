@@ -16,7 +16,7 @@ The governing objective is:
 
 The governing capability rule is:
 
-> Every primary TorchPass capability should be intelligence-enhanced, evidence-governed and independently verifiable.
+> Every primary TouchPass capability should be intelligence-enhanced, evidence-governed and independently verifiable.
 
 ## Product boundaries
 
