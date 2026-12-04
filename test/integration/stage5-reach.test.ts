@@ -283,7 +283,10 @@ describe('v1.3.0: torchpass mcp (default-deny read-only boundary over stdio)', (
       repoDir,
     );
     const resp = JSON.parse(res.stdout.trim()) as {
-      result: { tools: { name: string }[]; _meta?: { torchpass?: { status?: string; reason?: string } };
+      result: {
+        tools: { name: string }[];
+        _meta?: { torchpass?: { status?: string; reason?: string } };
+      };
     };
     expect(resp.result.tools).toEqual([]);
     expect(resp.result._meta?.torchpass?.status).toBe('UNVERIFIED');
