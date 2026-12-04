@@ -280,13 +280,8 @@ export async function recordMcpClientSeen(repoRoot: string, identity: McpClientI
     if (inventory.integrityIssues.length > 0) {
       throw new Error(`cannot record MCP connection while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
     }
-    const signedEvents = await readLedger(repoRoot);
-    const alreadyRecorded = signedEvents.events.some(event =>
-      event.type === 'connection_seen'
-      && event.connection_id === identity.connectionId
-      && event.fingerprint === identity.fingerprint,
-    );
-    if (alreadyRecorded) return;
+    // Keep activity timestamps in the bounded local cache even for an
+    // enrolled client. This is inventory metadata, not an admission event.
     await observeMcpClientUnlocked(repoRoot, identity);
   });
 }
@@ -406,6 +401,9 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
   for (const observation of observations) {
     const existing = rows.find(row => row.connectionId === observation.connectionId);
     if (existing) {
+      if (Date.parse(observation.observedAt) > Date.parse(existing.lastSeen)) {
+        existing.lastSeen = observation.observedAt;
+      }
       if (observation.lastDeniedAt
         && (!existing.lastDeniedAt || Date.parse(observation.lastDeniedAt) > Date.parse(existing.lastDeniedAt))) {
         existing.lastDeniedAt = observation.lastDeniedAt;
