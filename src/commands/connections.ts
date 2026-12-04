@@ -2,7 +2,7 @@
 // MCP clientInfo is peer-asserted. A separate one-time bearer credential proves
 // possession of an operator-enrolled client secret, not the model vendor's identity.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { appendLedger, findLedgerChainBreak, nextEventId, readLedger } from '../io/ledger-file.js';
 import { withLock } from '../io/lock.js';
@@ -71,6 +71,10 @@ async function readMcpObservationsUnlocked(repoRoot: string, nowMs = Date.now())
   const filePath = path.join(repoRoot, OBSERVATION_FILE);
   let raw: string;
   try {
+    const metadata = await stat(filePath);
+    if (metadata.size > MAX_OBSERVATION_STORE_BYTES) {
+      throw new Error('MCP observation cache exceeds its 64 KiB safety bound');
+    }
     raw = await readFile(filePath, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
