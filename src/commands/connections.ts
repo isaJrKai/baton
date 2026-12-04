@@ -120,11 +120,16 @@ async function writeMcpObservationsUnlocked(repoRoot: string, observations: McpO
   }
 }
 
-async function observeMcpClientUnlocked(repoRoot: string, identity: McpClientIdentity): Promise<void> {
+async function observeMcpClientUnlocked(
+  repoRoot: string,
+  identity: McpClientIdentity,
+  allowSkipWhenFull = false,
+): Promise<boolean> {
   const now = Date.now();
   const observations = await readMcpObservationsUnlocked(repoRoot, now);
   const index = observations.findIndex(item => item.connectionId === identity.connectionId);
   if (index < 0 && observations.length >= MAX_UNVERIFIED_OBSERVATIONS) {
+    if (allowSkipWhenFull) return false;
     throw new Error('unverified MCP observation capacity reached (64 clients); no ledger event was written');
   }
   const previous = index >= 0 ? observations[index] : undefined;
@@ -145,6 +150,7 @@ async function observeMcpClientUnlocked(repoRoot: string, identity: McpClientIde
   if (index >= 0) observations[index] = next;
   else observations.push(next);
   await writeMcpObservationsUnlocked(repoRoot, observations);
+  return true;
 }
 
 async function recordMcpDenialUnlocked(
@@ -281,8 +287,15 @@ export async function recordMcpClientSeen(repoRoot: string, identity: McpClientI
       throw new Error(`cannot record MCP connection while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
     }
     // Keep activity timestamps in the bounded local cache even for an
-    // enrolled client. This is inventory metadata, not an admission event.
-    await observeMcpClientUnlocked(repoRoot, identity);
+    // enrolled client. If an attacker has filled the observation cache, a
+    // previously signed identity must still be able to initialize.
+    const signedEvents = await readLedger(repoRoot);
+    const isSignedIdentity = signedEvents.events.some(event =>
+      event.type === 'connection_seen'
+      && event.connection_id === identity.connectionId
+      && event.fingerprint === identity.fingerprint,
+    );
+    await observeMcpClientUnlocked(repoRoot, identity, isSignedIdentity);
   });
 }
 
