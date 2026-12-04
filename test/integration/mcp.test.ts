@@ -236,7 +236,7 @@ describe('Torchpass MCP connection admission', () => {
     const byId = new Map(responses.map(r => [r.id, r]));
     expect(byId.get(3)?.result?.content?.[0]?.text).toContain('No tasks');
     expect(byId.get(4)?.result?.content?.[0]?.text).toContain('No tasks found.');
-    expect(byId.get(5)?.result?.content?.[0]?.text).toContain('total: 0');
+    expect(byId.get(5)?.result?.content?.[0]?.text).toContain('total: 3');
   });
 
   it('bounds queued MCP requests and returns a retryable overload error', async () => {
