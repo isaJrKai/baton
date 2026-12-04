@@ -130,6 +130,23 @@ describe('MCP client identity and admission', () => {
     expect(expired.rows).toHaveLength(0);
   });
 
+  it('keeps signed admission working when the non-authoritative observation cache is corrupt', async () => {
+    const { repo, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+    const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enroll client for cache corruption test');
+    await approveMcpConnection(repo, identity.connectionId, 'Approve client for cache corruption test', 1);
+
+    const observationPath = path.join(repo, '.baton', 'mcp-observations.json');
+    await writeFile(observationPath, '{not-json', 'utf8');
+
+    const inventory = await loadConnectionInventory(repo);
+    expect(inventory.integrityIssues).toHaveLength(0);
+    expect(inventory.observationWarnings).toHaveLength(1);
+    const admission = await mcpClientAdmission(repo, identity, enrollment.token);
+    expect(admission.allowed).toBe(true);
+    expect(admission.status).toBe('APPROVED');
+  });
+
   it('fails closed when the signed ledger is modified', async () => {
     const { repo, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
