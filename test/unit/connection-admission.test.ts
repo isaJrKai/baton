@@ -163,6 +163,7 @@ describe('MCP client identity and admission', () => {
     const inventory = await loadConnectionInventory(repo);
     expect(inventory.integrityIssues).toHaveLength(0);
     expect(inventory.observationWarnings).toHaveLength(1);
+    await expect(recordMcpClientSeen(repo, identity)).resolves.toBeUndefined();
     const admission = await mcpClientAdmission(repo, identity, enrollment.token);
     expect(admission.allowed).toBe(true);
     expect(admission.status).toBe('APPROVED');
