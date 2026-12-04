@@ -295,7 +295,14 @@ export async function recordMcpClientSeen(repoRoot: string, identity: McpClientI
       && event.connection_id === identity.connectionId
       && event.fingerprint === identity.fingerprint,
     );
-    await observeMcpClientUnlocked(repoRoot, identity, isSignedIdentity);
+    try {
+      await observeMcpClientUnlocked(repoRoot, identity, isSignedIdentity);
+    } catch (error) {
+      // The local cache is discovery metadata, never an admission authority.
+      // Cache corruption/full capacity must not stop an already signed client
+      // from initializing; loadConnectionInventory reports the warning.
+      if (!isSignedIdentity) throw error;
+    }
   });
 }
 
