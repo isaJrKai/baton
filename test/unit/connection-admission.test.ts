@@ -122,6 +122,27 @@ describe('MCP client identity and admission', () => {
     expect(JSON.parse(await readFile(observationPath, 'utf8')).observations).toHaveLength(64);
   });
 
+  it('does not let a full unverified cache block a previously approved client reconnecting', async () => {
+    const { repo, identity } = await fixture();
+    const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enroll client before observation flood');
+    await approveMcpConnection(repo, identity.connectionId, 'Approve client before observation flood', 1);
+    const ledgerBefore = await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8');
+
+    for (let index = 0; index < 64; index++) {
+      const untrusted = identifyMcpClient(
+        { name: `Flood Client ${index}`, version: '1.0.0' },
+        '2025-06-18',
+      );
+      await recordMcpClientSeen(repo, untrusted);
+    }
+
+    await expect(recordMcpClientSeen(repo, identity)).resolves.toBeUndefined();
+    expect(await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8')).toBe(ledgerBefore);
+    const admission = await mcpClientAdmission(repo, identity, enrollment.token);
+    expect(admission.allowed).toBe(true);
+    expect(admission.status).toBe('APPROVED');
+  });
+
   it('expires stale unauthenticated observations from the operator inventory', async () => {
     const { repo, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
