@@ -91,6 +91,45 @@ describe('MCP client identity and admission', () => {
     expect(revoked.status).toBe('REVOKED');
   });
 
+  it('bounds unauthenticated identity observations without appending to the signed ledger', async () => {
+    const { repo } = await fixture();
+    const ledgerPath = path.join(repo, 'project-memory/ledger.jsonl');
+    const observationPath = path.join(repo, '.baton', 'mcp-observations.json');
+    const ledgerBefore = await readFile(ledgerPath, 'utf8');
+
+    for (let index = 0; index < 64; index++) {
+      const identity = identifyMcpClient(
+        { name: `Untrusted Client ${index}`, version: '1.0.0' },
+        '2025-06-18',
+      );
+      await recordMcpClientSeen(repo, identity);
+      await recordMcpClientDenied(repo, identity, 'tools/call', 'missing credential', 'status');
+    }
+
+    const ledgerAfter = await readFile(ledgerPath, 'utf8');
+    expect(ledgerAfter).toBe(ledgerBefore);
+    const store = JSON.parse(await readFile(observationPath, 'utf8')) as {
+      version: number;
+      observations: unknown[];
+    };
+    expect(store.version).toBe(1);
+    expect(store.observations).toHaveLength(64);
+    expect((await loadConnectionInventory(repo)).rows).toHaveLength(64);
+
+    const overflow = identifyMcpClient({ name: 'Untrusted Client overflow', version: '1.0.0' }, '2025-06-18');
+    await expect(recordMcpClientSeen(repo, overflow)).rejects.toThrow(/64 clients/);
+    expect(await readFile(ledgerPath, 'utf8')).toBe(ledgerBefore);
+    expect(JSON.parse(await readFile(observationPath, 'utf8')).observations).toHaveLength(64);
+  });
+
+  it('expires stale unauthenticated observations from the operator inventory', async () => {
+    const { repo, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+    expect((await loadConnectionInventory(repo)).rows).toHaveLength(1);
+    const expired = await loadConnectionInventory(repo, Date.now() + 25 * 60 * 60 * 1000);
+    expect(expired.rows).toHaveLength(0);
+  });
+
   it('fails closed when the signed ledger is modified', async () => {
     const { repo, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
