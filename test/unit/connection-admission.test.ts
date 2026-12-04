@@ -91,6 +91,84 @@ describe('MCP client identity and admission', () => {
     expect(revoked.status).toBe('REVOKED');
   });
 
+  it('bounds unauthenticated identity observations without appending to the signed ledger', async () => {
+    const { repo } = await fixture();
+    const ledgerPath = path.join(repo, 'project-memory/ledger.jsonl');
+    const observationPath = path.join(repo, '.baton', 'mcp-observations.json');
+    const ledgerBefore = await readFile(ledgerPath, 'utf8');
+
+    for (let index = 0; index < 64; index++) {
+      const identity = identifyMcpClient(
+        { name: `Untrusted Client ${index}`, version: '1.0.0' },
+        '2025-06-18',
+      );
+      await recordMcpClientSeen(repo, identity);
+      await recordMcpClientDenied(repo, identity, 'tools/call', 'missing credential', 'status');
+    }
+
+    const ledgerAfter = await readFile(ledgerPath, 'utf8');
+    expect(ledgerAfter).toBe(ledgerBefore);
+    const store = JSON.parse(await readFile(observationPath, 'utf8')) as {
+      version: number;
+      observations: unknown[];
+    };
+    expect(store.version).toBe(1);
+    expect(store.observations).toHaveLength(64);
+    expect((await loadConnectionInventory(repo)).rows).toHaveLength(64);
+
+    const overflow = identifyMcpClient({ name: 'Untrusted Client overflow', version: '1.0.0' }, '2025-06-18');
+    await expect(recordMcpClientSeen(repo, overflow)).rejects.toThrow(/64 clients/);
+    expect(await readFile(ledgerPath, 'utf8')).toBe(ledgerBefore);
+    expect(JSON.parse(await readFile(observationPath, 'utf8')).observations).toHaveLength(64);
+  });
+
+  it('does not let a full unverified cache block a previously approved client reconnecting', async () => {
+    const { repo, identity } = await fixture();
+    const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enroll client before observation flood');
+    await approveMcpConnection(repo, identity.connectionId, 'Approve client before observation flood', 1);
+    const ledgerBefore = await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8');
+
+    for (let index = 0; index < 64; index++) {
+      const untrusted = identifyMcpClient(
+        { name: `Flood Client ${index}`, version: '1.0.0' },
+        '2025-06-18',
+      );
+      await recordMcpClientSeen(repo, untrusted);
+    }
+
+    await expect(recordMcpClientSeen(repo, identity)).resolves.toBeUndefined();
+    expect(await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8')).toBe(ledgerBefore);
+    const admission = await mcpClientAdmission(repo, identity, enrollment.token);
+    expect(admission.allowed).toBe(true);
+    expect(admission.status).toBe('APPROVED');
+  });
+
+  it('expires stale unauthenticated observations from the operator inventory', async () => {
+    const { repo, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+    expect((await loadConnectionInventory(repo)).rows).toHaveLength(1);
+    const expired = await loadConnectionInventory(repo, Date.now() + 25 * 60 * 60 * 1000);
+    expect(expired.rows).toHaveLength(0);
+  });
+
+  it('keeps signed admission working when the non-authoritative observation cache is corrupt', async () => {
+    const { repo, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+    const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enroll client for cache corruption test');
+    await approveMcpConnection(repo, identity.connectionId, 'Approve client for cache corruption test', 1);
+
+    const observationPath = path.join(repo, '.baton', 'mcp-observations.json');
+    await writeFile(observationPath, '{not-json', 'utf8');
+
+    const inventory = await loadConnectionInventory(repo);
+    expect(inventory.integrityIssues).toHaveLength(0);
+    expect(inventory.observationWarnings).toHaveLength(1);
+    await expect(recordMcpClientSeen(repo, identity)).resolves.toBeUndefined();
+    const admission = await mcpClientAdmission(repo, identity, enrollment.token);
+    expect(admission.allowed).toBe(true);
+    expect(admission.status).toBe('APPROVED');
+  });
+
   it('fails closed when the signed ledger is modified', async () => {
     const { repo, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);

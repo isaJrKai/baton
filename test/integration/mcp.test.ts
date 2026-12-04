@@ -12,6 +12,7 @@ import {
   identifyMcpClient,
   recordMcpClientSeen,
   revokeMcpConnection,
+  loadConnectionInventory,
 } from '../../src/commands/connections.js';
 import { cliRunner, cliRunnerArgv } from '../helpers.js';
 
@@ -159,12 +160,15 @@ describe('Torchpass MCP connection admission', () => {
     const call = responses.find(r => r.id === 3);
     expect(call?.result?.isError).toBe(true);
     expect(call?.result?.content?.[0]?.text).toContain('blocked by Torchpass connection admission');
+    const identity = identifyMcpClient(CLIENT_INFO, PROTOCOL_VERSION);
+    const inventory = await loadConnectionInventory(repoDir);
+    const observed = inventory.rows.find(row => row.connectionId === identity.connectionId);
     const ledger = (await readFile(path.join(repoDir, 'project-memory/ledger.jsonl'), 'utf8'))
-      .split('\\n').filter(Boolean).map(line => JSON.parse(line) as { type?: string; method?: string; reason?: string });
-    const denials = ledger.filter(event => event.type === 'connection_denied');
-    expect(denials.some(event => event.method === 'tools/list')).toBe(true);
-    expect(denials.some(event => event.method === 'tools/call')).toBe(true);
-    expect(JSON.stringify(denials)).not.toContain('TORCHPASS_CONNECTION_TOKEN');
+      .split(String.fromCharCode(10)).filter(Boolean);
+    expect(observed?.status).toBe('UNVERIFIED');
+    expect(observed?.lastDeniedMethod).toBe('tools/list');
+    expect(observed?.lastDenialReason).toContain('missing TORCHPASS_CONNECTION_TOKEN');
+    expect(ledger.some(line => line.includes('connection_denied'))).toBe(false);
   });
 
   it('deduplicates denial audit by request class rather than caller-supplied tool name', async () => {
@@ -175,11 +179,13 @@ describe('Torchpass MCP connection admission', () => {
       params: { name: 'attacker-chosen-tool-' + index, arguments: {} },
     }));
     await mcpExchange(repoDir, [initializeRequest(), ...calls], { TORCHPASS_CONNECTION_TOKEN: '' });
+    const identity = identifyMcpClient(CLIENT_INFO, PROTOCOL_VERSION);
+    const inventory = await loadConnectionInventory(repoDir);
+    const observed = inventory.rows.find(row => row.connectionId === identity.connectionId);
     const ledger = (await readFile(path.join(repoDir, 'project-memory/ledger.jsonl'), 'utf8'))
-      .split('\n').filter(Boolean).map(line => JSON.parse(line) as { type?: string; tool_name?: string });
-    const denials = ledger.filter(event => event.type === 'connection_denied' && event.tool_name !== undefined);
-    expect(denials).toHaveLength(1);
-    expect(denials[0]?.tool_name).toBe('attacker-chosen-tool-0');
+      .split(String.fromCharCode(10)).filter(Boolean);
+    expect(observed?.lastDeniedTool).toBe('attacker-chosen-tool-0');
+    expect(ledger.some(line => line.includes('connection_denied'))).toBe(false);
   });
 
   it('exposes only the fixed read-only allowlist after signed credential enrollment and approval', async () => {
@@ -230,7 +236,22 @@ describe('Torchpass MCP connection admission', () => {
     const byId = new Map(responses.map(r => [r.id, r]));
     expect(byId.get(3)?.result?.content?.[0]?.text).toContain('No tasks');
     expect(byId.get(4)?.result?.content?.[0]?.text).toContain('No tasks found.');
-    expect(byId.get(5)?.result?.content?.[0]?.text).toContain('total: 0');
+    expect(byId.get(5)?.result?.content?.[0]?.text).toContain('total: 3');
+  });
+
+  it('bounds queued MCP requests and returns a retryable overload error', async () => {
+    const approved = await prepareApprovedClient(repoDir);
+    extraDirs.push(approved.configDir);
+    const calls = Array.from({ length: 80 }, (_, index) => ({
+      jsonrpc: '2.0' as const,
+      id: index + 2,
+      method: 'tools/list',
+    }));
+    const responses = await mcpExchange(repoDir, [initializeRequest(), ...calls], approved.env);
+    const overloads = responses.filter(response => response.error?.code === -32000);
+    expect(overloads.length).toBeGreaterThan(0);
+    expect(responses).toHaveLength(81);
+    expect(responses.filter(response => response.result?.tools !== undefined).length).toBeLessThan(80);
   });
 
   it('serves read-only orchestrator and retrieval tools', async () => {
@@ -301,24 +322,27 @@ describe('Torchpass MCP connection admission', () => {
     expect(await readFile(statePath, 'utf8')).toBe(sentinel);
   });
 
-  it('returns -32601 for unknown methods and -32700 for malformed JSON', async () => {
+  it('rejects malformed JSON and valid JSON values that are not JSON-RPC request objects', async () => {
     const runnerArgv = cliRunnerArgv();
     const child = spawn(runnerArgv[0]!, [...runnerArgv.slice(1), 'mcp'], {
       cwd: repoDir, env: process.env, stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stdout = '';
     child.stdout?.on('data', d => { stdout += d.toString(); });
-    child.stdin?.write(JSON.stringify(initializeRequest()) + '\n');
-    child.stdin?.write('this is not json\n');
-    child.stdin?.write(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'no/such/method' }) + '\n');
+    child.stdin?.write('null' + String.fromCharCode(10));
+    child.stdin?.write('[]' + String.fromCharCode(10));
+    child.stdin?.write('true' + String.fromCharCode(10));
+    child.stdin?.write('this is not json' + String.fromCharCode(10));
+    child.stdin?.write(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'no/such/method' }) + String.fromCharCode(10));
     child.stdin?.end();
     await new Promise<void>((resolve, reject) => {
       child.on('error', reject);
       child.on('close', code => code === 0 ? resolve() : reject(new Error(`MCP process exit ${code}`)));
     });
 
-    const responses = stdout.trim().split('\n').filter(l => l.length > 0).map(l => JSON.parse(l) as McpResponse);
-    expect(responses.find(r => r.id === null)?.error?.code).toBe(-32700);
+    const responses = stdout.trim().split(String.fromCharCode(10)).filter(l => l.length > 0).map(l => JSON.parse(l) as McpResponse);
+    expect(responses.filter(r => r.error?.code === -32600)).toHaveLength(3);
+    expect(responses.find(r => r.error?.code === -32700)?.error?.message).toBe('Parse error');
     expect(responses.find(r => r.id === 9)?.error?.code).toBe(-32601);
   });
 });

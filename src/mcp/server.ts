@@ -35,6 +35,24 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
+const MAX_PENDING_MCP_REQUESTS = 64;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isJsonRpcRequest(value: unknown): value is JsonRpcRequest {
+  if (!isRecord(value) || value.jsonrpc !== '2.0') return false;
+  if (typeof value.method !== 'string' || value.method.length < 1 || value.method.length > 128) return false;
+  if (Object.prototype.hasOwnProperty.call(value, 'id')) {
+    const id = value.id;
+    if (id !== null && typeof id !== 'string'
+      && (typeof id !== 'number' || !Number.isFinite(id))) return false;
+  }
+  if (Object.prototype.hasOwnProperty.call(value, 'params') && !isRecord(value.params)) return false;
+  return true;
+}
+
 interface ToolDef {
   name: string;
   description: string;
@@ -458,6 +476,18 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
   };
 
   const enqueue = (id: number | string | null, work: () => Promise<void>) => {
+    if (pending >= MAX_PENDING_MCP_REQUESTS) {
+      // Notifications have no response by JSON-RPC convention. Requests receive
+      // a retryable overload error rather than extending the promise queue.
+      if (id !== null) {
+        writeMessage({
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32000, message: 'server busy: pending MCP request limit reached; retry later' },
+        });
+      }
+      return;
+    }
     pending++;
     toolQueue = toolQueue
       .then(work)
@@ -493,13 +523,18 @@ export async function runMcpServer(repoRoot: string, connectionToken?: string): 
     const trimmed = line.trim();
     if (trimmed.length === 0) return;
 
-    let req: JsonRpcRequest;
+    let parsed: unknown;
     try {
-      req = JSON.parse(trimmed) as JsonRpcRequest;
+      parsed = JSON.parse(trimmed);
     } catch {
       writeMessage({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
       return;
     }
+    if (!isJsonRpcRequest(parsed)) {
+      writeMessage({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
+      return;
+    }
+    const req = parsed;
 
     const id = req.id ?? null;
     const isNotification = req.id === undefined || req.id === null;
