@@ -256,7 +256,7 @@ describe('v1.3.0: torchpass gate (CI gate)', () => {
 
 // ---------- MCP server ----------
 
-describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
+describe('v1.3.0: torchpass mcp (default-deny read-only boundary over stdio)', () => {
   let repoDir: string;
 
   beforeEach(async () => {
@@ -277,25 +277,20 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
     return { stdout: res.stdout ?? '', code: res.status ?? 1 };
   }
 
-  it('tools/list exposes the lease and gate tools', () => {
+  it('denies tools/list before a client initializes and is enrolled', () => {
     const res = callMcp(
       JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) + '\n',
       repoDir,
     );
-    const resp = JSON.parse(res.stdout.trim()) as { result: { tools: { name: string }[] } };
-    const names = resp.result.tools.map(t => t.name);
-    expect(names).toContain('lease_take');
-    expect(names).toContain('lease_list');
-    expect(names).toContain('lease_release');
-    expect(names).toContain('gate');
-    expect(names).toContain('next_task');
-    expect(names).toContain('project_done');
-    expect(names).toContain('search_files');
-    // verify is never exposed (G21)
-    expect(names).not.toContain('verify');
+    const resp = JSON.parse(res.stdout.trim()) as {
+      result: { tools: { name: string }[]; _meta?: { torchpass?: { status?: string; reason?: string } };
+    };
+    expect(resp.result.tools).toEqual([]);
+    expect(resp.result._meta?.torchpass?.status).toBe('UNVERIFIED');
+    expect(resp.result._meta?.torchpass?.reason).toContain('MCP initialize with clientInfo is required');
   });
 
-  it('lease_take / lease_list / gate roundtrip over MCP', () => {
+  it('blocks direct lease mutations and read-only calls until the MCP client is admitted', () => {
     const res = callMcp(
       [
         JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'lease_take', arguments: { task_id: 'T-0001', worker: 'agent-1' } } }),
@@ -306,15 +301,18 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
     );
     const lines = res.stdout.trim().split('\n').filter(l => l.length > 0);
     const byId = new Map(lines.map(l => {
-      const r = JSON.parse(l) as { id: number; result?: { content?: { text: string }[] } };
+      const r = JSON.parse(l) as {
+        id: number;
+        result?: { isError?: boolean; content?: { text: string }[] };
+      };
       return [r.id, r];
     }));
-    const leased = byId.get(1)?.result?.content?.[0]?.text ?? '';
-    expect(leased).toContain('leased');
-    const listed = byId.get(2)?.result?.content?.[0]?.text ?? '';
-    expect(listed).toContain('T-0001');
-    const gateOut = byId.get(3)?.result?.content?.[0]?.text ?? '';
-    expect(gateOut).toContain('doctor');
+    for (const id of [1, 2, 3]) {
+      const result = byId.get(id)?.result;
+      expect(result?.isError).toBe(true);
+      expect(result?.content?.[0]?.text).toContain('blocked by Torchpass connection admission');
+    }
+    expect(byId.get(1)?.result?.content?.[0]?.text).not.toContain('leased');
   });
 });
 
