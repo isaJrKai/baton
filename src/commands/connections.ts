@@ -22,7 +22,7 @@ export type ConnectionStatus = 'APPROVED' | 'EXPIRED' | 'REVOKED' | 'UNVERIFIED'
 const OBSERVATION_FILE = '.baton/mcp-observations.json';
 const MAX_UNVERIFIED_OBSERVATIONS = 64;
 const MAX_OBSERVATION_STORE_BYTES = 64 * 1024;
-const OBSERVATION_TTL_MS = 24 * 60 * 60 * 1000;
+const OBSERVATION_TTL_MS = 60 * 60 * 1000;
 const DENIAL_REFRESH_MS = 30 * 1000;
 
 interface McpObservation {
@@ -204,6 +204,7 @@ export interface ConnectionInventoryRow {
 export interface ConnectionInventory {
   rows: ConnectionInventoryRow[];
   integrityIssues: string[];
+  observationWarnings?: string[];
 }
 
 function cleanPart(value: unknown, field: string, max: number): string {
@@ -301,10 +302,13 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
   for (const issue of signatureReport.issues) issues.push(`${issue.code}: ${issue.message}`);
 
   let observations: McpObservation[] = [];
+  const observationWarnings: string[] = [];
   try {
     observations = await readMcpObservationsUnlocked(repoRoot, nowMs);
   } catch (error) {
-    issues.push(`MCP observation cache: ${(error as Error).message}`);
+    // This cache is only a discovery convenience, never an admission authority.
+    // Its corruption must not disable clients already authorized by the signed ledger.
+    observationWarnings.push(`MCP observation cache: ${(error as Error).message}`);
   }
 
   type Seen = Extract<LedgerEvent, { type: 'connection_seen' }>;
@@ -427,7 +431,7 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
   }
 
   rows.sort((a, b) => a.clientName.localeCompare(b.clientName) || a.connectionId.localeCompare(b.connectionId));
-  return { rows, integrityIssues: issues };
+  return { rows, integrityIssues: issues, observationWarnings };
 }
 
 export async function loadConnectionInventory(repoRoot: string, nowMs = Date.now()): Promise<ConnectionInventory> {
@@ -617,5 +621,6 @@ export function formatConnectionInventory(inventory: ConnectionInventory): strin
   }
   if (inventory.rows.length === 0) lines.push('No MCP clients have been observed.');
   for (const issue of inventory.integrityIssues) lines.push(`INTEGRITY WARNING: ${issue}`);
+  for (const warning of inventory.observationWarnings ?? []) lines.push(`OBSERVATION WARNING: ${warning}`);
   return lines.join('\n');
 }
