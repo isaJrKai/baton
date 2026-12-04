@@ -2,6 +2,8 @@
 // MCP clientInfo is peer-asserted. A separate one-time bearer credential proves
 // possession of an operator-enrolled client secret, not the model vendor's identity.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { appendLedger, findLedgerChainBreak, nextEventId, readLedger } from '../io/ledger-file.js';
 import { withLock } from '../io/lock.js';
 import { hasActiveLedgerKey, verifyLedgerSignatures } from '../io/ledger-signing.js';
@@ -17,6 +19,166 @@ export interface McpClientIdentity {
 }
 
 export type ConnectionStatus = 'APPROVED' | 'EXPIRED' | 'REVOKED' | 'UNVERIFIED' | 'ENROLLED' | 'SUSPICIOUS';
+const OBSERVATION_FILE = '.baton/mcp-observations.json';
+const MAX_UNVERIFIED_OBSERVATIONS = 64;
+const MAX_OBSERVATION_STORE_BYTES = 64 * 1024;
+const OBSERVATION_TTL_MS = 24 * 60 * 60 * 1000;
+const DENIAL_REFRESH_MS = 30 * 1000;
+
+interface McpObservation {
+  connectionId: string;
+  fingerprint: string;
+  name: string;
+  version: string;
+  protocolVersion: string;
+  observedAt: string;
+  lastDeniedAt?: string;
+  lastDenialReason?: string;
+  lastDeniedMethod?: 'tools/list' | 'tools/call';
+  lastDeniedTool?: string;
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isMcpObservation(value: unknown): value is McpObservation {
+  if (!isObjectRecord(value)) return false;
+  const record = value;
+  if (typeof record.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(record.fingerprint)) return false;
+  if (record.connectionId !== `mcp_${record.fingerprint}`) return false;
+  if (typeof record.name !== 'string' || record.name.length < 1 || record.name.length > 128) return false;
+  if (typeof record.version !== 'string' || record.version.length < 1 || record.version.length > 64) return false;
+  if (typeof record.protocolVersion !== 'string' || record.protocolVersion.length < 1 || record.protocolVersion.length > 64) return false;
+  if (typeof record.observedAt !== 'string' || !Number.isFinite(Date.parse(record.observedAt))) return false;
+  if (record.lastDeniedAt !== undefined
+    && (typeof record.lastDeniedAt !== 'string' || !Number.isFinite(Date.parse(record.lastDeniedAt)))) return false;
+  if (record.lastDenialReason !== undefined
+    && (typeof record.lastDenialReason !== 'string' || record.lastDenialReason.length > 300)) return false;
+  if (record.lastDeniedMethod !== undefined
+    && record.lastDeniedMethod !== 'tools/list' && record.lastDeniedMethod !== 'tools/call') return false;
+  if (record.lastDeniedTool !== undefined
+    && (typeof record.lastDeniedTool !== 'string' || record.lastDeniedTool.length > 128)) return false;
+  return true;
+}
+
+/**
+ * Unauthenticated, peer-asserted identities are kept in a bounded local
+ * observation cache, never appended to the signed evidence ledger. Admission
+ * authority continues to come exclusively from signed ledger events.
+ */
+async function readMcpObservationsUnlocked(repoRoot: string, nowMs = Date.now()): Promise<McpObservation[]> {
+  const filePath = path.join(repoRoot, OBSERVATION_FILE);
+  let raw: string;
+  try {
+    raw = await readFile(filePath, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+  if (Buffer.byteLength(raw, 'utf8') > MAX_OBSERVATION_STORE_BYTES) {
+    throw new Error('MCP observation cache exceeds its 64 KiB safety bound');
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('MCP observation cache is malformed; repair or remove .baton/mcp-observations.json');
+  }
+  if (!isObjectRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.observations)
+    || parsed.observations.length > MAX_UNVERIFIED_OBSERVATIONS
+    || !parsed.observations.every(isMcpObservation)) {
+    throw new Error('MCP observation cache has an invalid schema or exceeds its 64-client bound');
+  }
+  return parsed.observations.filter(observation => {
+    const observedAt = Date.parse(observation.observedAt);
+    return observedAt <= nowMs + 5 * 60 * 1000 && nowMs - observedAt <= OBSERVATION_TTL_MS;
+  });
+}
+
+async function writeMcpObservationsUnlocked(repoRoot: string, observations: McpObservation[]): Promise<void> {
+  if (observations.length > MAX_UNVERIFIED_OBSERVATIONS) {
+    throw new Error('MCP observation cache is full; expire or remove old unverified observations first');
+  }
+  const filePath = path.join(repoRoot, OBSERVATION_FILE);
+  const directory = path.dirname(filePath);
+  const serialized = JSON.stringify({ version: 1, observations }, null, 2) + '\n';
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_OBSERVATION_STORE_BYTES) {
+    throw new Error('MCP observation cache would exceed its 64 KiB safety bound');
+  }
+  await mkdir(directory, { recursive: true });
+  const temporaryPath = path.join(directory, `.mcp-observations-${process.pid}-${randomBytes(6).toString('hex')}.tmp`);
+  try {
+    await writeFile(temporaryPath, serialized, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    await rename(temporaryPath, filePath);
+  } finally {
+    await rm(temporaryPath, { force: true }).catch(() => undefined);
+  }
+}
+
+async function observeMcpClientUnlocked(repoRoot: string, identity: McpClientIdentity): Promise<void> {
+  const now = Date.now();
+  const observations = await readMcpObservationsUnlocked(repoRoot, now);
+  const index = observations.findIndex(item => item.connectionId === identity.connectionId);
+  if (index < 0 && observations.length >= MAX_UNVERIFIED_OBSERVATIONS) {
+    throw new Error('unverified MCP observation capacity reached (64 clients); no ledger event was written');
+  }
+  const previous = index >= 0 ? observations[index] : undefined;
+  const next: McpObservation = {
+    connectionId: identity.connectionId,
+    fingerprint: identity.fingerprint,
+    name: identity.name,
+    version: identity.version,
+    protocolVersion: identity.protocolVersion,
+    observedAt: new Date(now).toISOString(),
+    ...(previous?.lastDeniedAt ? {
+      lastDeniedAt: previous.lastDeniedAt,
+      lastDenialReason: previous.lastDenialReason,
+      lastDeniedMethod: previous.lastDeniedMethod,
+      lastDeniedTool: previous.lastDeniedTool,
+    } : {}),
+  };
+  if (index >= 0) observations[index] = next;
+  else observations.push(next);
+  await writeMcpObservationsUnlocked(repoRoot, observations);
+}
+
+async function recordMcpDenialUnlocked(
+  repoRoot: string,
+  identity: McpClientIdentity,
+  method: 'tools/list' | 'tools/call',
+  reason: string,
+  toolName?: string,
+): Promise<void> {
+  const now = Date.now();
+  const observations = await readMcpObservationsUnlocked(repoRoot, now);
+  const index = observations.findIndex(item => item.connectionId === identity.connectionId);
+  if (index < 0 && observations.length >= MAX_UNVERIFIED_OBSERVATIONS) return;
+  const previous = index >= 0 ? observations[index] : undefined;
+  if (previous?.lastDeniedAt && now - Date.parse(previous.lastDeniedAt) < DENIAL_REFRESH_MS) return;
+  const next: McpObservation = {
+    connectionId: identity.connectionId,
+    fingerprint: identity.fingerprint,
+    name: identity.name,
+    version: identity.version,
+    protocolVersion: identity.protocolVersion,
+    observedAt: previous?.observedAt ?? new Date(now).toISOString(),
+    lastDeniedAt: new Date(now).toISOString(),
+    lastDenialReason: reason.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, 300),
+    lastDeniedMethod: method,
+    ...(toolName ? { lastDeniedTool: toolName.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 128) } : {}),
+  };
+  if (index >= 0) observations[index] = next;
+  else observations.push(next);
+  await writeMcpObservationsUnlocked(repoRoot, observations);
+}
+
+async function removeMcpObservationUnlocked(repoRoot: string, connectionId: string): Promise<void> {
+  const observations = await readMcpObservationsUnlocked(repoRoot);
+  const remaining = observations.filter(item => item.connectionId !== connectionId);
+  if (remaining.length !== observations.length) await writeMcpObservationsUnlocked(repoRoot, remaining);
+}
+
 
 export interface ConnectionInventoryRow {
   icon: string;
@@ -118,21 +280,14 @@ export async function recordMcpClientSeen(repoRoot: string, identity: McpClientI
     if (inventory.integrityIssues.length > 0) {
       throw new Error(`cannot record MCP connection while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
     }
-    const previous = inventory.rows.find(row => row.connectionId === identity.connectionId);
-    if (previous?.fingerprint === identity.fingerprint
-      && Date.now() - Date.parse(previous.lastSeen) < 5 * 60 * 1000) {
-      return; // avoid growing the signed ledger on every MCP process restart
-    }
-    await appendConnectionEventUnlocked(repoRoot, {
-      type: 'connection_seen',
-      connection_id: identity.connectionId,
-      fingerprint: identity.fingerprint,
-      connection_type: 'mcp_client',
-      client_name: identity.name,
-      client_version: identity.version,
-      protocol_version: identity.protocolVersion,
-      identity_source: 'peer_asserted_mcp_client_info',
-    });
+    const signedEvents = await readLedger(repoRoot);
+    const alreadyRecorded = signedEvents.events.some(event =>
+      event.type === 'connection_seen'
+      && event.connection_id === identity.connectionId
+      && event.fingerprint === identity.fingerprint,
+    );
+    if (alreadyRecorded) return;
+    await observeMcpClientUnlocked(repoRoot, identity);
   });
 }
 
@@ -149,6 +304,13 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
   if (chainBreak) issues.push(`ledger hash chain break at ${chainBreak}`);
   const signatureReport = await verifyLedgerSignatures(loaded.events);
   for (const issue of signatureReport.issues) issues.push(`${issue.code}: ${issue.message}`);
+
+  let observations: McpObservation[] = [];
+  try {
+    observations = await readMcpObservationsUnlocked(repoRoot, nowMs);
+  } catch (error) {
+    issues.push(`MCP observation cache: ${(error as Error).message}`);
+  }
 
   type Seen = Extract<LedgerEvent, { type: 'connection_seen' }>;
   type Credential = Extract<LedgerEvent, { type: 'connection_credential_set' }>;
@@ -238,6 +400,37 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
       lastDeniedTool: row.denied?.tool_name,
     });
   }
+  for (const observation of observations) {
+    const existing = rows.find(row => row.connectionId === observation.connectionId);
+    if (existing) {
+      if (observation.lastDeniedAt
+        && (!existing.lastDeniedAt || Date.parse(observation.lastDeniedAt) > Date.parse(existing.lastDeniedAt))) {
+        existing.lastDeniedAt = observation.lastDeniedAt;
+        existing.lastDenialReason = observation.lastDenialReason;
+        existing.lastDeniedMethod = observation.lastDeniedMethod;
+        existing.lastDeniedTool = observation.lastDeniedTool;
+      }
+      continue;
+    }
+    rows.push({
+      icon: '🔌',
+      connectionId: observation.connectionId,
+      connectionType: 'mcp_client',
+      fingerprint: observation.fingerprint,
+      clientName: observation.name,
+      clientVersion: observation.version,
+      protocolVersion: observation.protocolVersion,
+      identitySource: 'peer_asserted_mcp_client_info',
+      status: 'UNVERIFIED',
+      lastSeen: observation.observedAt,
+      lastDeniedAt: observation.lastDeniedAt,
+      lastDenialReason: observation.lastDenialReason,
+      lastDeniedMethod: observation.lastDeniedMethod,
+      lastDeniedTool: observation.lastDeniedTool,
+      reason: 'identity is observed locally; operator enrollment and signed approval are still required',
+    });
+  }
+
   rows.sort((a, b) => a.clientName.localeCompare(b.clientName) || a.connectionId.localeCompare(b.connectionId));
   return { rows, integrityIssues: issues };
 }
@@ -253,14 +446,9 @@ export async function recordMcpClientDenied(
   reason: string,
   toolName?: string,
 ): Promise<void> {
-  await appendConnectionEvent(repoRoot, {
-    type: 'connection_denied',
-    connection_id: identity.connectionId,
-    fingerprint: identity.fingerprint,
-    method,
-    reason: reason.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, 300),
-    ...(toolName ? { tool_name: toolName.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 128) } : {}),
-  });
+  // Rejected and unauthenticated peers must never append to the signed ledger.
+  // Keep one rate-limited denial summary per observed identity in the bounded cache.
+  await withLock(repoRoot, () => recordMcpDenialUnlocked(repoRoot, identity, method, reason, toolName));
 }
 
 type AdmissionDecision = { allowed: boolean; status: ConnectionStatus | 'BLOCKED'; reason: string };
@@ -335,6 +523,24 @@ export async function enrollMcpClient(
     if (!row || row.status === 'SUSPICIOUS') throw new Error('connection must be observed and non-suspicious before enrollment');
     const token = randomBytes(32).toString('base64url');
     const credentialFingerprint = sha256Sync(token);
+    const signedEvents = await checkedLedger(repoRoot);
+    const hasSignedObservation = signedEvents.some(event =>
+      event.type === 'connection_seen'
+      && event.connection_id === row.connectionId
+      && event.fingerprint === row.fingerprint,
+    );
+    if (!hasSignedObservation) {
+      await appendConnectionEventUnlocked(repoRoot, {
+        type: 'connection_seen',
+        connection_id: row.connectionId,
+        fingerprint: row.fingerprint,
+        connection_type: 'mcp_client',
+        client_name: row.clientName,
+        client_version: row.clientVersion,
+        protocol_version: row.protocolVersion,
+        identity_source: 'peer_asserted_mcp_client_info',
+      });
+    }
     await appendConnectionEventUnlocked(repoRoot, {
       type: 'connection_credential_set',
       connection_id: row.connectionId,
@@ -342,6 +548,7 @@ export async function enrollMcpClient(
       credential_fingerprint: credentialFingerprint,
       reason: reason.trim(),
     });
+    await removeMcpObservationUnlocked(repoRoot, row.connectionId);
     return { token, credentialFingerprint };
   });
 }
