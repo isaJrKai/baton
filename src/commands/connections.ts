@@ -269,11 +269,6 @@ async function appendConnectionEventUnlocked(repoRoot: string, fields: Record<st
   await checkedLedger(repoRoot);
 }
 
-// Use this wrapper only when the caller does not already hold the repository lock.
-async function appendConnectionEvent(repoRoot: string, fields: Record<string, unknown>): Promise<void> {
-  await withLock(repoRoot, () => appendConnectionEventUnlocked(repoRoot, fields));
-}
-
 export async function recordMcpClientSeen(repoRoot: string, identity: McpClientIdentity): Promise<void> {
   await withLock(repoRoot, async () => {
     const inventory = await loadConnectionInventoryUnlocked(repoRoot);
