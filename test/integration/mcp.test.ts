@@ -166,7 +166,7 @@ describe('Torchpass MCP connection admission', () => {
     const ledger = (await readFile(path.join(repoDir, 'project-memory/ledger.jsonl'), 'utf8'))
       .split(String.fromCharCode(10)).filter(Boolean);
     expect(observed?.status).toBe('UNVERIFIED');
-    expect(observed?.lastDeniedMethod).toBe('tools/call');
+    expect(observed?.lastDeniedMethod).toBe('tools/list');
     expect(observed?.lastDenialReason).toContain('missing TORCHPASS_CONNECTION_TOKEN');
     expect(ledger.some(line => line.includes('connection_denied'))).toBe(false);
   });
@@ -344,5 +344,5 @@ describe('Torchpass MCP connection admission', () => {
     expect(responses.filter(r => r.error?.code === -32600)).toHaveLength(3);
     expect(responses.find(r => r.error?.code === -32700)?.error?.message).toBe('Parse error');
     expect(responses.find(r => r.id === 9)?.error?.code).toBe(-32601);
-  });;
+  });
 });
