@@ -58,6 +58,17 @@ describe('read-only MCP connection HTML', () => {
     expect(html).toContain('ledger signature is invalid');
   });
 
+  it('separates observation-cache warnings from signed-ledger integrity warnings', () => {
+    const html = renderConnectionInventoryHtml({
+      rows: [],
+      integrityIssues: [],
+      observationWarnings: ['MCP observation cache is malformed'],
+    });
+    expect(html).toContain('Observation-cache warning — signed admission decisions remain ledger-governed.');
+    expect(html).toContain('MCP observation cache is malformed');
+    expect(html).toContain('Ledger integrity checks reported no connection-inventory issues.');
+  });
+
   it('shows an explicit empty state instead of implying that a client was verified', () => {
     const html = renderConnectionInventoryHtml({ rows: [], integrityIssues: [] });
     expect(html).toContain('No MCP clients have been observed');
