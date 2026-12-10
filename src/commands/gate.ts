@@ -18,7 +18,7 @@ import { doctor } from './doctor.js';
 import { stale } from './stale.js';
 import { conflicts } from './conflicts.js';
 import { replay } from '../core/ledger-replay.js';
-import { readLedger } from '../io/ledger-file.js';
+import { readLedger } from '../services/ledger.js';
 
 export interface GateCheck {
   name: string;

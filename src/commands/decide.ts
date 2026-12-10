@@ -9,8 +9,8 @@ import * as yaml from 'yaml';
 import { DecisionSchema } from '../core/schemas.js';
 import { withLock } from '../io/lock.js';
 import { sha256Sync } from '../io/hash.js';
-import { appendLedger, readLedger, nextEventId } from '../io/ledger-file.js';
-import { fileExistsAtRef, getCommitSha } from '../io/git.js';
+import { appendLedger, readLedger, nextEventId } from '../services/ledger.js';
+import { fileExistsAtRef, getCommitSha } from '../services/git.js';
 import { assertOnBaseBranch } from '../io/branch-guard.js';
 
 function todayUtcDate(): string {

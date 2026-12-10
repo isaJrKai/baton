@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { parse } from '../lang/parser.js';
 import { validate } from '../lang/validate.js';
-import { readLedger } from '../io/ledger-file.js';
+import { readLedger } from '../services/ledger.js';
 import { replay } from '../core/ledger-replay.js';
 
 const TASK_FILE_RE = /^T-\d{4}\.md$/;

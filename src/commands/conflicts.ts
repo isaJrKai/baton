@@ -2,7 +2,7 @@
 // Two kinds: decision conflicts (same key, both accepted, neither superseding)
 // and claim conflicts (live claims with same key, different statements).
 // --ack / --unack record events. Acknowledged conflicts stay listed.
-import { readLedger, appendLedger, nextEventId } from '../io/ledger-file.js';
+import { readLedger, appendLedger, nextEventId } from '../services/ledger.js';
 import { withLock } from '../io/lock.js';
 import { replay } from '../core/ledger-replay.js';
 import { readFile, readdir } from 'node:fs/promises';

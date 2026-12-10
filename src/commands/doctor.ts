@@ -6,14 +6,14 @@
 //   orphan reports, stale worktrees.
 // Warnings (exit 0): report whose task is done/rejected, several terminal events,
 //   missing gitignore, STATE.md over 60 lines.
-import { readLedger, rewriteLedger, eventHash } from '../io/ledger-file.js';
+import { readLedger, rewriteLedger, eventHash } from '../services/ledger.js';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import * as yaml from 'yaml';
-import { git } from '../io/git.js';
+import { git } from '../services/git.js';
 import { sha256Sync } from '../io/hash.js';
 import { replay } from '../core/ledger-replay.js';
-import { readFileAtRef } from '../io/git.js';
+import { readFileAtRef } from '../services/git.js';
 import { withLock } from '../io/lock.js';
 import type { LedgerEvent } from '../core/schemas.js';
 import { verifyLedgerSignatures } from '../io/ledger-signing.js';
