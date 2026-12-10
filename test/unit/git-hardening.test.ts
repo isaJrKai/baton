@@ -30,9 +30,10 @@ describe('Git wrapper hardening', () => {
       const base = gitSync(repo, 'rev-parse', 'HEAD').trim();
 
       // Windows filesystems reject control characters in filenames.
+      // Windows filesystems reject control characters in filenames.
       const names = process.platform === 'win32'
         ? ['space name.txt', 'unicode-λ.txt']
-        : ['tab\\tname.txt', 'line\\nbreak.txt', 'unicode-λ.txt'];
+        : ['tab\tname.txt', 'line\nbreak.txt', 'unicode-λ.txt']
       for (const name of names) await writeFile(path.join(repo, name), 'content\n');
       gitSync(repo, 'add', '-A');
       gitSync(repo, 'commit', '-m', 'add unusual filenames');
