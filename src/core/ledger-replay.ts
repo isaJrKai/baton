@@ -38,6 +38,7 @@ export interface ReplayState {
     worker: string;
     areas: string[];
     ttlMinutes: number;
+    leaseId?: string;          // absent on legacy lease events
     acquiredAt: string;        // ISO ts of lease_acquired
     releasedAt?: string;       // ISO ts of lease_released (if released)
   }>;
@@ -147,11 +148,17 @@ export function replay(events: LedgerEvent[]): ReplayState {
         worker: e.worker,
         areas: e.areas,
         ttlMinutes: e.ttl_minutes,
+        leaseId: 'lease_id' in e ? e.lease_id : undefined,
         acquiredAt: e.ts,
       });
     } else if (e.type === 'lease_released') {
       const l = state.leases.get(e.task);
-      if (l && !l.releasedAt) l.releasedAt = e.ts;
+      // A delayed release may only close the exact acquisition it observed.
+      // Legacy events without lease_id only close legacy acquisitions.
+      const releaseMatches = l && ('lease_id' in e && e.lease_id
+        ? l.leaseId === e.lease_id
+        : l.leaseId === undefined);
+      if (l && !l.releasedAt && releaseMatches) l.releasedAt = e.ts;
     }
   }
   return state;
