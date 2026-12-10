@@ -39,8 +39,9 @@
     "lint": "eslint src --max-warnings 0",
     "guard:network": "node scripts/guard-network.js",
     "guard:cycles": "node scripts/guard-cycles.js",
+    "guard:architecture": "node scripts/guard-architecture.js",
     "sbom": "npm sbom --sbom-format spdx > torchpass.spdx.json && echo wrote torchpass.spdx.json",
-    "preflight": "npm run typecheck && npm run lint && npm run guard:network && npm run guard:cycles && npm run build && vitest run --coverage",
+    "preflight": "npm run typecheck && npm run lint && npm run guard:network && npm run guard:cycles && npm run guard:architecture && npm run build && vitest run --coverage",
     "prepare": "npm run build"
   },
   "engines": {
