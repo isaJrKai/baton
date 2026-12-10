@@ -18,7 +18,7 @@ describe('Git wrapper hardening', () => {
     expect(isValidRefName('feature/valid-name_1')).toBe(true);
   });
 
-  it('preserves tabs, newlines and Unicode in NUL-delimited file lists', async () => {
+  it('preserves supported unusual filenames in NUL-delimited file lists', async () => {
     const repo = await mkdtemp(path.join(tmpdir(), 'torchpass-git-nul-'));
     try {
       gitSync(repo, 'init', '-b', 'main');
@@ -29,7 +29,10 @@ describe('Git wrapper hardening', () => {
       gitSync(repo, 'commit', '-m', 'base');
       const base = gitSync(repo, 'rev-parse', 'HEAD').trim();
 
-      const names = ['tab\tname.txt', 'line\nbreak.txt', 'unicode-λ.txt'];
+      // Windows filesystems reject control characters in filenames.
+      const names = process.platform === 'win32'
+        ? ['space name.txt', 'unicode-λ.txt']
+        : ['tab\\tname.txt', 'line\\nbreak.txt', 'unicode-λ.txt'];
       for (const name of names) await writeFile(path.join(repo, name), 'content\n');
       gitSync(repo, 'add', '-A');
       gitSync(repo, 'commit', '-m', 'add unusual filenames');
