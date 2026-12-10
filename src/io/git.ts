@@ -120,8 +120,6 @@ function parseNulRecords(output: string): string[] {
   return output.slice(0, -1).split('\0');
 }
 
-}
-
 /**
  * Run a git command. Args passed as argv array, never through a shell. G9.
  * Branch/commit names from user input must match ^[A-Za-z0-9._/-]+$ — caller responsibility.
@@ -222,8 +220,6 @@ export function isValidRefName(name: string): boolean {
   );
 }
 
-}
-
 /**
  * Get the current commit SHA of a branch (or HEAD).
  */
@@ -257,8 +253,6 @@ export async function diffNameOnly(repoRoot: string, base: string, head: string)
   return parseNulRecords(r.stdout);
 }
 
-}
-
 /**
  * List changed files with status (added/modified/deleted).
  */
@@ -274,8 +268,6 @@ export async function diffNameStatus(repoRoot: string, base: string, head: strin
     changes.push({ status: fields[i] ?? '?', path: fields[i + 1] ?? '' });
   }
   return changes;
-}
-
 }
 
 /**
@@ -309,8 +301,6 @@ export async function lsFilesAtRef(repoRoot: string, ref: string, prefix?: strin
   assertCompleteGitResult(r, 'git ls-tree');
   if (r.exitCode !== 0) throw new Error(`git ls-tree failed: ${r.stderr}`);
   return parseNulRecords(r.stdout);
-}
-
 }
 
 /**
