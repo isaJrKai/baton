@@ -13,7 +13,7 @@ import * as yaml from 'yaml';
 import { git } from '../io/git.js';
 import { sha256Sync } from '../io/hash.js';
 import { replay } from '../core/ledger-replay.js';
-import { fileExistsAtRef, readFileAtRef } from '../io/git.js';
+import { readFileAtRef } from '../io/git.js';
 import { withLock } from '../io/lock.js';
 import type { LedgerEvent } from '../core/schemas.js';
 import { verifyLedgerSignatures } from '../io/ledger-signing.js';
