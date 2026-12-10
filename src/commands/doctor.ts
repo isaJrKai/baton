@@ -234,22 +234,56 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
     }
   }
 
-  // 6. Check for stale worktrees
+  // 6. Check Torchpass-owned worktrees. A manifest with a recent timestamp
+  // or live creator PID is active; old/dead or unowned worktrees are reported.
+  // Startup cleanup has already removed eligible stale entries where safe.
   try {
     const wtResult = await git(['worktree', 'list', '--porcelain'], { cwd: repoRoot });
     if (wtResult.exitCode === 0) {
-      const blocks = wtResult.stdout.split('\n\n');
+      const repo = path.resolve(repoRoot);
+      const ownedRoot = path.join(repo, '.baton', 'tmp', 'worktrees');
+      const manifestRoot = path.join(repo, '.baton', 'tmp', 'worktree-manifests');
+      let manifestFiles: string[] = [];
+      try { manifestFiles = await readdir(manifestRoot); } catch { /* no manifests yet */ }
+      const blocks = wtResult.stdout.split(/\r?\n\r?\n/);
       for (const block of blocks) {
-        const lines = block.split('\n').filter(l => l.length > 0);
-        const wtLine = lines.find(l => l.startsWith('worktree '));
+        const lines = block.split(/\r?\n/).filter(line => line.length > 0);
+        const wtLine = lines.find(line => line.startsWith('worktree '));
         if (!wtLine) continue;
-        const wtPath = wtLine.slice('worktree '.length);
-        if (wtPath.includes('.baton/tmp/wt-')) {
+        const wtPath = path.resolve(wtLine.slice('worktree '.length));
+        const relative = path.relative(ownedRoot, wtPath);
+        const insideOwnedRoot = relative !== '' && relative !== '..' &&
+          !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative) &&
+          path.basename(wtPath).startsWith('wt-');
+        if (!insideOwnedRoot) continue;
+
+        let activeManifestFound = false;
+        for (const file of manifestFiles.filter(name => name.endsWith('.json'))) {
+          try {
+            const manifest = JSON.parse(await readFile(path.join(manifestRoot, file), 'utf8')) as Record<string, unknown>;
+            if (
+              manifest.version !== 1 || manifest.state !== 'active' ||
+              manifest.repoRoot !== repo ||
+              typeof manifest.worktreePath !== 'string' || path.resolve(manifest.worktreePath) !== wtPath ||
+              typeof manifest.pid !== 'number' || !Number.isSafeInteger(manifest.pid) || manifest.pid <= 0 ||
+              typeof manifest.createdAt !== 'string'
+            ) continue;
+            const createdAt = Date.parse(manifest.createdAt);
+            const withinGracePeriod = Number.isFinite(createdAt) && Date.now() - createdAt < 60 * 60 * 1000;
+            let pidAlive = true;
+            try { process.kill(manifest.pid, 0); }
+            catch (error) { pidAlive = (error as NodeJS.ErrnoException).code === 'EPERM'; }
+            activeManifestFound = withinGracePeriod || pidAlive;
+            break;
+          } catch { /* malformed manifests cannot establish ownership */ }
+        }
+
+        if (!activeManifestFound) {
           findings.push({
             level: 'error',
             code: 'E_STALE_WORKTREE',
-            message: `stale worktree: ${wtPath}`,
-            fix: 'git worktree remove --force ' + wtPath,
+            message: \`stale or unowned Torchpass worktree: \${wtPath}\`,
+            fix: 'inspect the ownership manifest, then remove with: git worktree remove --force ' + wtPath,
           });
         }
       }
