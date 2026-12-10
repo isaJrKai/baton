@@ -77,7 +77,7 @@ async function createWorktree(repoRoot: string, taskId: string, runId: string, h
     createdAt: nowIso(),
     state: 'active',
   };
-  await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\\n', { flag: 'wx' });
+  await writeFile(manifestPath, JSON.stringify(manifest, null, 2), { flag: 'wx' });
   try {
     const r = await git(['worktree', 'add', '--detach', wtPath, head], { cwd: repoRoot });
     if (r.exitCode !== 0) throw new Error(`git worktree add failed: ${r.stderr}`);

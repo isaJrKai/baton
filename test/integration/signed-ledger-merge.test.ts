@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { doctor } from '../../src/commands/doctor.js';
-import { doctorFix } from '../../src/commands/doctor.js';
+import { doctor, doctorFix } from '../../src/commands/doctor.js';
 
 describe('signed ledger divergence', () => {
   it('reports signed duplicate IDs as a manual-reconciliation condition', async () => {
