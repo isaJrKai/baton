@@ -168,10 +168,10 @@ describe('Ed25519 ledger signing', () => {
     await writeFile(file, JSON.stringify(tamperedFirst) + '\n' + JSON.stringify(events[1]) + '\n');
 
     const result = await doctor(repoDir);
-    for (const code of ['E_DUPLICATE_EVENT_ID', 'E_LEDGER_CHAIN_BREAK']) {
-      const finding = result.findings.find(item => item.code === code);
-      expect(finding?.fix).toContain('cannot be rewritten by doctor --fix');
-    }
+    const divergence = result.findings.find(item => item.code === 'E_SIGNED_LEDGER_DIVERGENCE');
+    expect(divergence?.fix).toContain('Do not run doctor --fix');
+    const chainBreak = result.findings.find(item => item.code === 'E_LEDGER_CHAIN_BREAK');
+    expect(chainBreak?.fix).toContain('cannot be rewritten by doctor --fix');
   });
 
   it('requires the signer public key to be explicitly trusted on another machine', async () => {
