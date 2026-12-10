@@ -29,7 +29,11 @@ The first remediation commit addresses lease transaction integrity:
 
 ## Verification status
 
-GitHub Actions was observed to create the pull-request CI matrix for the initial PR head. The checks were queued/in progress when recorded. No test is marked passed in this document. Final results must be read from the exact final PR head after all changes are pushed.
+- GitHub Actions ran the first lease + Git-wrapper slice on commit `c5602bd211ea60e25a8e0c47960cd28626e5af7c`.
+- Static gates, Docker sandbox integration, SBOM, runtime dependency audit and CodeQL passed on that commit.
+- The full test suite and coverage gate failed: one existing packet-context integration test exposed an incomplete NUL-delimited file-list conversion, and two new Git tests exposed an incomplete strict-ref/parser patch. These are recorded as real failures, not waived.
+- The Git parser and ref-validation corrections are now on the branch. Run the full matrix again on the corrected head before treating these changes as verified.
+- Later verification reservation, done-gate, locked-hash, worker-metric and worktree-manifest changes were not part of the `c5602bd` CI run and remain unverified until CI executes against the final head.
 
 ## Safety constraints
 
