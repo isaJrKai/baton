@@ -78,9 +78,13 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
     if (seenIds.has(e.id)) {
       findings.push({
         level: 'error',
-        code: 'E_DUPLICATE_EVENT_ID',
-        message: `ledger.jsonl: duplicate event ID ${e.id} (union merge of diverged branches?)`,
-        fix: ledgerRepairHint,
+        code: hasSignedHistory ? 'E_SIGNED_LEDGER_DIVERGENCE' : 'E_DUPLICATE_EVENT_ID',
+        message: hasSignedHistory
+          ? `ledger.jsonl: signed history diverged at duplicate event ID ${e.id}; signatures and event identities are immutable`
+          : `ledger.jsonl: duplicate event ID ${e.id} (union merge of diverged branches?)`,
+        fix: hasSignedHistory
+          ? 'Do not run doctor --fix. Preserve each original signed ledger and reconcile the branch histories manually without renumbering or rewriting signed events.'
+          : ledgerRepairHint,
       });
     }
     seenIds.add(e.id);
