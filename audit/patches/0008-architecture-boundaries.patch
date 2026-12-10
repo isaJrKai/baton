@@ -1,0 +1,458 @@
+# TorchPass 1.8 remediation patch: 0008-architecture-boundaries.patch
+
+# 7ce36990dc323d87f41df24db560b93565899876 refactor(architecture): route command ledger and git access through services
+
+diff --git a/src/commands/accept-reject.ts b/src/commands/accept-reject.ts
+--- a/src/commands/accept-reject.ts
++++ b/src/commands/accept-reject.ts
+@@ -4,8 +4,8 @@ import { readFile, writeFile } from 'node:fs/promises';
+ import path from 'node:path';
+ import * as yaml from 'yaml';
+ import { withLock } from '../io/lock.js';
+-import { appendLedger, readLedger, nextEventId } from '../io/ledger-file.js';
+-import { getCommitSha, git } from '../io/git.js';
++import { appendLedger, readLedger, nextEventId } from '../services/ledger.js';
++import { getCommitSha, git } from '../services/git.js';
+ import { replay, type TaskStatus } from '../core/ledger-replay.js';
+ import { taskTemplate } from '../templates/index.js';
+ import { assertOnBaseBranch } from '../io/branch-guard.js';
+
+diff --git a/src/commands/bn.ts b/src/commands/bn.ts
+--- a/src/commands/bn.ts
++++ b/src/commands/bn.ts
+@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
+ import path from 'node:path';
+ import { parse } from '../lang/parser.js';
+ import { validate } from '../lang/validate.js';
+-import { readLedger } from '../io/ledger-file.js';
++import { readLedger } from '../services/ledger.js';
+ import { replay } from '../core/ledger-replay.js';
+ 
+ const TASK_FILE_RE = /^T-\d{4}\.md$/;
+
+diff --git a/src/commands/conflicts.ts b/src/commands/conflicts.ts
+--- a/src/commands/conflicts.ts
++++ b/src/commands/conflicts.ts
+@@ -2,7 +2,7 @@
+ // Two kinds: decision conflicts (same key, both accepted, neither superseding)
+ // and claim conflicts (live claims with same key, different statements).
+ // --ack / --unack record events. Acknowledged conflicts stay listed.
+-import { readLedger, appendLedger, nextEventId } from '../io/ledger-file.js';
++import { readLedger, appendLedger, nextEventId } from '../services/ledger.js';
+ import { withLock } from '../io/lock.js';
+ import { replay } from '../core/ledger-replay.js';
+ import { readFile, readdir } from 'node:fs/promises';
+
+diff --git a/src/commands/dashboard-html.ts b/src/commands/dashboard-html.ts
+--- a/src/commands/dashboard-html.ts
++++ b/src/commands/dashboard-html.ts
+@@ -5,7 +5,7 @@ import path from 'node:path';
+ import { computeGrowth } from './growth.js';
+ import { taskList } from './task.js';
+ import { next } from './next.js';
+-import { readLedger } from '../io/ledger-file.js';
++import { readLedger } from '../services/ledger.js';
+ import { replay } from '../core/ledger-replay.js';
+ 
+ function esc(value: unknown): string {
+
+diff --git a/src/commands/decide.ts b/src/commands/decide.ts
+--- a/src/commands/decide.ts
++++ b/src/commands/decide.ts
+@@ -9,8 +9,8 @@ import * as yaml from 'yaml';
+ import { DecisionSchema } from '../core/schemas.js';
+ import { withLock } from '../io/lock.js';
+ import { sha256Sync } from '../io/hash.js';
+-import { appendLedger, readLedger, nextEventId } from '../io/ledger-file.js';
+-import { fileExistsAtRef, getCommitSha } from '../io/git.js';
++import { appendLedger, readLedger, nextEventId } from '../services/ledger.js';
++import { fileExistsAtRef, getCommitSha } from '../services/git.js';
+ import { assertOnBaseBranch } from '../io/branch-guard.js';
+ 
+ function todayUtcDate(): string {
+
+diff --git a/src/commands/doctor.ts b/src/commands/doctor.ts
+--- a/src/commands/doctor.ts
++++ b/src/commands/doctor.ts
+@@ -6,14 +6,14 @@
+ //   orphan reports, stale worktrees.
+ // Warnings (exit 0): report whose task is done/rejected, several terminal events,
+ //   missing gitignore, STATE.md over 60 lines.
+-import { readLedger, rewriteLedger, eventHash } from '../io/ledger-file.js';
++import { readLedger, rewriteLedger, eventHash } from '../services/ledger.js';
+ import { readFile, readdir } from 'node:fs/promises';
+ import path from 'node:path';
+ import * as yaml from 'yaml';
+-import { git } from '../io/git.js';
++import { git } from '../services/git.js';
+ import { sha256Sync } from '../io/hash.js';
+ import { replay } from '../core/ledger-replay.js';
+-import { readFileAtRef } from '../io/git.js';
++import { readFileAtRef } from '../services/git.js';
+ import { withLock } from '../io/lock.js';
+ import type { LedgerEvent } from '../core/schemas.js';
+ import { verifyLedgerSignatures } from '../io/ledger-signing.js';
+
+diff --git a/src/commands/done.ts b/src/commands/done.ts
+--- a/src/commands/done.ts
++++ b/src/commands/done.ts
+@@ -19,7 +19,7 @@
+ import { readFile, readdir } from 'node:fs/promises';
+ import path from 'node:path';
+ import * as yaml from 'yaml';
+-import { readLedger } from '../io/ledger-file.js';
++import { readLedger } from '../services/ledger.js';
+ import { replay } from '../core/ledger-replay.js';
+ import { doctor } from './doctor.js';
+ import { stale } from './stale.js';
+
+diff --git a/src/commands/gate.ts b/src/commands/gate.ts
+--- a/src/commands/gate.ts
++++ b/src/commands/gate.ts
+@@ -18,7 +18,7 @@ import { doctor } from './doctor.js';
+ import { stale } from './stale.js';
+ import { conflicts } from './conflicts.js';
+ import { replay } from '../core/ledger-replay.js';
+-import { readLedger } from '../io/ledger-file.js';
++import { readLedger } from '../services/ledger.js';
+ 
+ export interface GateCheck {
+   name: string;
+
+# 53b8a6ceca2b2d59f6dc5f81df9cebf45334b2b4 refactor(architecture): route remaining commands through services
+
+diff --git a/src/commands/growth.ts b/src/commands/growth.ts
+--- a/src/commands/growth.ts
++++ b/src/commands/growth.ts
+@@ -4,7 +4,7 @@
+ // Reads only; the ledger is the single source of truth. No second store: the
+ // optional --snapshot appends to project-memory/GROWTH.md anchored to the
+ // ledger head event id, so tamper-evidence comes from the chain it points into.
+-import { readLedger } from '../io/ledger-file.js';
++import { readLedger } from '../services/ledger.js';
+ import type { LedgerEvent } from '../core/schemas.js';
+ import { readFile, writeFile } from 'node:fs/promises';
+ import path from 'node:path';
+
+diff --git a/src/commands/init.ts b/src/commands/init.ts
+--- a/src/commands/init.ts
++++ b/src/commands/init.ts
+@@ -7,7 +7,7 @@ import {
+   STATE_TEMPLATE, CONSTRAINTS_TEMPLATE, DEFAULT_POLICY,
+   GITIGNORE_LINES, GITATTRIBUTES_LINES, POINTER_BLOCK,
+ } from '../templates/index.js';
+-import { isGitRepo } from '../io/git.js';
++import { isGitRepo } from '../services/git.js';
+ 
+ const REQUIRED_DIRS = [
+   'project-memory',
+
+diff --git a/src/commands/lease.ts b/src/commands/lease.ts
+--- a/src/commands/lease.ts
++++ b/src/commands/lease.ts
+@@ -16,7 +16,7 @@ import { readFile } from 'node:fs/promises';
+ import path from 'node:path';
+ import * as yaml from 'yaml';
+ import { TaskSchema } from '../core/schemas.js';
+-import { readLedger, appendLedger, nextEventId } from '../io/ledger-file.js';
++import { readLedger, appendLedger, nextEventId } from '../services/ledger.js';
+ import { withLock } from '../io/lock.js';
+ import { replay, activeLeases } from '../core/ledger-replay.js';
+ import { overlaps } from '../core/globs.js';
+
+diff --git a/src/commands/log.ts b/src/commands/log.ts
+--- a/src/commands/log.ts
++++ b/src/commands/log.ts
+@@ -1,7 +1,7 @@
+ // torchpass log command. Spec §7.3a.
+ // Prints ledger events one per line, sanitized (G18).
+ // [--task <T-id>] [--type <event-type>] [--last N] [--json]
+-import { readLedger } from '../io/ledger-file.js';
++import { readLedger } from '../services/ledger.js';
+ 
+ function sanitize(text: string): string {
+   return text
+
+diff --git a/src/commands/next.ts b/src/commands/next.ts
+--- a/src/commands/next.ts
++++ b/src/commands/next.ts
+@@ -7,7 +7,7 @@
+ import { readFile, readdir } from 'node:fs/promises';
+ import path from 'node:path';
+ import * as yaml from 'yaml';
+-import { readLedger } from '../io/ledger-file.js';
++import { readLedger } from '../services/ledger.js';
+ import { replay } from '../core/ledger-replay.js';
+ import { overlaps } from '../core/globs.js';
+ 
+
+diff --git a/src/commands/packet.ts b/src/commands/packet.ts
+--- a/src/commands/packet.ts
++++ b/src/commands/packet.ts
+@@ -6,10 +6,10 @@ import path from 'node:path';
+ import * as yaml from 'yaml';
+ import { TaskSchema, type Task, type Policy, PolicySchema } from '../core/schemas.js';
+ import { compilePacket, scanPacketForSecrets } from '../core/packet-compile.js';
+-import { readLedger, nextEventId, appendLedger } from '../io/ledger-file.js';
++import { readLedger, nextEventId, appendLedger } from '../services/ledger.js';
+ import { sha256Sync } from '../io/hash.js';
+ import { withLock } from '../io/lock.js';
+-import { getCommitSha, fileExistsAtRef, readFileAtRef, lsFilesAtRef } from '../io/git.js';
++import { getCommitSha, fileExistsAtRef, readFileAtRef, lsFilesAtRef } from '../services/git.js';
+ import { replay } from '../core/ledger-replay.js';
+ import { overlaps, isMatch } from '../core/globs.js';
+ import { scan } from '../core/secrets.js';
+
+diff --git a/src/commands/report-check.ts b/src/commands/report-check.ts
+--- a/src/commands/report-check.ts
++++ b/src/commands/report-check.ts
+@@ -7,9 +7,9 @@ import path from 'node:path';
+ import * as yaml from 'yaml';
+ import { ReportSchema, type Report } from '../core/schemas.js';
+ import { withLock } from '../io/lock.js';
+-import { appendLedger, readLedger, nextEventId, nextClaimId, claimDedupeKey } from '../io/ledger-file.js';
++import { appendLedger, readLedger, nextEventId, nextClaimId, claimDedupeKey } from '../services/ledger.js';
+ import { sha256Sync } from '../io/hash.js';
+-import { diffNameOnly, getCommitSha } from '../io/git.js';
++import { diffNameOnly, getCommitSha } from '../services/git.js';
+ import { assertOnBaseBranch } from '../io/branch-guard.js';
+ 
+ function nowIso(): string {
+
+diff --git a/src/commands/search.ts b/src/commands/search.ts
+--- a/src/commands/search.ts
++++ b/src/commands/search.ts
+@@ -3,7 +3,7 @@
+ //   torchpass search [--task] [--type] [--last N] [--limit] [--offset]
+ //                                 → ledger event filter (P1, v1.2 §6)
+ // Both are read-only.
+-import { readLedger } from '../io/ledger-file.js';
++import { readLedger } from '../services/ledger.js';
+ import { retrieve, DEFAULT_TOP } from '../core/retrieval.js';
+ import { readFile } from 'node:fs/promises';
+ import path from 'node:path';
+
+# 5335fd8d36b68e8c77ca51f126884874a08eb5f9 refactor(architecture): complete command service boundaries
+
+diff --git a/src/commands/stale.ts b/src/commands/stale.ts
+--- a/src/commands/stale.ts
++++ b/src/commands/stale.ts
+@@ -2,9 +2,9 @@
+ // Replays ledger. For every verified claim, compares blob IDs of watched files
+ // between anchor.commit and base tip (if task done) or branch tip (if not done).
+ // Appends claim_status stale events (deduped) unless --dry-run.
+-import { readLedger, appendLedger, nextEventId, claimStatusDedupeKey } from '../io/ledger-file.js';
++import { readLedger, appendLedger, nextEventId, claimStatusDedupeKey } from '../services/ledger.js';
+ import { withLock } from '../io/lock.js';
+-import { git, getCommitSha, getGitRoot } from '../io/git.js';
++import { git, getCommitSha, getGitRoot } from '../services/git.js';
+ import { replay } from '../core/ledger-replay.js';
+ import { isMatch, expandGlob } from '../core/globs.js';
+ import { sha256Sync } from '../io/hash.js';
+
+diff --git a/src/commands/status-html.ts b/src/commands/status-html.ts
+--- a/src/commands/status-html.ts
++++ b/src/commands/status-html.ts
+@@ -4,9 +4,9 @@
+ // Every dynamic string is HTML-escaped. Never render Markdown from claims/reports.
+ // Text labels alongside color. WCAG AA contrast. Print stylesheet. lang="en".
+ // Deterministic output (G30). Warn if > 5 MB.
+-import { readLedger } from '../io/ledger-file.js';
++import { readLedger } from '../services/ledger.js';
+ import { replay } from '../core/ledger-replay.js';
+-import { getCommitSha } from '../io/git.js';
++import { getCommitSha } from '../services/git.js';
+ import { readFile, writeFile, mkdir } from 'node:fs/promises';
+ import path from 'node:path';
+ import * as yaml from 'yaml';
+
+diff --git a/src/commands/status.ts b/src/commands/status.ts
+--- a/src/commands/status.ts
++++ b/src/commands/status.ts
+@@ -1,9 +1,9 @@
+ // torchpass status command. Spec §7.3a.
+ // Default: 24-line summary. --verbose: full lists.
+ // Rewrites the generated region of STATE.md.
+-import { readLedger } from '../io/ledger-file.js';
++import { readLedger } from '../services/ledger.js';
+ import { replay } from '../core/ledger-replay.js';
+-import { getCommitSha } from '../io/git.js';
++import { getCommitSha } from '../services/git.js';
+ import { readFile, writeFile } from 'node:fs/promises';
+ import path from 'node:path';
+ import * as yaml from 'yaml';
+
+diff --git a/src/commands/task.ts b/src/commands/task.ts
+--- a/src/commands/task.ts
++++ b/src/commands/task.ts
+@@ -14,8 +14,8 @@ import { TaskSchema, type Task, type Check } from '../core/schemas.js';
+ import { commandAllowed } from '../core/check-engine.js';
+ import { withLock } from '../io/lock.js';
+ import { sha256Sync } from '../io/hash.js';
+-import { appendLedger, readLedger, nextEventId } from '../io/ledger-file.js';
+-import { fileExistsAtRef, getCommitSha } from '../io/git.js';
++import { appendLedger, readLedger, nextEventId } from '../services/ledger.js';
++import { fileExistsAtRef, getCommitSha } from '../services/git.js';
+ import { taskTemplate } from '../templates/index.js';
+ import { strengthOf } from '../core/verdicts.js';
+ import { replay } from '../core/ledger-replay.js';
+
+diff --git a/src/commands/verify.ts b/src/commands/verify.ts
+--- a/src/commands/verify.ts
++++ b/src/commands/verify.ts
+@@ -9,10 +9,10 @@ import * as yaml from 'yaml';
+ import { TaskSchema, PolicySchema, ReportSchema, type Task, type Policy, type Report, type LedgerEvent } from '../core/schemas.js';
+ import { withLock } from '../io/lock.js';
+ import { sha256Sync } from '../io/hash.js';
+-import { appendLedger, readLedger, nextEventId, nextRunId, nextClaimId } from '../io/ledger-file.js';
++import { appendLedger, readLedger, nextEventId, nextRunId, nextClaimId } from '../services/ledger.js';
+ import {
+   git, getCommitSha, fileExistsAtRef, readFileAtRef, isValidRefName,
+-} from '../io/git.js';
++} from '../services/git.js';
+ import { runAllChecks, enforceProtectedPaths, type CheckResult } from '../core/check-engine.js';
+ import { verdict, strengthOf } from '../core/verdicts.js';
+ import { replay } from '../core/ledger-replay.js';
+
+diff --git a/src/commands/workers.ts b/src/commands/workers.ts
+--- a/src/commands/workers.ts
++++ b/src/commands/workers.ts
+@@ -10,7 +10,7 @@
+ import { readFile, readdir } from 'node:fs/promises';
+ import path from 'node:path';
+ import * as yaml from 'yaml';
+-import { readLedger } from '../io/ledger-file.js';
++import { readLedger } from '../services/ledger.js';
+ import type { LedgerEvent } from '../core/schemas.js';
+ 
+ const REPORT_RE = /^R-\d{4}\.md$/;
+
+# 36170d5780b506cab16b7bd887e6e8003c23accf feat(architecture): enforce command service boundaries
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -30,6 +30,8 @@ jobs:
+         run: npm run guard:network
+       - name: Import-cycle guard
+         run: npm run guard:cycles
++      - name: Architecture boundary guard
++        run: npm run guard:architecture
+       - name: Lint (zero warnings tolerated)
+         run: npm run lint
+       - name: Typecheck
+
+diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -39,8 +39,9 @@
+     "lint": "eslint src --max-warnings 0",
+     "guard:network": "node scripts/guard-network.js",
+     "guard:cycles": "node scripts/guard-cycles.js",
++    "guard:architecture": "node scripts/guard-architecture.js",
+     "sbom": "npm sbom --sbom-format spdx > torchpass.spdx.json && echo wrote torchpass.spdx.json",
+-    "preflight": "npm run typecheck && npm run lint && npm run guard:network && npm run guard:cycles && npm run build && vitest run --coverage",
++    "preflight": "npm run typecheck && npm run lint && npm run guard:network && npm run guard:cycles && npm run guard:architecture && npm run build && vitest run --coverage",
+     "prepare": "npm run build"
+   },
+   "engines": {
+
+diff --git a/scripts/guard-architecture.js b/scripts/guard-architecture.js
+--- a/scripts/guard-architecture.js
++++ b/scripts/guard-architecture.js
+@@ -0,0 +1,81 @@
++#!/usr/bin/env node
++// Static import-boundary guard. Keep cross-trust-domain dependencies explicit.
++import { readdir, readFile } from 'node:fs/promises';
++import path from 'node:path';
++
++const root = path.resolve('src');
++
++async function walk(dir) {
++  const entries = await readdir(dir, { withFileTypes: true });
++  const files = [];
++  for (const entry of entries) {
++    const full = path.join(dir, entry.name);
++    if (entry.isDirectory()) files.push(...await walk(full));
++    else if (entry.isFile() && entry.name.endsWith('.ts')) files.push(full);
++  }
++  return files;
++}
++
++function sourceTarget(importer, specifier) {
++  if (!specifier.startsWith('.')) return null;
++  let target = path.resolve(path.dirname(importer), specifier);
++  if (target.endsWith('.js')) target = target.slice(0, -3) + '.ts';
++  return path.normalize(target);
++}
++
++function within(file, directory) {
++  const rel = path.relative(path.join(root, directory), file);
++  return rel === '' || (!rel.startsWith('..' + path.sep) && rel !== '..' && !path.isAbsolute(rel));
++}
++
++function violationsFor(importer, target, specifier) {
++  const issues = [];
++  if (!target) return issues;
++  if (within(importer, 'core') && (within(target, 'commands') || within(target, 'mcp') || within(target, 'harness'))) {
++    issues.push('core must not depend on commands, MCP or harness');
++  }
++  if (within(importer, 'io') && (within(target, 'commands') || within(target, 'mcp') || within(target, 'harness'))) {
++    issues.push('IO must not depend on commands, MCP or harness');
++  }
++  if (within(importer, 'harness') && (within(target, 'commands') || within(target, 'mcp'))) {
++    issues.push('harness must not depend on commands or MCP');
++  }
++  if (within(importer, 'mcp') && target === path.join(root, 'commands', 'verify.ts')) {
++    issues.push('MCP must not import the verification command');
++  }
++  if (within(importer, 'commands') && within(target, 'mcp')) {
++    issues.push('commands must not depend on MCP');
++  }
++  if (within(importer, 'commands') && (
++    target === path.join(root, 'io', 'git.ts') ||
++    target === path.join(root, 'io', 'ledger-file.ts')
++  )) {
++    issues.push('commands must use the service boundary, not import Git or ledger IO directly');
++  }
++  return issues.map(reason => ({ importer, target, specifier, reason }));
++}
++
++const files = await walk(root);
++const failures = [];
++const importPattern = /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s*['"]([^'"]+)['"]/g;
++
++for (const file of files) {
++  const content = await readFile(file, 'utf8');
++  let match;
++  while ((match = importPattern.exec(content)) !== null) {
++    const specifier = match[1] ?? match[2] ?? match[3];
++    if (!specifier) continue;
++    const target = sourceTarget(file, specifier);
++    failures.push(...violationsFor(file, target, specifier));
++  }
++}
++
++if (failures.length > 0) {
++  for (const failure of failures) {
++    console.error(`ARCHITECTURE VIOLATION: ${path.relative(process.cwd(), failure.importer)} -> ${failure.specifier}: ${failure.reason}`);
++  }
++  console.error(`\\n${failures.length} architecture boundary violation(s).`);
++  process.exitCode = 1;
++} else {
++  console.log(`Architecture boundary guard passed (${files.length} source files checked).`);
++}
+
+diff --git a/src/services/git.ts b/src/services/git.ts
+--- a/src/services/git.ts
++++ b/src/services/git.ts
+@@ -0,0 +1,2 @@
++// Stable service boundary for command modules. Implementation stays in the IO layer.
++export * from '../io/git.js';
+
+diff --git a/src/services/ledger.ts b/src/services/ledger.ts
+--- a/src/services/ledger.ts
++++ b/src/services/ledger.ts
+@@ -0,0 +1,2 @@
++// Stable service boundary for command modules. Implementation stays in the IO layer.
++export * from '../io/ledger-file.js';

@@ -1,0 +1,77 @@
+# TorchPass 1.8 remediation patch: 0007-signed-ledger-merge-policy.patch
+
+# d16ae6e2e7b1221c1a5984421e03b1630ccbe879 fix(ledger): fail closed on signed history divergence
+
+diff --git a/docs/signed-ledger-merges.md b/docs/signed-ledger-merges.md
+--- a/docs/signed-ledger-merges.md
++++ b/docs/signed-ledger-merges.md
+@@ -0,0 +1,17 @@
++# Signed ledger merge policy
++
++Torchpass ledger events are append-only evidence. Once an event is signed, its event ID, payload and chain metadata are immutable. A Git union merge of two branches that independently appended to a signed ledger can produce duplicate event IDs and divergent signed histories.
++
++## Required behaviour
++
++- Detect duplicate IDs in signed history as `E_SIGNED_LEDGER_DIVERGENCE`.
++- Fail closed. Do not append to or automatically repair a divergent signed ledger.
++- Never renumber signed event IDs, rewrite signed payloads, rebuild signed hash chains, or silently drop one branch's events.
++- `torchpass doctor --fix` remains available for unsigned legacy ledgers only. It preserves file order, renumbers event IDs and remaps claim/run references before adding an audit marker.
++- A signed-ledger conflict requires operator-led manual reconciliation. Preserve the original branch ledgers and their signatures as evidence; determine the authoritative history and recovery procedure outside the automated repair path. Do not fabricate a new signature or claim that a merged file is cryptographically continuous.
++
++## Why automatic repair is forbidden
++
++The signature authenticates the event content, including its identity. Changing an ID or any signed field invalidates the signature. Rewriting the chain also changes the evidence relationships. A tool that renumbers these events would destroy the very proof it is meant to protect.
++
++A clean unsigned repair is not evidence that a signed merge is safe. The two cases must remain separate and explicit.
+
+diff --git a/src/commands/doctor.ts b/src/commands/doctor.ts
+--- a/src/commands/doctor.ts
++++ b/src/commands/doctor.ts
+@@ -78,9 +78,13 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
+     if (seenIds.has(e.id)) {
+       findings.push({
+         level: 'error',
+-        code: 'E_DUPLICATE_EVENT_ID',
+-        message: `ledger.jsonl: duplicate event ID ${e.id} (union merge of diverged branches?)`,
+-        fix: ledgerRepairHint,
++        code: hasSignedHistory ? 'E_SIGNED_LEDGER_DIVERGENCE' : 'E_DUPLICATE_EVENT_ID',
++        message: hasSignedHistory
++          ? `ledger.jsonl: signed history diverged at duplicate event ID ${e.id}; signatures and event identities are immutable`
++          : `ledger.jsonl: duplicate event ID ${e.id} (union merge of diverged branches?)`,
++        fix: hasSignedHistory
++          ? 'Do not run doctor --fix. Preserve each original signed ledger and reconcile the branch histories manually without renumbering or rewriting signed events.'
++          : ledgerRepairHint,
+       });
+     }
+     seenIds.add(e.id);
+
+diff --git a/test/integration/signed-ledger-merge.test.ts b/test/integration/signed-ledger-merge.test.ts
+--- a/test/integration/signed-ledger-merge.test.ts
++++ b/test/integration/signed-ledger-merge.test.ts
+@@ -0,0 +1,26 @@
++import { describe, expect, it } from 'vitest';
++import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++import { doctor } from '../../src/commands/doctor.js';
++import { doctorFix } from '../../src/commands/doctor.js';
++
++describe('signed ledger divergence', () => {
++  it('reports signed duplicate IDs as a manual-reconciliation condition', async () => {
++    const repo = await mkdtemp(path.join(tmpdir(), 'torchpass-signed-merge-'));
++    await mkdir(path.join(repo, 'project-memory'), { recursive: true });
++    try {
++      const signature = { algorithm: 'Ed25519', key_id: 'a'.repeat(64), value: 'not-a-valid-signature' };
++      const events = [
++        { v: 1, id: 'e-000001', ts: '2026-12-10T00:00:00.000Z', type: 'task_locked', task: 'T-0001', hash: 'a'.repeat(64), base_commit: 'b'.repeat(40), signature },
++        { v: 1, id: 'e-000001', ts: '2026-12-10T00:01:00.000Z', type: 'task_locked', task: 'T-0002', hash: 'c'.repeat(64), base_commit: 'd'.repeat(40), signature },
++      ];
++      await writeFile(path.join(repo, 'project-memory/ledger.jsonl'), events.map(e => JSON.stringify(e)).join('\n') + '\n');
++      const result = await doctor(repo);
++      expect(result.findings.some(f => f.code === 'E_SIGNED_LEDGER_DIVERGENCE')).toBe(true);
++      await expect(doctorFix(repo)).rejects.toThrow(/cannot --fix a signed ledger/);
++    } finally {
++      await rm(repo, { recursive: true, force: true });
++    }
++  });
++});
