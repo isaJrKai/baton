@@ -48,3 +48,10 @@ The first remediation commit addresses lease transaction integrity:
 - Pull request: #22, draft, base `main`, not merged.
 - The GitHub Actions matrix for earlier revisions was observed queued and had not completed when this snapshot was recorded.
 - The final source snapshot must be checked on its exact commit before any completion or release claim.
+
+## Patch package
+
+- Eight feature patch files are stored under `audit/patches/`.
+- `audit/patches/ALL_CHANGES.diff` concatenates the patch set.
+- Audit documents record the source baseline, code snapshot, coverage, findings, regression results, compatibility and residual risks.
+- The PR head currently contains audit-only commits after code snapshot `bd1e8000796534fd12884fbf700a0af069f84ac6`; those commits do not change application source.
