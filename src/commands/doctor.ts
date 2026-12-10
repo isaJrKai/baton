@@ -362,6 +362,8 @@ export async function doctorFix(repoRoot: string): Promise<DoctorFixResult> {
   // git's union merge layout: ours first, then theirs, sequentially in file order.
   const claimMap = new Map<string, string>();
   const runMap = new Map<string, string>();
+  const reservedRunMappings = new Map<string, string[]>();
+  const seenCompletedRuns = new Set<string>();
   let claimNum = 0;
   let runNum = 0;
   const out: LedgerEvent[] = [];
@@ -410,6 +412,9 @@ export async function doctorFix(repoRoot: string): Promise<DoctorFixResult> {
       const old = e.run_id;
       const mapped = nextRunId();
       runMap.set(old, mapped);
+      const reservations = reservedRunMappings.get(old) ?? [];
+      reservations.push(mapped);
+      reservedRunMappings.set(old, reservations);
       if (mapped !== old) {
         e.run_id = mapped;
         remappedRuns++;
@@ -417,9 +422,16 @@ export async function doctorFix(repoRoot: string): Promise<DoctorFixResult> {
       }
     } else if (e.type === 'verify_run' && typeof e.run_id === 'string') {
       const old = e.run_id;
+      const reservations = reservedRunMappings.get(old);
+      const reserved = reservations?.shift();
+      if (reservations && reservations.length === 0) reservedRunMappings.delete(old);
       const existing = runMap.get(old);
-      const mapped = existing ?? nextRunId();
-      if (!existing) runMap.set(old, mapped);
+      // Newer ledgers reserve identities with verify_started; consume that
+      // reservation. Legacy ledgers lack it, so repeated verify_run IDs are
+      // separate branch runs and must receive distinct IDs.
+      const mapped = reserved ?? (existing && !seenCompletedRuns.has(old) ? existing : nextRunId());
+      runMap.set(old, mapped);
+      seenCompletedRuns.add(old);
       if (mapped !== old) {
         e.run_id = mapped;
         remappedRuns++;
