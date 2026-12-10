@@ -7,6 +7,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { realpathSync } from 'node:fs';
+import { killProcessTree } from './run-process.js';
 
 const ALLOWED_TOP = new Set([
   'rev-parse', 'diff', 'log', 'show', 'ls-files', 'ls-tree',
@@ -100,23 +101,33 @@ export interface GitResult {
   stdout: string;
   stderr: string;
   exitCode: number;
+  timedOut: boolean;
+  outputTruncated: boolean;
+}
+
+const DEFAULT_GIT_TIMEOUT_MS = 30_000;
+const DEFAULT_GIT_OUTPUT_BYTES = 8 * 1024 * 1024;
+
+function assertCompleteGitResult(result: GitResult, operation: string): void {
+  if (result.timedOut) throw new Error(`${operation} timed out`);
+  if (result.outputTruncated) throw new Error(`${operation} output exceeded the configured limit`);
+}
+
+function parseNulRecords(output: string): string[] {
+  if (output.length === 0) return [];
+  if (!output.endsWith('\\0')) throw new Error('malformed NUL-delimited Git output');
+  return output.slice(0, -1).split('\\0');
 }
 
 /**
  * Run a git command. Args passed as argv array, never through a shell. G9.
  * Branch/commit names from user input must match ^[A-Za-z0-9._/-]+$ — caller responsibility.
  */
-export function git(args: string[], opts: { cwd: string }): Promise<GitResult> {
+export function git(args: string[], opts: { cwd: string; timeoutMs?: number; maxOutputBytes?: number }): Promise<GitResult> {
   const [cmd, ...rest] = args;
-  if (!cmd) {
-    return Promise.reject(new Error('git: no command provided'));
-  }
-  if (FORBIDDEN_TOP.has(cmd)) {
-    return Promise.reject(new Error(`git ${cmd} is forbidden by G7`));
-  }
-  if (!ALLOWED_TOP.has(cmd)) {
-    return Promise.reject(new Error(`git ${cmd} is not in the allowlist (G6)`));
-  }
+  if (!cmd) return Promise.reject(new Error('git: no command provided'));
+  if (FORBIDDEN_TOP.has(cmd)) return Promise.reject(new Error(`git ${cmd} is forbidden by G7`));
+  if (!ALLOWED_TOP.has(cmd)) return Promise.reject(new Error(`git ${cmd} is not in the allowlist (G6)`));
   if (cmd === 'worktree') {
     const sub = rest[0];
     if (!sub || !ALLOWED_WORKTREE_SUB.has(sub)) {
@@ -127,16 +138,69 @@ export function git(args: string[], opts: { cwd: string }): Promise<GitResult> {
     return Promise.reject(new Error('git status only allowed with --porcelain'));
   }
 
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_GIT_TIMEOUT_MS;
+  const maxOutputBytes = opts.maxOutputBytes ?? DEFAULT_GIT_OUTPUT_BYTES;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) {
+    return Promise.reject(new Error('git timeout must be a positive safe integer'));
+  }
+  if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 1) {
+    return Promise.reject(new Error('git output limit must be a positive safe integer'));
+  }
+
   return new Promise<GitResult>((resolve, reject) => {
-    const p = spawn('git', args, { cwd: opts.cwd, shell: false });
+    const p = spawn('git', args, {
+      cwd: opts.cwd,
+      shell: false,
+      detached: true,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    });
     let stdout = '';
     let stderr = '';
-    p.stdout?.on('data', d => { stdout += d.toString(); });
-    p.stderr?.on('data', d => { stderr += d.toString(); });
-    p.on('error', err => reject(new Error(`git spawn error: ${err.message}`)));
-    p.on('close', code => {
-      resolve({ stdout, stderr, exitCode: code ?? -1 });
+    let capturedBytes = 0;
+    let timedOut = false;
+    let outputTruncated = false;
+    let settled = false;
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    let forcedFinish: ReturnType<typeof setTimeout> | undefined;
+
+    const finish = (exitCode: number) => {
+      if (settled) return;
+      settled = true;
+      if (timeoutHandle) clearTimeout(timeoutHandle);
+      if (forcedFinish) clearTimeout(forcedFinish);
+      resolve({ stdout, stderr, exitCode, timedOut, outputTruncated });
+    };
+    const capture = (target: 'stdout' | 'stderr', chunk: Buffer | string) => {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      const remaining = Math.max(0, maxOutputBytes - capturedBytes);
+      if (remaining > 0) {
+        const kept = bytes.subarray(0, remaining);
+        if (target === 'stdout') stdout += kept.toString('utf8');
+        else stderr += kept.toString('utf8');
+        capturedBytes += kept.length;
+      }
+      if (bytes.length > remaining && !outputTruncated) {
+        outputTruncated = true;
+        if (p.pid) killProcessTree(p.pid);
+      }
+    };
+    p.stdout?.on('data', (d: Buffer) => capture('stdout', d));
+    p.stderr?.on('data', (d: Buffer) => capture('stderr', d));
+    p.on('error', err => {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
+      if (forcedFinish) clearTimeout(forcedFinish);
+      if (!settled) {
+        settled = true;
+        reject(new Error(`git spawn error: ${err.message}`));
+      }
     });
+    p.on('close', code => finish(code ?? -1));
+
+    timeoutHandle = setTimeout(() => {
+      timedOut = true;
+      if (p.pid) killProcessTree(p.pid);
+      forcedFinish = setTimeout(() => finish(-1), 250);
+    }, timeoutMs);
   });
 }
 
@@ -214,8 +278,9 @@ export async function isGitRepo(repoRoot: string): Promise<boolean> {
  * Auto-resolves git root so it works when cwd is a subdirectory.
  */
 export async function lsFilesAtRef(repoRoot: string, ref: string, prefix?: string): Promise<string[]> {
+  if (!isValidRefName(ref)) throw new Error(`invalid ref name: ${ref}`);
   const gitRoot = await getGitRoot(repoRoot);
-  const args = ['ls-tree', '-r', '--name-only', ref];
+  const args = ['ls-tree', '-r', '-z', '--name-only', ref];
   if (prefix) {
     const gitRelativePrefix = gitTreeRelative(gitRoot, path.resolve(repoRoot, prefix));
     args.push('--', gitRelativePrefix);
@@ -233,12 +298,12 @@ export async function lsFilesAtRef(repoRoot: string, ref: string, prefix?: strin
  * Auto-resolves git root so it works when cwd is a subdirectory of the git repo.
  */
 export async function readFileAtRef(repoRoot: string, ref: string, filePath: string): Promise<string> {
+  if (!isValidRefName(ref)) throw new Error(`invalid ref name: ${ref}`);
   const gitRoot = await getGitRoot(repoRoot);
   const gitRelativePath = gitTreeRelative(gitRoot, path.resolve(repoRoot, filePath));
   const r = await git(['show', `${ref}:${gitRelativePath}`], { cwd: gitRoot });
-  if (r.exitCode !== 0) {
-    throw new Error(`git show ${ref}:${gitRelativePath} failed: ${r.stderr}`);
-  }
+  assertCompleteGitResult(r, 'git show');
+  if (r.exitCode !== 0) throw new Error(`git show ${ref}:${gitRelativePath} failed: ${r.stderr}`);
   return r.stdout;
 }
 
@@ -248,9 +313,11 @@ export async function readFileAtRef(repoRoot: string, ref: string, filePath: str
  */
 export async function fileExistsAtRef(repoRoot: string, ref: string, filePath: string): Promise<boolean> {
   try {
+    if (!isValidRefName(ref)) return false;
     const gitRoot = await getGitRoot(repoRoot);
     const gitRelativePath = gitTreeRelative(gitRoot, path.resolve(repoRoot, filePath));
     const r = await git(['cat-file', '-e', `${ref}:${gitRelativePath}`], { cwd: gitRoot });
+    assertCompleteGitResult(r, 'git cat-file');
     return r.exitCode === 0;
   } catch {
     return false;
