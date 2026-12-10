@@ -158,4 +158,6 @@ jobs:
       - name: Stage release for maintainer review
         run: npm stage publish
         env:
-          NODE_AUTH_TOKEN: ""
+          # Prefer npm Trusted Publishing (OIDC). A stage-only token may be
+          # supplied temporarily as NPM_STAGE_TOKEN to bootstrap a new package.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_STAGE_TOKEN }}
