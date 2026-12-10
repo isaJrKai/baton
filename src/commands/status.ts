@@ -1,9 +1,9 @@
 // torchpass status command. Spec §7.3a.
 // Default: 24-line summary. --verbose: full lists.
 // Rewrites the generated region of STATE.md.
-import { readLedger } from '../io/ledger-file.js';
+import { readLedger } from '../services/ledger.js';
 import { replay } from '../core/ledger-replay.js';
-import { getCommitSha } from '../io/git.js';
+import { getCommitSha } from '../services/git.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as yaml from 'yaml';

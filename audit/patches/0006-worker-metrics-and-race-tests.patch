@@ -1,0 +1,139 @@
+# TorchPass 1.8 remediation patch: 0006-worker-metrics-and-race-tests.patch
+
+# ad9f9d05a351983a67b1f64560ab07635ddd3dd5 test(workers): separate failed run and task metrics
+
+diff --git a/src/commands/doctor.ts b/src/commands/doctor.ts
+--- a/src/commands/doctor.ts
++++ b/src/commands/doctor.ts
+@@ -13,7 +13,7 @@ import * as yaml from 'yaml';
+ import { git } from '../io/git.js';
+ import { sha256Sync } from '../io/hash.js';
+ import { replay } from '../core/ledger-replay.js';
+-import { fileExistsAtRef, readFileAtRef } from '../io/git.js';
++import { readFileAtRef } from '../io/git.js';
+ import { withLock } from '../io/lock.js';
+ import type { LedgerEvent } from '../core/schemas.js';
+ import { verifyLedgerSignatures } from '../io/ledger-signing.js';
+
+diff --git a/test/unit/workers-metrics.test.ts b/test/unit/workers-metrics.test.ts
+--- a/test/unit/workers-metrics.test.ts
++++ b/test/unit/workers-metrics.test.ts
+@@ -0,0 +1,37 @@
++import { describe, expect, it } from 'vitest';
++import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++import { appendLedger } from '../../src/io/ledger-file.js';
++import { workers } from '../../src/commands/workers.js';
++
++describe('worker verification metrics', () => {
++  it('counts failed runs separately from affected tasks', async () => {
++    const repo = await mkdtemp(path.join(tmpdir(), 'torchpass-worker-metrics-'));
++    await mkdir(path.join(repo, '.baton'), { recursive: true });
++    await mkdir(path.join(repo, 'project-memory/reports'), { recursive: true });
++    try {
++      await writeFile(path.join(repo, 'project-memory/reports/R-0001.md'),
++        '---\ntask: T-0001\nworker: worker-a\n---\n');
++      for (let i = 1; i <= 3; i++) {
++        await appendLedger(repo, {
++          v: 1, id: `e-${String(i).padStart(6, '0')}`,
++          ts: new Date(Date.UTC(2026, 11, 10, 0, i)).toISOString(),
++          type: 'verify_run', run_id: `r-${String(i).padStart(4, '0')}`,
++          task: 'T-0001', base_commit: 'a'.repeat(40),
++          head_commit: 'b'.repeat(40), verdict: 'has_failures',
++        });
++      }
++      const result = await workers(repo);
++      expect(result.workers).toHaveLength(1);
++      expect(result.workers[0]).toMatchObject({
++        worker: 'worker-a',
++        verifyFailedTasks: 1,
++        verifyFailedRuns: 3,
++        score: -3,
++      });
++    } finally {
++      await rm(repo, { recursive: true, force: true });
++    }
++  });
++});
+
+# bd1e8000796534fd12884fbf700a0af069f84ac6 test(leases): prove atomic overlap exclusion and TTL bounds
+
+diff --git a/test/integration/lease-concurrency.test.ts b/test/integration/lease-concurrency.test.ts
+--- a/test/integration/lease-concurrency.test.ts
++++ b/test/integration/lease-concurrency.test.ts
+@@ -0,0 +1,74 @@
++import { describe, expect, it } from 'vitest';
++import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++import { execFileSync } from 'node:child_process';
++import { leaseTake } from '../../src/commands/lease.js';
++import { readLedger } from '../../src/services/ledger.js';
++
++function git(cwd: string, ...args: string[]): void {
++  execFileSync('git', args, { cwd, stdio: 'ignore' });
++}
++
++async function makeRepo(): Promise<string> {
++  const repo = await mkdtemp(path.join(tmpdir(), 'torchpass-lease-race-'));
++  await mkdir(path.join(repo, '.baton'), { recursive: true });
++  await mkdir(path.join(repo, 'project-memory/tasks'), { recursive: true });
++  await writeFile(path.join(repo, '.baton/policy.yml'), 'baton_version: 1\ndefault_branch: main\n');
++  await writeFile(path.join(repo, 'README.md'), 'test\n');
++  for (const id of ['T-0001', 'T-0002']) {
++    await writeFile(path.join(repo, 'project-memory/tasks', id + '.md'),
++      [
++        '---',
++        'baton_version: 1',
++        'id: ' + id,
++        'title: Lease race task',
++        'touches:',
++        '  - src/**',
++        'checks:',
++        '  - id: readme',
++        '    type: file_exists',
++        '    path: README.md',
++        '---',
++        '',
++      ].join('\n'));
++  }
++  git(repo, 'init', '-b', 'main');
++  git(repo, 'config', 'user.email', 'test@torchpass.local');
++  git(repo, 'config', 'user.name', 'Torchpass Test');
++  git(repo, 'add', '-A');
++  git(repo, 'commit', '-m', 'initial fixture');
++  return repo;
++}
++
++describe('lease acquisition transaction', () => {
++  it('allows only one concurrent lease for overlapping areas', async () => {
++    const repo = await makeRepo();
++    try {
++      const outcomes = await Promise.allSettled([
++        leaseTake(repo, 'T-0001', { worker: 'worker-a', ttlMinutes: 30 }),
++        leaseTake(repo, 'T-0002', { worker: 'worker-b', ttlMinutes: 30 }),
++      ]);
++      expect(outcomes.filter(x => x.status === 'fulfilled')).toHaveLength(1);
++      expect(outcomes.filter(x => x.status === 'rejected')).toHaveLength(1);
++      const { events } = await readLedger(repo);
++      expect(events.filter(e => e.type === 'lease_acquired')).toHaveLength(1);
++    } finally {
++      await rm(repo, { recursive: true, force: true });
++    }
++  });
++
++  it('rejects TTL values outside the bounded integer range', async () => {
++    const repo = await makeRepo();
++    try {
++      await expect(leaseTake(repo, 'T-0001', { worker: 'worker-a', ttlMinutes: 0 }))
++        .rejects.toThrow(/integer between 1 and 1440/);
++      await expect(leaseTake(repo, 'T-0001', { worker: 'worker-a', ttlMinutes: 1441 }))
++        .rejects.toThrow(/integer between 1 and 1440/);
++      await expect(leaseTake(repo, 'T-0001', { worker: 'worker-a', ttlMinutes: 1.5 }))
++        .rejects.toThrow(/integer between 1 and 1440/);
++    } finally {
++      await rm(repo, { recursive: true, force: true });
++    }
++  });
++});

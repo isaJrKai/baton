@@ -10,7 +10,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import * as yaml from 'yaml';
-import { readLedger } from '../io/ledger-file.js';
+import { readLedger } from '../services/ledger.js';
 import type { LedgerEvent } from '../core/schemas.js';
 
 const REPORT_RE = /^R-\d{4}\.md$/;
@@ -19,7 +19,8 @@ export interface WorkerReputation {
   worker: string;
   accepted: number;
   rejected: number;
-  verifyFailures: number;
+  verifyFailedTasks: number;
+  verifyFailedRuns: number;
   score: number;
   tasks: string[];
 }
@@ -44,11 +45,12 @@ export async function workers(repoRoot: string): Promise<{ workers: WorkerReputa
   const rejectedTasks = new Set(
     events.filter((e): e is Extract<LedgerEvent, { type: 'rejected' }> => e.type === 'rejected').map(e => e.task),
   );
-  const failedVerifyTasks = new Set(
-    events
-      .filter((e): e is Extract<LedgerEvent, { type: 'verify_run' }> => e.type === 'verify_run' && e.verdict !== 'all_pass')
-      .map(e => e.task),
-  );
+  const failedVerifyRunsByTask = new Map<string, number>();
+  for (const event of events) {
+    if (event.type !== 'verify_run' || event.verdict === 'all_pass') continue;
+    failedVerifyRunsByTask.set(event.task, (failedVerifyRunsByTask.get(event.task) ?? 0) + 1);
+  }
+  const failedVerifyTasks = new Set(failedVerifyRunsByTask.keys());
 
   // task → worker from report files
   const workerByTask = new Map<string, string>();
@@ -72,7 +74,7 @@ export async function workers(repoRoot: string): Promise<{ workers: WorkerReputa
   const ensure = (worker: string): WorkerReputation => {
     let w = byWorker.get(worker);
     if (!w) {
-      w = { worker, accepted: 0, rejected: 0, verifyFailures: 0, score: 0, tasks: [] };
+      w = { worker, accepted: 0, rejected: 0, verifyFailedTasks: 0, verifyFailedRuns: 0, score: 0, tasks: [] };
       byWorker.set(worker, w);
     }
     return w;
@@ -82,13 +84,14 @@ export async function workers(repoRoot: string): Promise<{ workers: WorkerReputa
     const w = ensure(worker);
     if (acceptedTasks.has(task)) w.accepted++;
     if (rejectedTasks.has(task)) w.rejected++;
-    if (failedVerifyTasks.has(task)) w.verifyFailures++;
+    if (failedVerifyTasks.has(task)) w.verifyFailedTasks++;
+    w.verifyFailedRuns += failedVerifyRunsByTask.get(task) ?? 0;
     w.tasks.push(task);
   }
 
   const list = Array.from(byWorker.values());
   for (const w of list) {
-    w.score = w.accepted * 10 - w.rejected * 5 - w.verifyFailures;
+    w.score = w.accepted * 10 - w.rejected * 5 - w.verifyFailedRuns;
     w.tasks.sort();
   }
   list.sort((a, b) => b.score - a.score || a.worker.localeCompare(b.worker));
@@ -100,13 +103,13 @@ export function formatWorkersOutput(list: WorkerReputation[]): string {
     return 'No worker reputation yet. Reputation is derived from report front matter (`worker:`) joined with ledger outcomes.';
   }
   const lines = [
-    'Worker reputation (score = 10·accepted − 5·rejected − 1·verify_failures):',
+    'Worker reputation (score = 10·accepted − 5·rejected − 1·failed_verify_runs):',
     'ADVISORY — worker names are self-declared in report front matter and are not',
     'bound to a lease or the ledger writer; treat rankings as a dispatch hint.',
     '',
   ];
   for (const w of list) {
-    lines.push(`  ${w.worker.padEnd(20)} score ${String(w.score).padStart(5)}  accepted ${w.accepted}  rejected ${w.rejected}  verify_fails ${w.verifyFailures}  tasks: ${w.tasks.join(', ') || '(none)'}`);
+    lines.push(`  ${w.worker.padEnd(20)} score ${String(w.score).padStart(5)}  accepted ${w.accepted}  rejected ${w.rejected}  failed_tasks ${w.verifyFailedTasks}  failed_runs ${w.verifyFailedRuns}  tasks: ${w.tasks.join(', ') || '(none)'}`);
   }
   return lines.join('\n');
 }

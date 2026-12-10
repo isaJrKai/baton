@@ -208,7 +208,7 @@ const TOOLS: ToolDef[] = [
     handler: async (_args, repoRoot) => {
       const { workers: list } = await workers(repoRoot);
       if (list.length === 0) return 'No worker reputation yet (no reports with worker: front matter).';
-      return list.map(w => `${w.worker}: score ${w.score} (accepted ${w.accepted}, rejected ${w.rejected}, verify_fails ${w.verifyFailures})`).join('\n');
+      return list.map(w => `${w.worker}: score ${w.score} (accepted ${w.accepted}, rejected ${w.rejected}, failed_tasks ${w.verifyFailedTasks}, failed_runs ${w.verifyFailedRuns})`).join('\n');
     },
   },
   {

@@ -19,7 +19,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import * as yaml from 'yaml';
-import { readLedger } from '../io/ledger-file.js';
+import { readLedger } from '../services/ledger.js';
 import { replay } from '../core/ledger-replay.js';
 import { doctor } from './doctor.js';
 import { stale } from './stale.js';
@@ -29,6 +29,8 @@ export interface DoneGate {
   id: string;
   label: string;
   pass: boolean;
+  status: 'pass' | 'fail' | 'skipped' | 'not_applicable' | 'unavailable';
+  required: boolean;
   detail: string;
 }
 
@@ -44,7 +46,7 @@ function parseFrontMatter(text: string): Record<string, unknown> {
 }
 
 export async function done(repoRoot: string): Promise<DoneResult> {
-  const gates: DoneGate[] = [];
+  const gates: (Omit<DoneGate, 'status' | 'required'> & Partial<Pick<DoneGate, 'status' | 'required'>>)[] = [];
 
   // ---- G1: all tasks done ----
   const { events } = await readLedger(repoRoot);
@@ -218,13 +220,23 @@ export async function done(repoRoot: string): Promise<DoneResult> {
       gates.push({
         id: 'G8',
         label: 'High-risk reviews match successful verified commits',
-        pass: true,
+        pass: false,
+        status: 'skipped',
+        required: false,
         detail: 'harness_adapter OFF — gate skipped (enable: torchpass harness enable)',
       });
     }
   }
 
-  return { done: gates.every(g => g.pass), gates };
+  const normalizedGates: DoneGate[] = gates.map(g => ({
+    ...g,
+    status: g.status ?? (g.pass ? 'pass' : 'fail'),
+    required: g.required ?? true,
+  }));
+  return {
+    done: normalizedGates.every(g => !g.required || g.status === 'pass'),
+    gates: normalizedGates,
+  };
 }
 
 export function formatDoneOutput(result: DoneResult): string {
@@ -232,7 +244,11 @@ export function formatDoneOutput(result: DoneResult): string {
   lines.push(result.done ? 'TORCHPASS: DONE' : 'TORCHPASS: NOT DONE');
   lines.push('');
   for (const g of result.gates) {
-    lines.push(`  [${g.pass ? 'PASS' : 'FAIL'}] ${g.id} ${g.label}`);
+    const marker = g.status === 'pass' ? 'PASS'
+      : g.status === 'fail' ? 'FAIL'
+        : g.status === 'skipped' ? 'SKIP'
+          : g.status === 'not_applicable' ? 'N/A' : 'UNAVAILABLE';
+    lines.push(`  [${marker}] ${g.id} ${g.label}`);
     lines.push(`         ${g.detail}`);
   }
   if (!result.done) {

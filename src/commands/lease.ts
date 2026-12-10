@@ -16,7 +16,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import { TaskSchema } from '../core/schemas.js';
-import { readLedger, appendLedger, nextEventId } from '../io/ledger-file.js';
+import { readLedger, appendLedger, nextEventId } from '../services/ledger.js';
 import { withLock } from '../io/lock.js';
 import { replay, activeLeases } from '../core/ledger-replay.js';
 import { overlaps } from '../core/globs.js';
@@ -61,50 +61,59 @@ export async function leaseTake(
   repoRoot: string,
   taskId: string,
   opts: { worker: string; ttlMinutes: number; allowBranch?: boolean },
-): Promise<{ taskId: string; worker: string; expiresAt: string; areas: string[] }> {
+): Promise<{ taskId: string; worker: string; leaseId: string; expiresAt: string; areas: string[] }> {
   const policy = await loadPolicy(repoRoot);
   const baseBranch = policy.default_branch ?? 'main';
   await assertOnBaseBranch(repoRoot, baseBranch, { allowBranch: opts.allowBranch });
 
-  const areas = await loadTaskAreas(repoRoot, taskId);
-  const { events } = await readLedger(repoRoot);
-  const state = replay(events);
-  const active = activeLeases(state);
-
-  // Overlap check: any active lease on a DIFFERENT task whose areas overlap.
-  for (const lease of active) {
-    if (lease.task === taskId) {
-      const err = new Error(
-        `task ${taskId} already holds an active lease (worker: ${lease.worker}, expires ${lease.expiresAt}). Release it first: torchpass lease release ${taskId} --reason "re-take"`
-      );
-      (err as Error & { exitCode?: number }).exitCode = 5;
-      throw err;
-    }
-    const conflict = lease.areas.some(a => areas.some(t => overlaps(a, t)));
-    if (conflict) {
-      const err = new Error(
-        `lease refused: task ${taskId} touches areas overlapping active lease held by ${lease.worker} on ${lease.task} (expires ${lease.expiresAt}). ` +
-        `Dispatch ${lease.task} first, or wait for TTL expiry.`
-      );
-      (err as Error & { exitCode?: number }).exitCode = 5;
-      throw err;
-    }
+  if (!Number.isSafeInteger(opts.ttlMinutes) || opts.ttlMinutes < 1 || opts.ttlMinutes > 1440) {
+    throw new Error('lease TTL must be an integer between 1 and 1440 minutes');
   }
+  const areas = await loadTaskAreas(repoRoot, taskId);
 
-  await withLock(repoRoot, async () => {
+  // The ledger read, replay, conflict decision, ID allocation and append are
+  // one transaction. A second process cannot pass the overlap check against
+  // the same stale snapshot and acquire a conflicting lease.
+  const leaseId = await withLock(repoRoot, async () => {
+    const { events } = await readLedger(repoRoot);
+    const state = replay(events);
+    const active = activeLeases(state);
+
+    // Overlap check: any active lease on a DIFFERENT task whose areas overlap.
+    for (const current of active) {
+      if (current.task === taskId) {
+        const err = new Error(
+          `task ${taskId} already holds an active lease (worker: ${current.worker}, expires ${current.expiresAt}). Release it first: torchpass lease release ${taskId} --reason "re-take"`
+        );
+        (err as Error & { exitCode?: number }).exitCode = 5;
+        throw err;
+      }
+      const conflict = current.areas.some(a => areas.some(t => overlaps(a, t)));
+      if (conflict) {
+        const err = new Error(
+          `lease refused: task ${taskId} touches areas overlapping active lease held by ${current.worker} on ${current.task} (expires ${current.expiresAt}). ` +
+          `Dispatch ${current.task} first, or wait for TTL expiry.`
+        );
+        (err as Error & { exitCode?: number }).exitCode = 5;
+        throw err;
+      }
+    }
+
     const eventId = await nextEventId(repoRoot);
     await appendLedger(repoRoot, {
       v: 1, id: eventId, ts: nowIso(),
       type: 'lease_acquired',
+      lease_id: eventId,
       task: taskId,
       worker: opts.worker,
       areas,
       ttl_minutes: opts.ttlMinutes,
     });
+    return eventId;
   });
 
   const expiresAt = new Date(Date.now() + opts.ttlMinutes * 60_000).toISOString();
-  return { taskId, worker: opts.worker, expiresAt, areas };
+  return { taskId, worker: opts.worker, leaseId, expiresAt, areas };
 }
 
 export async function leaseRelease(
@@ -116,25 +125,26 @@ export async function leaseRelease(
   const baseBranch = policy.default_branch ?? 'main';
   await assertOnBaseBranch(repoRoot, baseBranch, { allowBranch: opts.allowBranch });
 
-  const { events } = await readLedger(repoRoot);
-  const state = replay(events);
-  const lease = state.leases.get(taskId);
-  if (!lease || lease.releasedAt) {
-    const err = new Error(`no active lease on ${taskId}`);
-    (err as Error & { exitCode?: number }).exitCode = 5;
-    throw err;
-  }
+  return await withLock(repoRoot, async () => {
+    const { events } = await readLedger(repoRoot);
+    const state = replay(events);
+    const lease = state.leases.get(taskId);
+    if (!lease || lease.releasedAt || !activeLeases(state).some(l => l.task === taskId)) {
+      const err = new Error(`no active lease on ${taskId}`);
+      (err as Error & { exitCode?: number }).exitCode = 5;
+      throw err;
+    }
 
-  await withLock(repoRoot, async () => {
     const eventId = await nextEventId(repoRoot);
     await appendLedger(repoRoot, {
       v: 1, id: eventId, ts: nowIso(),
       type: 'lease_released',
+      lease_id: lease.leaseId,
       task: taskId,
       reason: opts.reason,
     });
+    return { taskId, reason: opts.reason };
   });
-  return { taskId, reason: opts.reason };
 }
 
 export async function leaseList(repoRoot: string): Promise<LeaseView[]> {

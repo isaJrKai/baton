@@ -1,0 +1,183 @@
+# TorchPass 1.8 remediation patch: 0005-truthful-gates-and-locked-hashes.patch
+
+# f3930fd20d877cdea83ceb60bed6656b939307e7 fix(done): distinguish skipped gates from verified passes
+
+diff --git a/src/commands/done.ts b/src/commands/done.ts
+--- a/src/commands/done.ts
++++ b/src/commands/done.ts
+@@ -29,6 +29,8 @@ export interface DoneGate {
+   id: string;
+   label: string;
+   pass: boolean;
++  status: 'pass' | 'fail' | 'skipped' | 'not_applicable' | 'unavailable';
++  required: boolean;
+   detail: string;
+ }
+ 
+@@ -44,7 +46,7 @@ function parseFrontMatter(text: string): Record<string, unknown> {
+ }
+ 
+ export async function done(repoRoot: string): Promise<DoneResult> {
+-  const gates: DoneGate[] = [];
++  const gates: (Omit<DoneGate, 'status' | 'required'> & Partial<Pick<DoneGate, 'status' | 'required'>>)[] = [];
+ 
+   // ---- G1: all tasks done ----
+   const { events } = await readLedger(repoRoot);
+@@ -218,21 +220,35 @@ export async function done(repoRoot: string): Promise<DoneResult> {
+       gates.push({
+         id: 'G8',
+         label: 'High-risk reviews match successful verified commits',
+-        pass: true,
++        pass: false,
++        status: 'skipped',
++        required: false,
+         detail: 'harness_adapter OFF — gate skipped (enable: torchpass harness enable)',
+       });
+     }
+   }
+ 
+-  return { done: gates.every(g => g.pass), gates };
++  const normalizedGates: DoneGate[] = gates.map(g => ({
++    ...g,
++    status: g.status ?? (g.pass ? 'pass' : 'fail'),
++    required: g.required ?? true,
++  }));
++  return {
++    done: normalizedGates.every(g => !g.required || g.status === 'pass'),
++    gates: normalizedGates,
++  };
+ }
+ 
+ export function formatDoneOutput(result: DoneResult): string {
+   const lines: string[] = [];
+   lines.push(result.done ? 'TORCHPASS: DONE' : 'TORCHPASS: NOT DONE');
+   lines.push('');
+   for (const g of result.gates) {
+-    lines.push(`  [${g.pass ? 'PASS' : 'FAIL'}] ${g.id} ${g.label}`);
++    const marker = g.status === 'pass' ? 'PASS'
++      : g.status === 'fail' ? 'FAIL'
++        : g.status === 'skipped' ? 'SKIP'
++          : g.status === 'not_applicable' ? 'N/A' : 'UNAVAILABLE';
++    lines.push(`  [${marker}] ${g.id} ${g.label}`);
+     lines.push(`         ${g.detail}`);
+   }
+   if (!result.done) {
+
+# 8625e110d71a19e1d0ccb78267a6adb47176765c fix(assurance): verify locked task bytes and count failed runs
+
+diff --git a/src/commands/doctor.ts b/src/commands/doctor.ts
+--- a/src/commands/doctor.ts
++++ b/src/commands/doctor.ts
+@@ -13,7 +13,7 @@ import * as yaml from 'yaml';
+ import { git } from '../io/git.js';
+ import { sha256Sync } from '../io/hash.js';
+ import { replay } from '../core/ledger-replay.js';
+-import { fileExistsAtRef } from '../io/git.js';
++import { fileExistsAtRef, readFileAtRef } from '../io/git.js';
+ import { withLock } from '../io/lock.js';
+ import type { LedgerEvent } from '../core/schemas.js';
+ import { verifyLedgerSignatures } from '../io/ledger-signing.js';
+@@ -206,14 +206,25 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
+ 
+   for (const [taskId, t] of state.tasks) {
+     if (!t.lockedHash) continue;
+-    // Check if task file exists on base branch and hash matches
+     const taskPath = `project-memory/tasks/${taskId}.md`;
+-    const exists = await fileExistsAtRef(repoRoot, baseBranch, taskPath);
+-    if (!exists) {
++    try {
++      // Hash the exact bytes returned by the base ref. Do not normalize
++      // newlines: CRLF/LF changes are real content changes to the lock.
++      const taskText = await readFileAtRef(repoRoot, baseBranch, taskPath);
++      const currentHash = sha256Sync(Buffer.from(taskText, 'utf8'));
++      if (currentHash !== t.lockedHash) {
++        findings.push({
++          level: 'error',
++          code: 'E_LOCK_HASH_MISMATCH',
++          message: `task ${taskId}: locked hash ${t.lockedHash.slice(0, 12)} does not match ${baseBranch} content ${currentHash.slice(0, 12)}`,
++          fix: `torchpass task unlock ${taskId} --reason "locked task content changed"`,
++        });
++      }
++    } catch {
+       findings.push({
+         level: 'error',
+         code: 'E_LOCK_HASH_MISMATCH',
+-        message: `task ${taskId}: locked but not found on ${baseBranch}`,
++        message: `task ${taskId}: locked but not found or unreadable on ${baseBranch}`,
+         fix: `torchpass task unlock ${taskId} --reason "not on base"`,
+       });
+     }
+
+diff --git a/src/commands/workers.ts b/src/commands/workers.ts
+--- a/src/commands/workers.ts
++++ b/src/commands/workers.ts
+@@ -19,7 +19,8 @@ export interface WorkerReputation {
+   worker: string;
+   accepted: number;
+   rejected: number;
+-  verifyFailures: number;
++  verifyFailedTasks: number;
++  verifyFailedRuns: number;
+   score: number;
+   tasks: string[];
+ }
+@@ -44,11 +45,12 @@ export async function workers(repoRoot: string): Promise<{ workers: WorkerReputa
+   const rejectedTasks = new Set(
+     events.filter((e): e is Extract<LedgerEvent, { type: 'rejected' }> => e.type === 'rejected').map(e => e.task),
+   );
+-  const failedVerifyTasks = new Set(
+-    events
+-      .filter((e): e is Extract<LedgerEvent, { type: 'verify_run' }> => e.type === 'verify_run' && e.verdict !== 'all_pass')
+-      .map(e => e.task),
+-  );
++  const failedVerifyRunsByTask = new Map<string, number>();
++  for (const event of events) {
++    if (event.type !== 'verify_run' || event.verdict === 'all_pass') continue;
++    failedVerifyRunsByTask.set(event.task, (failedVerifyRunsByTask.get(event.task) ?? 0) + 1);
++  }
++  const failedVerifyTasks = new Set(failedVerifyRunsByTask.keys());
+ 
+   // task → worker from report files
+   const workerByTask = new Map<string, string>();
+@@ -72,7 +74,7 @@ export async function workers(repoRoot: string): Promise<{ workers: WorkerReputa
+   const ensure = (worker: string): WorkerReputation => {
+     let w = byWorker.get(worker);
+     if (!w) {
+-      w = { worker, accepted: 0, rejected: 0, verifyFailures: 0, score: 0, tasks: [] };
++      w = { worker, accepted: 0, rejected: 0, verifyFailedTasks: 0, verifyFailedRuns: 0, score: 0, tasks: [] };
+       byWorker.set(worker, w);
+     }
+     return w;
+@@ -82,13 +84,14 @@ export async function workers(repoRoot: string): Promise<{ workers: WorkerReputa
+     const w = ensure(worker);
+     if (acceptedTasks.has(task)) w.accepted++;
+     if (rejectedTasks.has(task)) w.rejected++;
+-    if (failedVerifyTasks.has(task)) w.verifyFailures++;
++    if (failedVerifyTasks.has(task)) w.verifyFailedTasks++;
++    w.verifyFailedRuns += failedVerifyRunsByTask.get(task) ?? 0;
+     w.tasks.push(task);
+   }
+ 
+   const list = Array.from(byWorker.values());
+   for (const w of list) {
+-    w.score = w.accepted * 10 - w.rejected * 5 - w.verifyFailures;
++    w.score = w.accepted * 10 - w.rejected * 5 - w.verifyFailedRuns;
+     w.tasks.sort();
+   }
+   list.sort((a, b) => b.score - a.score || a.worker.localeCompare(b.worker));
+@@ -100,13 +103,13 @@ export function formatWorkersOutput(list: WorkerReputation[]): string {
+     return 'No worker reputation yet. Reputation is derived from report front matter (`worker:`) joined with ledger outcomes.';
+   }
+   const lines = [
+-    'Worker reputation (score = 10·accepted − 5·rejected − 1·verify_failures):',
++    'Worker reputation (score = 10·accepted − 5·rejected − 1·failed_verify_runs):',
+     'ADVISORY — worker names are self-declared in report front matter and are not',
+     'bound to a lease or the ledger writer; treat rankings as a dispatch hint.',
+     '',
+   ];
+   for (const w of list) {
+-    lines.push(`  ${w.worker.padEnd(20)} score ${String(w.score).padStart(5)}  accepted ${w.accepted}  rejected ${w.rejected}  verify_fails ${w.verifyFailures}  tasks: ${w.tasks.join(', ') || '(none)'}`);
++    lines.push(`  ${w.worker.padEnd(20)} score ${String(w.score).padStart(5)}  accepted ${w.accepted}  rejected ${w.rejected}  failed_tasks ${w.verifyFailedTasks}  failed_runs ${w.verifyFailedRuns}  tasks: ${w.tasks.join(', ') || '(none)'}`);
+   }
+   return lines.join('\n');
+ }

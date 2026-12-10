@@ -4,7 +4,7 @@
 // Reads only; the ledger is the single source of truth. No second store: the
 // optional --snapshot appends to project-memory/GROWTH.md anchored to the
 // ledger head event id, so tamper-evidence comes from the chain it points into.
-import { readLedger } from '../io/ledger-file.js';
+import { readLedger } from '../services/ledger.js';
 import type { LedgerEvent } from '../core/schemas.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';

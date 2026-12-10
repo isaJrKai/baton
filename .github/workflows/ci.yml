@@ -30,6 +30,8 @@ jobs:
         run: npm run guard:network
       - name: Import-cycle guard
         run: npm run guard:cycles
+      - name: Architecture boundary guard
+        run: npm run guard:architecture
       - name: Lint (zero warnings tolerated)
         run: npm run lint
       - name: Typecheck

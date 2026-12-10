@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 
-import { cliRunner } from '../helpers.js';
+import { cliRunner, createStaleOwnedWorktree } from '../helpers.js';
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
 function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
@@ -124,9 +124,7 @@ describe('Stage 2.5 Item 5: worker checkout is sibling, never .baton/tmp', () =>
 
   it('startup cleanup removes stale .baton/tmp/wt-* worktrees but not siblings', async () => {
     // Create a stale .baton/tmp/wt-* worktree (simulating a killed verify run)
-    await mkdir(path.join(repoDir, '.baton/tmp'), { recursive: true });
-    const stalePath = path.join(repoDir, '.baton/tmp/wt-T-0001-r-0001-99999');
-    execSync(`git worktree add --detach "${stalePath}" HEAD`, { cwd: repoDir, stdio: 'pipe' });
+    const stalePath = await createStaleOwnedWorktree(repoDir, 'T-0001', 'r-0001');
 
     // Also create a sibling worktree
     const siblingPath = path.join(path.dirname(repoDir), 'wt-T-0001-real');

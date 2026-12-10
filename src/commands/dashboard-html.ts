@@ -5,7 +5,7 @@ import path from 'node:path';
 import { computeGrowth } from './growth.js';
 import { taskList } from './task.js';
 import { next } from './next.js';
-import { readLedger } from '../io/ledger-file.js';
+import { readLedger } from '../services/ledger.js';
 import { replay } from '../core/ledger-replay.js';
 
 function esc(value: unknown): string {

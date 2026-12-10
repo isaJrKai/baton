@@ -267,6 +267,13 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     report_sha256: z.string(),
   }),
   baseEvent.extend({
+    type: z.literal('verify_started'),
+    run_id: z.string().regex(/^r-\\d{4}$/),
+    task: z.string().regex(/^T-\\d{4}$/),
+    base_commit: z.string(),
+    head_commit: z.string(),
+  }),
+  baseEvent.extend({
     type: z.literal('verify_run'),
     run_id: z.string().regex(/^r-\d{4}$/),
     task: z.string().regex(/^T-\d{4}$/),
@@ -359,12 +366,14 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     task: z.string().regex(/^T-\d{4}$/),
     worker: z.string().min(1),
     areas: z.array(z.string()).min(1),
-    ttl_minutes: z.number().int().positive(),
+    ttl_minutes: z.number().int().min(1).max(1440),
+    lease_id: z.string().min(1).optional(),
   }),
   baseEvent.extend({
     type: z.literal('lease_released'),
     task: z.string().regex(/^T-\d{4}$/),
     reason: z.string(),
+    lease_id: z.string().min(1).optional(),
   }),
   baseEvent.extend({
     // v1.3.1: written by `torchpass doctor --fix` after a union merge of two

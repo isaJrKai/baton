@@ -6,14 +6,14 @@
 //   orphan reports, stale worktrees.
 // Warnings (exit 0): report whose task is done/rejected, several terminal events,
 //   missing gitignore, STATE.md over 60 lines.
-import { readLedger, rewriteLedger, eventHash } from '../io/ledger-file.js';
+import { readLedger, rewriteLedger, eventHash } from '../services/ledger.js';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import * as yaml from 'yaml';
-import { git } from '../io/git.js';
+import { git } from '../services/git.js';
 import { sha256Sync } from '../io/hash.js';
 import { replay } from '../core/ledger-replay.js';
-import { fileExistsAtRef } from '../io/git.js';
+import { readFileAtRef } from '../services/git.js';
 import { withLock } from '../io/lock.js';
 import type { LedgerEvent } from '../core/schemas.js';
 import { verifyLedgerSignatures } from '../io/ledger-signing.js';
@@ -78,9 +78,13 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
     if (seenIds.has(e.id)) {
       findings.push({
         level: 'error',
-        code: 'E_DUPLICATE_EVENT_ID',
-        message: `ledger.jsonl: duplicate event ID ${e.id} (union merge of diverged branches?)`,
-        fix: ledgerRepairHint,
+        code: hasSignedHistory ? 'E_SIGNED_LEDGER_DIVERGENCE' : 'E_DUPLICATE_EVENT_ID',
+        message: hasSignedHistory
+          ? `ledger.jsonl: signed history diverged at duplicate event ID ${e.id}; signatures and event identities are immutable`
+          : `ledger.jsonl: duplicate event ID ${e.id} (union merge of diverged branches?)`,
+        fix: hasSignedHistory
+          ? 'Do not run doctor --fix. Preserve each original signed ledger and reconcile the branch histories manually without renumbering or rewriting signed events.'
+          : ledgerRepairHint,
       });
     }
     seenIds.add(e.id);
@@ -206,35 +210,80 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
 
   for (const [taskId, t] of state.tasks) {
     if (!t.lockedHash) continue;
-    // Check if task file exists on base branch and hash matches
     const taskPath = `project-memory/tasks/${taskId}.md`;
-    const exists = await fileExistsAtRef(repoRoot, baseBranch, taskPath);
-    if (!exists) {
+    try {
+      // Hash the exact bytes returned by the base ref. Do not normalize
+      // newlines: CRLF/LF changes are real content changes to the lock.
+      const taskText = await readFileAtRef(repoRoot, baseBranch, taskPath);
+      const currentHash = sha256Sync(Buffer.from(taskText, 'utf8'));
+      if (currentHash !== t.lockedHash) {
+        findings.push({
+          level: 'error',
+          code: 'E_LOCK_HASH_MISMATCH',
+          message: `task ${taskId}: locked hash ${t.lockedHash.slice(0, 12)} does not match ${baseBranch} content ${currentHash.slice(0, 12)}`,
+          fix: `torchpass task unlock ${taskId} --reason "locked task content changed"`,
+        });
+      }
+    } catch {
       findings.push({
         level: 'error',
         code: 'E_LOCK_HASH_MISMATCH',
-        message: `task ${taskId}: locked but not found on ${baseBranch}`,
+        message: `task ${taskId}: locked but not found or unreadable on ${baseBranch}`,
         fix: `torchpass task unlock ${taskId} --reason "not on base"`,
       });
     }
   }
 
-  // 6. Check for stale worktrees
+  // 6. Check Torchpass-owned worktrees. A manifest with a recent timestamp
+  // or live creator PID is active; old/dead or unowned worktrees are reported.
+  // Startup cleanup has already removed eligible stale entries where safe.
   try {
     const wtResult = await git(['worktree', 'list', '--porcelain'], { cwd: repoRoot });
     if (wtResult.exitCode === 0) {
-      const blocks = wtResult.stdout.split('\n\n');
+      const repo = path.resolve(repoRoot);
+      const ownedRoot = path.join(repo, '.baton', 'tmp', 'worktrees');
+      const manifestRoot = path.join(repo, '.baton', 'tmp', 'worktree-manifests');
+      let manifestFiles: string[] = [];
+      try { manifestFiles = await readdir(manifestRoot); } catch { /* no manifests yet */ }
+      const blocks = wtResult.stdout.split(/\r?\n\r?\n/);
       for (const block of blocks) {
-        const lines = block.split('\n').filter(l => l.length > 0);
-        const wtLine = lines.find(l => l.startsWith('worktree '));
+        const lines = block.split(/\r?\n/).filter(line => line.length > 0);
+        const wtLine = lines.find(line => line.startsWith('worktree '));
         if (!wtLine) continue;
-        const wtPath = wtLine.slice('worktree '.length);
-        if (wtPath.includes('.baton/tmp/wt-')) {
+        const wtPath = path.resolve(wtLine.slice('worktree '.length));
+        const relative = path.relative(ownedRoot, wtPath);
+        const insideOwnedRoot = relative !== '' && relative !== '..' &&
+          !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative) &&
+          path.basename(wtPath).startsWith('wt-');
+        if (!insideOwnedRoot) continue;
+
+        let activeManifestFound = false;
+        for (const file of manifestFiles.filter(name => name.endsWith('.json'))) {
+          try {
+            const manifest = JSON.parse(await readFile(path.join(manifestRoot, file), 'utf8')) as Record<string, unknown>;
+            if (
+              manifest.version !== 1 || manifest.state !== 'active' ||
+              manifest.repoRoot !== repo ||
+              typeof manifest.worktreePath !== 'string' || path.resolve(manifest.worktreePath) !== wtPath ||
+              typeof manifest.pid !== 'number' || !Number.isSafeInteger(manifest.pid) || manifest.pid <= 0 ||
+              typeof manifest.createdAt !== 'string'
+            ) continue;
+            const createdAt = Date.parse(manifest.createdAt);
+            const withinGracePeriod = Number.isFinite(createdAt) && Date.now() - createdAt < 60 * 60 * 1000;
+            let pidAlive = true;
+            try { process.kill(manifest.pid, 0); }
+            catch (error) { pidAlive = (error as NodeJS.ErrnoException).code === 'EPERM'; }
+            activeManifestFound = withinGracePeriod || pidAlive;
+            break;
+          } catch { /* malformed manifests cannot establish ownership */ }
+        }
+
+        if (!activeManifestFound) {
           findings.push({
             level: 'error',
             code: 'E_STALE_WORKTREE',
-            message: `stale worktree: ${wtPath}`,
-            fix: 'git worktree remove --force ' + wtPath,
+            message: `stale or unowned Torchpass worktree: ${wtPath}`,
+            fix: 'inspect the ownership manifest, then remove with: git worktree remove --force ' + wtPath,
           });
         }
       }
@@ -313,6 +362,8 @@ export async function doctorFix(repoRoot: string): Promise<DoctorFixResult> {
   // git's union merge layout: ours first, then theirs, sequentially in file order.
   const claimMap = new Map<string, string>();
   const runMap = new Map<string, string>();
+  const reservedRunMappings = new Map<string, string[]>();
+  const seenCompletedRuns = new Set<string>();
   let claimNum = 0;
   let runNum = 0;
   const out: LedgerEvent[] = [];
@@ -354,12 +405,33 @@ export async function doctorFix(repoRoot: string): Promise<DoctorFixResult> {
       }
     }
 
-    // 3. Remap run IDs the same way: each verify_run is a distinct run;
-    // check_result / claim_status follow the most recent verify_run.
-    if (e.type === 'verify_run' && typeof e.run_id === 'string') {
+    // 3. Remap reserved runs first. verify_run completes the same reservation
+    // and must reuse its mapped identity; legacy verify_run-only ledgers still
+    // receive the original first-appearance remapping behavior.
+    if (e.type === 'verify_started' && typeof e.run_id === 'string') {
       const old = e.run_id;
       const mapped = nextRunId();
       runMap.set(old, mapped);
+      const reservations = reservedRunMappings.get(old) ?? [];
+      reservations.push(mapped);
+      reservedRunMappings.set(old, reservations);
+      if (mapped !== old) {
+        e.run_id = mapped;
+        remappedRuns++;
+        changed = true;
+      }
+    } else if (e.type === 'verify_run' && typeof e.run_id === 'string') {
+      const old = e.run_id;
+      const reservations = reservedRunMappings.get(old);
+      const reserved = reservations?.shift();
+      if (reservations && reservations.length === 0) reservedRunMappings.delete(old);
+      const existing = runMap.get(old);
+      // Newer ledgers reserve identities with verify_started; consume that
+      // reservation. Legacy ledgers lack it, so repeated verify_run IDs are
+      // separate branch runs and must receive distinct IDs.
+      const mapped = reserved ?? (existing && !seenCompletedRuns.has(old) ? existing : nextRunId());
+      runMap.set(old, mapped);
+      seenCompletedRuns.add(old);
       if (mapped !== old) {
         e.run_id = mapped;
         remappedRuns++;

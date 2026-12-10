@@ -1,0 +1,225 @@
+# TorchPass 1.8 remediation patch: 0001-lease-atomicity.patch
+
+# 2b9cdc28d12062aa883605f57fd7da83387ead88 fix(leases): serialize acquisition and bind release identity
+
+diff --git a/src/commands/lease.ts b/src/commands/lease.ts
+--- a/src/commands/lease.ts
++++ b/src/commands/lease.ts
+@@ -61,50 +61,59 @@ export async function leaseTake(
+   repoRoot: string,
+   taskId: string,
+   opts: { worker: string; ttlMinutes: number; allowBranch?: boolean },
+-): Promise<{ taskId: string; worker: string; expiresAt: string; areas: string[] }> {
++): Promise<{ taskId: string; worker: string; leaseId: string; expiresAt: string; areas: string[] }> {
+   const policy = await loadPolicy(repoRoot);
+   const baseBranch = policy.default_branch ?? 'main';
+   await assertOnBaseBranch(repoRoot, baseBranch, { allowBranch: opts.allowBranch });
+ 
++  if (!Number.isSafeInteger(opts.ttlMinutes) || opts.ttlMinutes < 1 || opts.ttlMinutes > 1440) {
++    throw new Error('lease TTL must be an integer between 1 and 1440 minutes');
++  }
+   const areas = await loadTaskAreas(repoRoot, taskId);
+-  const { events } = await readLedger(repoRoot);
+-  const state = replay(events);
+-  const active = activeLeases(state);
+-
+-  // Overlap check: any active lease on a DIFFERENT task whose areas overlap.
+-  for (const lease of active) {
+-    if (lease.task === taskId) {
+-      const err = new Error(
+-        `task ${taskId} already holds an active lease (worker: ${lease.worker}, expires ${lease.expiresAt}). Release it first: torchpass lease release ${taskId} --reason "re-take"`
+-      );
+-      (err as Error & { exitCode?: number }).exitCode = 5;
+-      throw err;
+-    }
+-    const conflict = lease.areas.some(a => areas.some(t => overlaps(a, t)));
+-    if (conflict) {
+-      const err = new Error(
+-        `lease refused: task ${taskId} touches areas overlapping active lease held by ${lease.worker} on ${lease.task} (expires ${lease.expiresAt}). ` +
+-        `Dispatch ${lease.task} first, or wait for TTL expiry.`
+-      );
+-      (err as Error & { exitCode?: number }).exitCode = 5;
+-      throw err;
++
++  // The ledger read, replay, conflict decision, ID allocation and append are
++  // one transaction. A second process cannot pass the overlap check against
++  // the same stale snapshot and acquire a conflicting lease.
++  const leaseId = await withLock(repoRoot, async () => {
++    const { events } = await readLedger(repoRoot);
++    const state = replay(events);
++    const active = activeLeases(state);
++
++    // Overlap check: any active lease on a DIFFERENT task whose areas overlap.
++    for (const current of active) {
++      if (current.task === taskId) {
++        const err = new Error(
++          `task ${taskId} already holds an active lease (worker: ${current.worker}, expires ${current.expiresAt}). Release it first: torchpass lease release ${taskId} --reason "re-take"`
++        );
++        (err as Error & { exitCode?: number }).exitCode = 5;
++        throw err;
++      }
++      const conflict = current.areas.some(a => areas.some(t => overlaps(a, t)));
++      if (conflict) {
++        const err = new Error(
++          `lease refused: task ${taskId} touches areas overlapping active lease held by ${current.worker} on ${current.task} (expires ${current.expiresAt}). ` +
++          `Dispatch ${current.task} first, or wait for TTL expiry.`
++        );
++        (err as Error & { exitCode?: number }).exitCode = 5;
++        throw err;
++      }
+     }
+-  }
+ 
+-  await withLock(repoRoot, async () => {
+     const eventId = await nextEventId(repoRoot);
+     await appendLedger(repoRoot, {
+       v: 1, id: eventId, ts: nowIso(),
+       type: 'lease_acquired',
++      lease_id: eventId,
+       task: taskId,
+       worker: opts.worker,
+       areas,
+       ttl_minutes: opts.ttlMinutes,
+     });
++    return eventId;
+   });
+ 
+   const expiresAt = new Date(Date.now() + opts.ttlMinutes * 60_000).toISOString();
+-  return { taskId, worker: opts.worker, expiresAt, areas };
++  return { taskId, worker: opts.worker, leaseId, expiresAt, areas };
+ }
+ 
+ export async function leaseRelease(
+@@ -116,25 +125,26 @@ export async function leaseRelease(
+   const baseBranch = policy.default_branch ?? 'main';
+   await assertOnBaseBranch(repoRoot, baseBranch, { allowBranch: opts.allowBranch });
+ 
+-  const { events } = await readLedger(repoRoot);
+-  const state = replay(events);
+-  const lease = state.leases.get(taskId);
+-  if (!lease || lease.releasedAt) {
+-    const err = new Error(`no active lease on ${taskId}`);
+-    (err as Error & { exitCode?: number }).exitCode = 5;
+-    throw err;
+-  }
++  return await withLock(repoRoot, async () => {
++    const { events } = await readLedger(repoRoot);
++    const state = replay(events);
++    const lease = state.leases.get(taskId);
++    if (!lease || lease.releasedAt || !activeLeases(state).some(l => l.task === taskId)) {
++      const err = new Error(`no active lease on ${taskId}`);
++      (err as Error & { exitCode?: number }).exitCode = 5;
++      throw err;
++    }
+ 
+-  await withLock(repoRoot, async () => {
+     const eventId = await nextEventId(repoRoot);
+     await appendLedger(repoRoot, {
+       v: 1, id: eventId, ts: nowIso(),
+       type: 'lease_released',
++      lease_id: lease.leaseId,
+       task: taskId,
+       reason: opts.reason,
+     });
++    return { taskId, reason: opts.reason };
+   });
+-  return { taskId, reason: opts.reason };
+ }
+ 
+ export async function leaseList(repoRoot: string): Promise<LeaseView[]> {
+
+diff --git a/src/core/ledger-replay.ts b/src/core/ledger-replay.ts
+--- a/src/core/ledger-replay.ts
++++ b/src/core/ledger-replay.ts
+@@ -38,6 +38,7 @@ export interface ReplayState {
+     worker: string;
+     areas: string[];
+     ttlMinutes: number;
++    leaseId?: string;          // absent on legacy lease events
+     acquiredAt: string;        // ISO ts of lease_acquired
+     releasedAt?: string;       // ISO ts of lease_released (if released)
+   }>;
+@@ -147,11 +148,17 @@ export function replay(events: LedgerEvent[]): ReplayState {
+         worker: e.worker,
+         areas: e.areas,
+         ttlMinutes: e.ttl_minutes,
++        leaseId: 'lease_id' in e ? e.lease_id : undefined,
+         acquiredAt: e.ts,
+       });
+     } else if (e.type === 'lease_released') {
+       const l = state.leases.get(e.task);
+-      if (l && !l.releasedAt) l.releasedAt = e.ts;
++      // A delayed release may only close the exact acquisition it observed.
++      // Legacy events without lease_id only close legacy acquisitions.
++      const releaseMatches = l && ('lease_id' in e && e.lease_id
++        ? l.leaseId === e.lease_id
++        : l.leaseId === undefined);
++      if (l && !l.releasedAt && releaseMatches) l.releasedAt = e.ts;
+     }
+   }
+   return state;
+
+diff --git a/src/core/schemas.ts b/src/core/schemas.ts
+--- a/src/core/schemas.ts
++++ b/src/core/schemas.ts
+@@ -359,12 +359,14 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
+     task: z.string().regex(/^T-\d{4}$/),
+     worker: z.string().min(1),
+     areas: z.array(z.string()).min(1),
+-    ttl_minutes: z.number().int().positive(),
++    ttl_minutes: z.number().int().min(1).max(1440),
++    lease_id: z.string().min(1).optional(),
+   }),
+   baseEvent.extend({
+     type: z.literal('lease_released'),
+     task: z.string().regex(/^T-\d{4}$/),
+     reason: z.string(),
++    lease_id: z.string().min(1).optional(),
+   }),
+   baseEvent.extend({
+     // v1.3.1: written by `torchpass doctor --fix` after a union merge of two
+
+diff --git a/test/unit/lease-replay.test.ts b/test/unit/lease-replay.test.ts
+--- a/test/unit/lease-replay.test.ts
++++ b/test/unit/lease-replay.test.ts
+@@ -0,0 +1,40 @@
++import { describe, expect, it } from 'vitest';
++import { activeLeases, replay } from '../../src/core/ledger-replay.js';
++import type { LedgerEvent } from '../../src/core/schemas.js';
++
++const acquired = (leaseId?: string): LedgerEvent => ({
++  v: 1, id: 'e-000001', ts: '2026-12-10T00:00:00.000Z',
++  type: 'lease_acquired', task: 'T-0001', worker: 'worker-a',
++  areas: ['src/**'], ttl_minutes: 30, ...(leaseId ? { lease_id: leaseId } : {}),
++});
++
++const released = (leaseId?: string): LedgerEvent => ({
++  v: 1, id: 'e-000002', ts: '2026-12-10T00:01:00.000Z',
++  type: 'lease_released', task: 'T-0001', reason: 'done',
++  ...(leaseId ? { lease_id: leaseId } : {}),
++});
++
++describe('lease identity replay', () => {
++  it('ignores a delayed release for an older lease identity', () => {
++    const state = replay([
++      acquired('lease-new'),
++      { ...released('lease-old'), id: 'e-000002' },
++    ]);
++    expect(activeLeases(state, Date.parse('2026-12-10T00:05:00.000Z'))).toHaveLength(1);
++  });
++
++  it('releases only the matching lease identity', () => {
++    const state = replay([acquired('lease-new'), released('lease-new')]);
++    expect(activeLeases(state, Date.parse('2026-12-10T00:05:00.000Z'))).toHaveLength(0);
++  });
++
++  it('preserves legacy acquire/release replay without lease identities', () => {
++    const state = replay([acquired(), released()]);
++    expect(activeLeases(state, Date.parse('2026-12-10T00:05:00.000Z'))).toHaveLength(0);
++  });
++
++  it('does not let a legacy release close a lease with an identity', () => {
++    const state = replay([acquired('lease-new'), released()]);
++    expect(activeLeases(state, Date.parse('2026-12-10T00:05:00.000Z'))).toHaveLength(1);
++  });
++});

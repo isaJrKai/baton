@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { verdict, strengthOf } from '../../src/core/verdicts.js';
 
-import { cliRunner } from '../helpers.js';
+import { cliRunner, createStaleOwnedWorktree } from '../helpers.js';
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
 function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
@@ -447,9 +447,7 @@ describe('§6.8 Integration: simulated crash cleans worktree', () => {
     execSync('git add -A && git commit -m "ready" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 
     // Create a stale .baton/tmp/wt-* worktree manually (simulates a killed verify)
-    await mkdir(path.join(repoDir, '.baton/tmp'), { recursive: true });
-    const stalePath = path.join(repoDir, '.baton/tmp/wt-T-0001-r-0001-99999');
-    execSync(`git worktree add --detach "${stalePath}" HEAD`, { cwd: repoDir, stdio: 'pipe' });
+    const stalePath = await createStaleOwnedWorktree(repoDir, 'T-0001', 'r-0001');
 
     // Verify it exists
     const { access } = await import('node:fs/promises');
