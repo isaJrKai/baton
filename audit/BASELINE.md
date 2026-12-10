@@ -41,3 +41,10 @@ The first remediation commit addresses lease transaction integrity:
 - No merge, release or npm publication.
 - Existing PRs #16–#21 are left untouched.
 - Signed ledger events must never be renumbered or rewritten.
+
+## Current draft snapshot
+
+- Code/evidence snapshot revision: `08486969e685194e8b8c6b30eb2dd679a4dd5d21`.
+- Pull request: #22, draft, base `main`, not merged.
+- The GitHub Actions matrix for earlier revisions was observed queued and had not completed when this snapshot was recorded.
+- The final source snapshot must be checked on its exact commit before any completion or release claim.
