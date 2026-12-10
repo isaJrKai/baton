@@ -356,7 +356,10 @@ export async function recentCommits(
  * NEVER touches sibling worktrees (../wt-*) created by the worker checkout command (G45).
  */
 export async function cleanupStaleWorktrees(repoRoot: string): Promise<string[]> {
-  const root = path.resolve(repoRoot);
+  // Canonicalize on Windows: os.tmpdir() can return an 8.3 short path while
+  // Git reports the same worktree using its long path. String equality on
+  // path.resolve() alone would fail and leave Torchpass-owned stale worktrees.
+  const root = canonicalAbs(repoRoot);
   const tmpRoot = path.join(root, '.baton', 'tmp');
   const wtRoot = path.join(tmpRoot, 'worktrees');
   const manifestRoot = path.join(tmpRoot, 'worktree-manifests');
@@ -364,9 +367,9 @@ export async function cleanupStaleWorktrees(repoRoot: string): Promise<string[]>
   assertCompleteGitResult(listed, 'git worktree list');
   if (listed.exitCode !== 0) return [];
   const registered = new Set(
-    listed.stdout.split('\n\n').map(block => {
-      const line = block.split('\n').find(value => value.startsWith('worktree '));
-      return line ? path.resolve(line.slice('worktree '.length)) : '';
+    listed.stdout.split(/\\r?\\n\\r?\\n/).map(block => {
+      const line = block.split(/\\r?\\n/).find(value => value.startsWith('worktree '));
+      return line ? canonicalAbs(line.slice('worktree '.length)) : '';
     }).filter(Boolean),
   );
   let files: string[];
@@ -380,12 +383,13 @@ export async function cleanupStaleWorktrees(repoRoot: string): Promise<string[]>
     catch { continue; }
 
     if (
-      manifest.version !== 1 || manifest.state !== 'active' || manifest.repoRoot !== root ||
+      manifest.version !== 1 || manifest.state !== 'active' ||
+      typeof manifest.repoRoot !== 'string' || canonicalAbs(manifest.repoRoot) !== root ||
       typeof manifest.worktreePath !== 'string' || typeof manifest.createdAt !== 'string' ||
       typeof manifest.pid !== 'number' || !Number.isSafeInteger(manifest.pid) || manifest.pid <= 0
     ) continue;
 
-    const wtPath = path.resolve(manifest.worktreePath);
+    const wtPath = canonicalAbs(manifest.worktreePath);
     const relative = path.relative(wtRoot, wtPath);
     if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) continue;
     const createdAt = Date.parse(manifest.createdAt);
