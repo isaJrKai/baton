@@ -364,8 +364,8 @@ export async function cleanupStaleWorktrees(repoRoot: string): Promise<string[]>
   assertCompleteGitResult(listed, 'git worktree list');
   if (listed.exitCode !== 0) return [];
   const registered = new Set(
-    listed.stdout.split('\\n\\n').map(block => {
-      const line = block.split('\\n').find(value => value.startsWith('worktree '));
+    listed.stdout.split('\n\n').map(block => {
+      const line = block.split('\n').find(value => value.startsWith('worktree '));
       return line ? path.resolve(line.slice('worktree '.length)) : '';
     }).filter(Boolean),
   );
