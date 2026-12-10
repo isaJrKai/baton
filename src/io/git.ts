@@ -7,6 +7,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { realpathSync } from 'node:fs';
+import { readFile, readdir, unlink } from 'node:fs/promises';
 import { killProcessTree } from './run-process.js';
 
 const ALLOWED_TOP = new Set([
@@ -345,25 +346,57 @@ export async function recentCommits(
  * NEVER touches sibling worktrees (../wt-*) created by the worker checkout command (G45).
  */
 export async function cleanupStaleWorktrees(repoRoot: string): Promise<string[]> {
-  const r = await git(['worktree', 'list', '--porcelain'], { cwd: repoRoot });
-  if (r.exitCode !== 0) return [];
+  const root = path.resolve(repoRoot);
+  const tmpRoot = path.join(root, '.baton', 'tmp');
+  const wtRoot = path.join(tmpRoot, 'worktrees');
+  const manifestRoot = path.join(tmpRoot, 'worktree-manifests');
+  const listed = await git(['worktree', 'list', '--porcelain'], { cwd: repoRoot });
+  if (listed.exitCode !== 0) return [];
+  const registered = new Set(
+    listed.stdout.split('\\n\\n').map(block => {
+      const line = block.split('\\n').find(value => value.startsWith('worktree '));
+      return line ? path.resolve(line.slice('worktree '.length)) : '';
+    }).filter(Boolean),
+  );
+  let files: string[];
+  try { files = await readdir(manifestRoot); } catch { return []; }
   const removed: string[] = [];
-  const blocks = r.stdout.split('\n\n');
-  for (const block of blocks) {
-    const lines = block.split('\n').filter(l => l.length > 0);
-    const worktreeLine = lines.find(l => l.startsWith('worktree '));
-    if (!worktreeLine) continue;
-    const wtPath = worktreeLine.slice('worktree '.length);
-    // Only clean up worktrees under .baton/tmp/wt-* (Torchpass's own verify worktrees)
-    // NEVER touch ../wt-* (worker sibling worktrees per G45)
-    if (wtPath.includes('.baton/tmp/wt-')) {
-      try {
-        await git(['worktree', 'remove', '--force', wtPath], { cwd: repoRoot });
-        removed.push(wtPath);
-      } catch {
-        // May fail if already gone — ignore
-      }
+
+  for (const file of files.filter(name => name.endsWith('.json'))) {
+    const manifestPath = path.join(manifestRoot, file);
+    let manifest: Record<string, unknown>;
+    try { manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as Record<string, unknown>; }
+    catch { continue; }
+
+    if (
+      manifest.version !== 1 || manifest.state !== 'active' || manifest.repoRoot !== root ||
+      typeof manifest.worktreePath !== 'string' || typeof manifest.createdAt !== 'string' ||
+      typeof manifest.pid !== 'number' || !Number.isSafeInteger(manifest.pid) || manifest.pid <= 0
+    ) continue;
+
+    const wtPath = path.resolve(manifest.worktreePath);
+    const relative = path.relative(wtRoot, wtPath);
+    if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) continue;
+    const createdAt = Date.parse(manifest.createdAt);
+    if (!Number.isFinite(createdAt) || Date.now() - createdAt < 60 * 60 * 1000) continue;
+
+    // Live and permission-protected PIDs are active. PID reuse only delays
+    // cleanup; it cannot cause a possibly active worktree to be removed.
+    let pidAlive = true;
+    try { process.kill(manifest.pid, 0); }
+    catch (error) { pidAlive = (error as NodeJS.ErrnoException).code === 'EPERM'; }
+    if (pidAlive) continue;
+
+    if (registered.has(wtPath)) {
+      const result = await git(['worktree', 'remove', '--force', wtPath], { cwd: repoRoot });
+      if (result.exitCode !== 0) continue;
+      removed.push(wtPath);
+    } else {
+      // Never recursively delete an unregistered path. Discard only an
+      // expired manifest when its recorded worktree directory is absent.
+      try { await readdir(wtPath); continue; } catch { /* absent or inaccessible */ }
     }
+    await unlink(manifestPath).catch(() => {});
   }
   return removed;
 }

@@ -2,7 +2,8 @@
 // P0-7: missing report = fail (not skip)
 // P0-9: worktree path wt-<taskId>-<runId>-<pid>
 // P0-13: strength shown in verdict table
-import { readFile, rm, mkdir } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, unlink } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import { TaskSchema, PolicySchema, ReportSchema, type Task, type Policy, type Report, type LedgerEvent } from '../core/schemas.js';
@@ -48,25 +49,66 @@ async function findWorkerBranch(repoRoot: string, taskId: string): Promise<strin
   return matches[0] ?? null;
 }
 
-async function createWorktree(repoRoot: string, taskId: string, runId: string, head: string): Promise<string> {
-  // P0-9: wt-<taskId>-<runId>-<pid>
-  const pid = process.pid;
-  const wtPath = path.join(repoRoot, '.baton', 'tmp', `wt-${taskId}-${runId}-${pid}`);
-  await mkdir(path.dirname(wtPath), { recursive: true });
-  const r = await git(['worktree', 'add', '--detach', wtPath, head], { cwd: repoRoot });
-  if (r.exitCode !== 0) {
-    throw new Error(`git worktree add failed: ${r.stderr}`);
-  }
-  return wtPath;
+interface OwnedWorktree {
+  path: string;
+  manifestPath: string;
+  token: string;
 }
 
-async function removeWorktree(repoRoot: string, wtPath: string): Promise<void> {
+async function createWorktree(repoRoot: string, taskId: string, runId: string, head: string): Promise<OwnedWorktree> {
+  const pid = process.pid;
+  const token = randomUUID();
+  const tmpRoot = path.join(repoRoot, '.baton', 'tmp');
+  const wtRoot = path.join(tmpRoot, 'worktrees');
+  const manifestRoot = path.join(tmpRoot, 'worktree-manifests');
+  const wtPath = path.join(wtRoot, `wt-${taskId}-${runId}-${pid}-${token.slice(0, 8)}`);
+  const manifestPath = path.join(manifestRoot, `${runId}-${pid}-${token}.json`);
+  await mkdir(wtRoot, { recursive: true });
+  await mkdir(manifestRoot, { recursive: true });
+
+  const manifest = {
+    version: 1,
+    runId,
+    taskId,
+    token,
+    repoRoot: path.resolve(repoRoot),
+    worktreePath: path.resolve(wtPath),
+    pid,
+    createdAt: nowIso(),
+    state: 'active',
+  };
+  await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\\n', { flag: 'wx' });
   try {
-    await git(['worktree', 'remove', '--force', wtPath], { cwd: repoRoot });
-  } catch {
-    // Fallback: remove directory directly
-    await rm(wtPath, { recursive: true, force: true }).catch(() => {});
+    const r = await git(['worktree', 'add', '--detach', wtPath, head], { cwd: repoRoot });
+    if (r.exitCode !== 0) throw new Error(`git worktree add failed: ${r.stderr}`);
+    return { path: wtPath, manifestPath, token };
+  } catch (error) {
+    await unlink(manifestPath).catch(() => {});
+    throw error;
   }
+}
+
+async function removeWorktree(repoRoot: string, worktree: OwnedWorktree): Promise<void> {
+  const raw = await readFile(worktree.manifestPath, 'utf8');
+  const manifest = JSON.parse(raw) as Record<string, unknown>;
+  const expectedRoot = path.resolve(repoRoot);
+  const expectedPath = path.resolve(worktree.path);
+  if (
+    manifest.version !== 1 ||
+    manifest.state !== 'active' ||
+    manifest.token !== worktree.token ||
+    manifest.repoRoot !== expectedRoot ||
+    manifest.worktreePath !== expectedPath
+  ) throw new Error('refusing to remove worktree without a matching active ownership manifest');
+
+  const wtRoot = path.resolve(repoRoot, '.baton', 'tmp', 'worktrees');
+  const relative = path.relative(wtRoot, expectedPath);
+  if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+    throw new Error('refusing to remove worktree outside the owned worktree directory');
+  }
+  const result = await git(['worktree', 'remove', '--force', worktree.path], { cwd: repoRoot });
+  if (result.exitCode !== 0) throw new Error(`owned worktree removal failed: ${result.stderr}`);
+  await unlink(worktree.manifestPath);
 }
 
 export interface VerifyResult {
@@ -207,7 +249,8 @@ export async function verify(
   });
 
   // Create worktree (P0-9)
-  const wtPath = await createWorktree(repoRoot, taskId, runId, head);
+  const ownedWorktree = await createWorktree(repoRoot, taskId, runId, head);
+  const wtPath = ownedWorktree.path;
 
   let results: CheckResult[];
   try {
@@ -229,7 +272,7 @@ export async function verify(
     results = await runAllChecks(ctx, task.checks);
     if (protectedOutcome.row) results.push(protectedOutcome.row);
   } finally {
-    await removeWorktree(repoRoot, wtPath);
+    await removeWorktree(repoRoot, ownedWorktree);
   }
 
   // Compute verdict
