@@ -153,6 +153,7 @@ describe('v1.3.1: ledger survives union merge of diverged branches', () => {
     // Real task file must exist on main for doctor's locked-hash check.
     runTorchpass(['task', 'new', 'Add feature', '--touches', 'src/feature.ts'], repoDir);
     gitSync('git add -A && git commit -m "task T-0001"', repoDir);
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
 
     // Hand-write the post-merge state of two branches that each ran a full
     // verify cycle from the same base: both allocated c-0001 and r-0001.
