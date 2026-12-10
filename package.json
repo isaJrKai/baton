@@ -4,7 +4,7 @@
   "description": "Repo-native continuity and verification kit for AI-assisted development",
   "type": "module",
   "bin": {
-    "torchpass": "./dist/cli.js"
+    "torchpass": "dist/cli.js"
   },
   "repository": {
     "type": "git",
