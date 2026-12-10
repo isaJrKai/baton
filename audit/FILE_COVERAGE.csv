@@ -1,0 +1,43 @@
+path,change,verification
+src/commands/lease.ts,atomic lease acquisition and identity-bound release,pending final-head CI
+src/core/ledger-replay.ts,lease identity replay and legacy compatibility,pending final-head CI
+src/core/schemas.ts,lease TTL bounds and verify_started schema,pending final-head CI
+src/io/git.ts,bounded Git process and safe ref/path parsing,pending final-head CI
+src/io/ledger-file.ts,run IDs count started and completed runs,pending final-head CI
+src/commands/verify.ts,run reservation and worktree ownership manifests,pending final-head CI
+src/commands/doctor.ts,locked task hash validation and signed merge diagnostics,pending final-head CI
+src/commands/done.ts,explicit gate status and required semantics,pending final-head CI
+src/commands/workers.ts,failed task/run metrics,pending final-head CI
+src/services/git.ts,Git service facade,pending final-head CI
+src/services/ledger.ts,ledger service facade,pending final-head CI
+scripts/guard-architecture.js,static import-boundary guard,pending final-head CI
+package.json,architecture guard and preflight script,pending final-head CI
+.github/workflows/ci.yml,architecture guard in static CI,pending final-head CI
+test/unit/lease-replay.test.ts,lease identity replay regression,pending final-head CI
+test/integration/lease-concurrency.test.ts,overlap race and TTL bounds,pending final-head CI
+test/unit/git-hardening.test.ts,ref validation and unusual filename regression,pending final-head CI
+test/unit/run-reservation.test.ts,concurrent and interrupted run ID regression,pending final-head CI
+test/unit/workers-metrics.test.ts,failed runs vs affected tasks regression,pending final-head CI
+test/integration/signed-ledger-merge.test.ts,signed history fail-closed regression,pending final-head CI
+docs/signed-ledger-merges.md,signed history reconciliation policy,review required
+audit/BASELINE.md,repository baseline and first CI feedback,recorded
+src/commands/accept-reject.ts,command IO routed through services,pending final-head CI
+src/commands/bn.ts,command IO routed through services,pending final-head CI
+src/commands/conflicts.ts,command IO routed through services,pending final-head CI
+src/commands/dashboard-html.ts,command IO routed through services,pending final-head CI
+src/commands/decide.ts,command IO routed through services,pending final-head CI
+src/commands/done.ts,command IO routed through services,pending final-head CI
+src/commands/gate.ts,command IO routed through services,pending final-head CI
+src/commands/growth.ts,command IO routed through services,pending final-head CI
+src/commands/init.ts,command IO routed through services,pending final-head CI
+src/commands/log.ts,command IO routed through services,pending final-head CI
+src/commands/next.ts,command IO routed through services,pending final-head CI
+src/commands/packet.ts,command IO routed through services,pending final-head CI
+src/commands/report-check.ts,command IO routed through services,pending final-head CI
+src/commands/search.ts,command IO routed through services,pending final-head CI
+src/commands/stale.ts,command IO routed through services,pending final-head CI
+src/commands/status-html.ts,command IO routed through services,pending final-head CI
+src/commands/status.ts,command IO routed through services,pending final-head CI
+src/commands/task.ts,command IO routed through services,pending final-head CI
+src/commands/verify.ts,command IO routed through services,pending final-head CI
+src/commands/workers.ts,command IO routed through services,pending final-head CI
