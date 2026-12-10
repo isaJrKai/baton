@@ -3,7 +3,7 @@
 //   torchpass search [--task] [--type] [--last N] [--limit] [--offset]
 //                                 → ledger event filter (P1, v1.2 §6)
 // Both are read-only.
-import { readLedger } from '../io/ledger-file.js';
+import { readLedger } from '../services/ledger.js';
 import { retrieve, DEFAULT_TOP } from '../core/retrieval.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';

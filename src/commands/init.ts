@@ -7,7 +7,7 @@ import {
   STATE_TEMPLATE, CONSTRAINTS_TEMPLATE, DEFAULT_POLICY,
   GITIGNORE_LINES, GITATTRIBUTES_LINES, POINTER_BLOCK,
 } from '../templates/index.js';
-import { isGitRepo } from '../io/git.js';
+import { isGitRepo } from '../services/git.js';
 
 const REQUIRED_DIRS = [
   'project-memory',

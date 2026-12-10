@@ -16,7 +16,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import { TaskSchema } from '../core/schemas.js';
-import { readLedger, appendLedger, nextEventId } from '../io/ledger-file.js';
+import { readLedger, appendLedger, nextEventId } from '../services/ledger.js';
 import { withLock } from '../io/lock.js';
 import { replay, activeLeases } from '../core/ledger-replay.js';
 import { overlaps } from '../core/globs.js';

@@ -7,9 +7,9 @@ import path from 'node:path';
 import * as yaml from 'yaml';
 import { ReportSchema, type Report } from '../core/schemas.js';
 import { withLock } from '../io/lock.js';
-import { appendLedger, readLedger, nextEventId, nextClaimId, claimDedupeKey } from '../io/ledger-file.js';
+import { appendLedger, readLedger, nextEventId, nextClaimId, claimDedupeKey } from '../services/ledger.js';
 import { sha256Sync } from '../io/hash.js';
-import { diffNameOnly, getCommitSha } from '../io/git.js';
+import { diffNameOnly, getCommitSha } from '../services/git.js';
 import { assertOnBaseBranch } from '../io/branch-guard.js';
 
 function nowIso(): string {
