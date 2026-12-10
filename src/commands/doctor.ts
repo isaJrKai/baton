@@ -13,7 +13,7 @@ import * as yaml from 'yaml';
 import { git } from '../io/git.js';
 import { sha256Sync } from '../io/hash.js';
 import { replay } from '../core/ledger-replay.js';
-import { fileExistsAtRef } from '../io/git.js';
+import { fileExistsAtRef, readFileAtRef } from '../io/git.js';
 import { withLock } from '../io/lock.js';
 import type { LedgerEvent } from '../core/schemas.js';
 import { verifyLedgerSignatures } from '../io/ledger-signing.js';
@@ -206,14 +206,25 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
 
   for (const [taskId, t] of state.tasks) {
     if (!t.lockedHash) continue;
-    // Check if task file exists on base branch and hash matches
     const taskPath = `project-memory/tasks/${taskId}.md`;
-    const exists = await fileExistsAtRef(repoRoot, baseBranch, taskPath);
-    if (!exists) {
+    try {
+      // Hash the exact bytes returned by the base ref. Do not normalize
+      // newlines: CRLF/LF changes are real content changes to the lock.
+      const taskText = await readFileAtRef(repoRoot, baseBranch, taskPath);
+      const currentHash = sha256Sync(Buffer.from(taskText, 'utf8'));
+      if (currentHash !== t.lockedHash) {
+        findings.push({
+          level: 'error',
+          code: 'E_LOCK_HASH_MISMATCH',
+          message: `task ${taskId}: locked hash ${t.lockedHash.slice(0, 12)} does not match ${baseBranch} content ${currentHash.slice(0, 12)}`,
+          fix: `torchpass task unlock ${taskId} --reason "locked task content changed"`,
+        });
+      }
+    } catch {
       findings.push({
         level: 'error',
         code: 'E_LOCK_HASH_MISMATCH',
-        message: `task ${taskId}: locked but not found on ${baseBranch}`,
+        message: `task ${taskId}: locked but not found or unreadable on ${baseBranch}`,
         fix: `torchpass task unlock ${taskId} --reason "not on base"`,
       });
     }
