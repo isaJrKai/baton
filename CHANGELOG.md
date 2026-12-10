@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.0 — Enterprise trust-boundary hardening
+
+**Concurrency and ledger integrity:** Lease acquisition is atomic under the repository lock, releases are bound to exact lease IDs, verification run IDs are reserved durably before work begins, and signed-ledger divergence fails closed with a manual reconciliation path.
+
+**Git and worktree safety:** Git subprocesses are bounded and non-interactive, refs are strictly validated, filenames are parsed with NUL delimiters, and worktree cleanup requires a matching ownership manifest plus stale-process checks. Doctor verifies the locked task hash against the exact base-ref bytes.
+
+**Verification and accountability:** Completion gates report explicit PASS / FAIL / SKIP states and required flags. Worker metrics distinguish failed verification tasks from failed runs, and scores subtract failed runs. MCP worker summaries use the same split metrics.
+
+**Architecture and evidence:** Git and ledger operations use service facades guarded by an import-boundary check. Concurrency regressions and the audit evidence package are included.
+
 ## 1.7.0 — Local control centre and release packaging
 
 **Dashboard:** Added `torchpass dashboard`, a responsive, self-contained, read-only control-centre snapshot derived from the local ledger and task state. It surfaces task flow, execution activity, scheduler readiness, verification integrity and operator attention without opening a network listener or adding dependencies. Dashboard output is ignored by Git because it can contain workspace-specific task and worker information.
