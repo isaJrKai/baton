@@ -157,8 +157,11 @@ describe('v1.3.1: ledger survives union merge of diverged branches', () => {
     // Hand-write the post-merge state of two branches that each ran a full
     // verify cycle from the same base: both allocated c-0001 and r-0001.
     const ts = '2025-01-01T00:00:00.000Z';
+    const originalLedger = await readLedgerLines(repoDir);
+    const lockedTask = originalLedger.find(event => event.type === 'task_locked');
+    if (!lockedTask) throw new Error('task ready did not create a task_locked ledger event');
     await writeLedgerLines(repoDir, [
-      { v: 1, id: 'e-000001', ts, type: 'task_locked', task: 'T-0001', hash: 'a'.repeat(64), base_commit: 'b'.repeat(40) },
+      { ...lockedTask, id: 'e-000001' },
       { v: 1, id: 'e-000002', ts, type: 'claim', claim_id: 'c-0001', task: 'T-0001', statement: 'stmt A', key: 'k.a', report_sha256: 'x' },
       { v: 1, id: 'e-000003', ts, type: 'claim_status', claim_id: 'c-0001', status: 'verified', reason: 'ok', run_id: 'r-0001' },
       // Branch B's appends — same IDs, different claims
