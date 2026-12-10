@@ -4,9 +4,9 @@
 // Every dynamic string is HTML-escaped. Never render Markdown from claims/reports.
 // Text labels alongside color. WCAG AA contrast. Print stylesheet. lang="en".
 // Deterministic output (G30). Warn if > 5 MB.
-import { readLedger } from '../io/ledger-file.js';
+import { readLedger } from '../services/ledger.js';
 import { replay } from '../core/ledger-replay.js';
-import { getCommitSha } from '../io/git.js';
+import { getCommitSha } from '../services/git.js';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import * as yaml from 'yaml';

@@ -10,7 +10,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import * as yaml from 'yaml';
-import { readLedger } from '../io/ledger-file.js';
+import { readLedger } from '../services/ledger.js';
 import type { LedgerEvent } from '../core/schemas.js';
 
 const REPORT_RE = /^R-\d{4}\.md$/;

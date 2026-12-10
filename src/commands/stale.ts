@@ -2,9 +2,9 @@
 // Replays ledger. For every verified claim, compares blob IDs of watched files
 // between anchor.commit and base tip (if task done) or branch tip (if not done).
 // Appends claim_status stale events (deduped) unless --dry-run.
-import { readLedger, appendLedger, nextEventId, claimStatusDedupeKey } from '../io/ledger-file.js';
+import { readLedger, appendLedger, nextEventId, claimStatusDedupeKey } from '../services/ledger.js';
 import { withLock } from '../io/lock.js';
-import { git, getCommitSha, getGitRoot } from '../io/git.js';
+import { git, getCommitSha, getGitRoot } from '../services/git.js';
 import { replay } from '../core/ledger-replay.js';
 import { isMatch, expandGlob } from '../core/globs.js';
 import { sha256Sync } from '../io/hash.js';

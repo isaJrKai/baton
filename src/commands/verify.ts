@@ -9,10 +9,10 @@ import * as yaml from 'yaml';
 import { TaskSchema, PolicySchema, ReportSchema, type Task, type Policy, type Report, type LedgerEvent } from '../core/schemas.js';
 import { withLock } from '../io/lock.js';
 import { sha256Sync } from '../io/hash.js';
-import { appendLedger, readLedger, nextEventId, nextRunId, nextClaimId } from '../io/ledger-file.js';
+import { appendLedger, readLedger, nextEventId, nextRunId, nextClaimId } from '../services/ledger.js';
 import {
   git, getCommitSha, fileExistsAtRef, readFileAtRef, isValidRefName,
-} from '../io/git.js';
+} from '../services/git.js';
 import { runAllChecks, enforceProtectedPaths, type CheckResult } from '../core/check-engine.js';
 import { verdict, strengthOf } from '../core/verdicts.js';
 import { replay } from '../core/ledger-replay.js';
