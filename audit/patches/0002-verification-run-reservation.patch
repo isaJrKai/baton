@@ -1,0 +1,150 @@
+# TorchPass 1.8 remediation patch: 0002-verification-run-reservation.patch
+
+# 3ddbea2b0b55a0e094775ca2330152dea2c9ec75 fix(verify): reserve run IDs before execution
+
+diff --git a/src/commands/doctor.ts b/src/commands/doctor.ts
+--- a/src/commands/doctor.ts
++++ b/src/commands/doctor.ts
+@@ -354,9 +354,10 @@ export async function doctorFix(repoRoot: string): Promise<DoctorFixResult> {
+       }
+     }
+ 
+-    // 3. Remap run IDs the same way: each verify_run is a distinct run;
+-    // check_result / claim_status follow the most recent verify_run.
+-    if (e.type === 'verify_run' && typeof e.run_id === 'string') {
++    // 3. Remap reserved runs first. verify_run completes the same reservation
++    // and must reuse its mapped identity; legacy verify_run-only ledgers still
++    // receive the original first-appearance remapping behavior.
++    if (e.type === 'verify_started' && typeof e.run_id === 'string') {
+       const old = e.run_id;
+       const mapped = nextRunId();
+       runMap.set(old, mapped);
+@@ -365,6 +366,16 @@ export async function doctorFix(repoRoot: string): Promise<DoctorFixResult> {
+         remappedRuns++;
+         changed = true;
+       }
++    } else if (e.type === 'verify_run' && typeof e.run_id === 'string') {
++      const old = e.run_id;
++      const existing = runMap.get(old);
++      const mapped = existing ?? nextRunId();
++      if (!existing) runMap.set(old, mapped);
++      if (mapped !== old) {
++        e.run_id = mapped;
++        remappedRuns++;
++        changed = true;
++      }
+     } else if ((e.type === 'check_result' || e.type === 'claim_status') && typeof e.run_id === 'string') {
+       const mapped = runMap.get(e.run_id);
+       if (mapped && mapped !== e.run_id) {
+
+diff --git a/src/commands/verify.ts b/src/commands/verify.ts
+--- a/src/commands/verify.ts
++++ b/src/commands/verify.ts
+@@ -190,8 +190,21 @@ export async function verify(
+     } catch { /* malformed report — treat as missing */ }
+   }
+ 
+-  // Allocate run ID under lock
+-  const runId = await withLock(repoRoot, async () => nextRunId(repoRoot));
++  // Reserve a unique run ID durably before work begins. An interrupted run
++  // consumes its ID and can never be mistaken for a completed run or reused.
++  const runId = await withLock(repoRoot, async () => {
++    const reservedRunId = await nextRunId(repoRoot);
++    const eventId = await nextEventId(repoRoot);
++    await appendLedger(repoRoot, {
++      v: 1, id: eventId, ts: nowIso(),
++      type: 'verify_started',
++      run_id: reservedRunId,
++      task: taskId,
++      base_commit: baseCommit,
++      head_commit: head,
++    });
++    return reservedRunId;
++  });
+ 
+   // Create worktree (P0-9)
+   const wtPath = await createWorktree(repoRoot, taskId, runId, head);
+
+diff --git a/src/core/schemas.ts b/src/core/schemas.ts
+--- a/src/core/schemas.ts
++++ b/src/core/schemas.ts
+@@ -266,6 +266,13 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
+     key: z.string().optional(),
+     report_sha256: z.string(),
+   }),
++  baseEvent.extend({
++    type: z.literal('verify_started'),
++    run_id: z.string().regex(/^r-\\d{4}$/),
++    task: z.string().regex(/^T-\\d{4}$/),
++    base_commit: z.string(),
++    head_commit: z.string(),
++  }),
+   baseEvent.extend({
+     type: z.literal('verify_run'),
+     run_id: z.string().regex(/^r-\d{4}$/),
+
+diff --git a/src/io/ledger-file.ts b/src/io/ledger-file.ts
+--- a/src/io/ledger-file.ts
++++ b/src/io/ledger-file.ts
+@@ -269,7 +269,7 @@ export async function nextClaimId(repoRoot: string): Promise<string> {
+ export async function nextRunId(repoRoot: string): Promise<string> {
+   const { events } = await readLedger(repoRoot);
+   const existing = events
+-    .filter(e => e.type === 'verify_run' && 'run_id' in e)
++    .filter(e => (e.type === 'verify_run' || e.type === 'verify_started') && 'run_id' in e)
+     .map(e => (e as { run_id: string }).run_id);
+   const nums = existing
+     .map(s => parseInt(s.split('-')[1] ?? '0', 10))
+
+diff --git a/test/unit/run-reservation.test.ts b/test/unit/run-reservation.test.ts
+--- a/test/unit/run-reservation.test.ts
++++ b/test/unit/run-reservation.test.ts
+@@ -0,0 +1,48 @@
++import { describe, expect, it } from 'vitest';
++import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++import { appendLedger, nextEventId, nextRunId, readLedger } from '../../src/io/ledger-file.js';
++import { withLock } from '../../src/io/lock.js';
++
++describe('verification run ID reservation', () => {
++  it('allocates distinct IDs when reservations race', async () => {
++    const repo = await mkdtemp(path.join(tmpdir(), 'torchpass-run-reservation-'));
++    await mkdir(path.join(repo, '.baton'), { recursive: true });
++    try {
++      const reservations = await Promise.all(Array.from({ length: 8 }, async (_, index) =>
++        withLock(repo, async () => {
++          const runId = await nextRunId(repo);
++          const eventId = await nextEventId(repo);
++          await appendLedger(repo, {
++            v: 1, id: eventId, ts: new Date(Date.UTC(2026, 11, 10, 0, index)).toISOString(),
++            type: 'verify_started', run_id: runId, task: 'T-0001',
++            base_commit: 'a'.repeat(40), head_commit: 'b'.repeat(40),
++          });
++          return runId;
++        })
++      ));
++      expect(new Set(reservations).size).toBe(8);
++      expect(reservations.sort()).toEqual(Array.from({ length: 8 }, (_, i) => `r-${String(i + 1).padStart(4, '0')}`));
++    } finally {
++      await rm(repo, { recursive: true, force: true });
++    }
++  });
++
++  it('does not reuse an ID after an interrupted run with no verify_run event', async () => {
++    const repo = await mkdtemp(path.join(tmpdir(), 'torchpass-run-interrupted-'));
++    await mkdir(path.join(repo, '.baton'), { recursive: true });
++    try {
++      await appendLedger(repo, {
++        v: 1, id: 'e-000001', ts: '2026-12-10T00:00:00.000Z',
++        type: 'verify_started', run_id: 'r-0001', task: 'T-0001',
++        base_commit: 'a'.repeat(40), head_commit: 'b'.repeat(40),
++      });
++      expect(await nextRunId(repo)).toBe('r-0002');
++      const { events } = await readLedger(repo);
++      expect(events).toHaveLength(1);
++    } finally {
++      await rm(repo, { recursive: true, force: true });
++    }
++  });
++});
