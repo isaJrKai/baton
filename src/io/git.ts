@@ -7,7 +7,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { realpathSync } from 'node:fs';
-import { readFile, readdir, unlink } from 'node:fs/promises';
+import { readFile, readdir, stat, unlink } from 'node:fs/promises';
 import { killProcessTree } from './run-process.js';
 
 const ALLOWED_TOP = new Set([
@@ -116,8 +116,10 @@ function assertCompleteGitResult(result: GitResult, operation: string): void {
 
 function parseNulRecords(output: string): string[] {
   if (output.length === 0) return [];
-  if (!output.endsWith('\\0')) throw new Error('malformed NUL-delimited Git output');
-  return output.slice(0, -1).split('\\0');
+  if (!output.endsWith('\0')) throw new Error('malformed NUL-delimited Git output');
+  return output.slice(0, -1).split('\0');
+}
+
 }
 
 /**
@@ -209,7 +211,17 @@ export function git(args: string[], opts: { cwd: string; timeoutMs?: number; max
  * Validate branch/commit name. G9: must match ^[A-Za-z0-9._/-]+$.
  */
 export function isValidRefName(name: string): boolean {
-  return /^[A-Za-z0-9._\/-]+$/.test(name) && !name.includes('..');
+  if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name) || name.includes('..') || name.includes('//') || name.includes('@{')) return false;
+  return name.split('/').every(segment =>
+    segment.length > 0 &&
+    segment !== '.' &&
+    segment !== '..' &&
+    !segment.startsWith('.') &&
+    !segment.endsWith('.') &&
+    !segment.endsWith('.lock')
+  );
+}
+
 }
 
 /**
@@ -238,25 +250,32 @@ export async function getShortSha(repoRoot: string, ref: string = 'HEAD'): Promi
  * List files changed between two commits (name-only, no renames).
  */
 export async function diffNameOnly(repoRoot: string, base: string, head: string): Promise<string[]> {
-  const r = await git(['diff', '--name-only', '--no-renames', base, head], { cwd: repoRoot });
-  if (r.exitCode !== 0) {
-    throw new Error(`git diff --name-only failed: ${r.stderr}`);
-  }
-  return r.stdout.split('\n').filter(l => l.length > 0);
+  if (!isValidRefName(base) || !isValidRefName(head)) throw new Error('invalid diff ref');
+  const r = await git(['diff', '-z', '--name-only', '--no-renames', base, head], { cwd: repoRoot });
+  assertCompleteGitResult(r, 'git diff --name-only');
+  if (r.exitCode !== 0) throw new Error(`git diff --name-only failed: ${r.stderr}`);
+  return parseNulRecords(r.stdout);
+}
+
 }
 
 /**
  * List changed files with status (added/modified/deleted).
  */
 export async function diffNameStatus(repoRoot: string, base: string, head: string): Promise<{status: string; path: string}[]> {
-  const r = await git(['diff', '--name-status', '--no-renames', base, head], { cwd: repoRoot });
-  if (r.exitCode !== 0) {
-    throw new Error(`git diff --name-status failed: ${r.stderr}`);
+  if (!isValidRefName(base) || !isValidRefName(head)) throw new Error('invalid diff ref');
+  const r = await git(['diff', '-z', '--name-status', '--no-renames', base, head], { cwd: repoRoot });
+  assertCompleteGitResult(r, 'git diff --name-status');
+  if (r.exitCode !== 0) throw new Error(`git diff --name-status failed: ${r.stderr}`);
+  const fields = parseNulRecords(r.stdout);
+  if (fields.length % 2 !== 0) throw new Error('malformed NUL-delimited git diff --name-status output');
+  const changes: { status: string; path: string }[] = [];
+  for (let i = 0; i < fields.length; i += 2) {
+    changes.push({ status: fields[i] ?? '?', path: fields[i + 1] ?? '' });
   }
-  return r.stdout.split('\n').filter(l => l.length > 0).map(l => {
-    const [status, ...rest] = l.split('\t');
-    return { status: status ?? '?', path: rest.join('\t') };
-  });
+  return changes;
+}
+
 }
 
 /**
@@ -287,10 +306,11 @@ export async function lsFilesAtRef(repoRoot: string, ref: string, prefix?: strin
     args.push('--', gitRelativePrefix);
   }
   const r = await git(args, { cwd: gitRoot });
-  if (r.exitCode !== 0) {
-    throw new Error(`git ls-tree failed: ${r.stderr}`);
-  }
-  return r.stdout.split('\n').filter(l => l.length > 0);
+  assertCompleteGitResult(r, 'git ls-tree');
+  if (r.exitCode !== 0) throw new Error(`git ls-tree failed: ${r.stderr}`);
+  return parseNulRecords(r.stdout);
+}
+
 }
 
 /**
@@ -351,6 +371,7 @@ export async function cleanupStaleWorktrees(repoRoot: string): Promise<string[]>
   const wtRoot = path.join(tmpRoot, 'worktrees');
   const manifestRoot = path.join(tmpRoot, 'worktree-manifests');
   const listed = await git(['worktree', 'list', '--porcelain'], { cwd: repoRoot });
+  assertCompleteGitResult(listed, 'git worktree list');
   if (listed.exitCode !== 0) return [];
   const registered = new Set(
     listed.stdout.split('\\n\\n').map(block => {
@@ -394,7 +415,10 @@ export async function cleanupStaleWorktrees(repoRoot: string): Promise<string[]>
     } else {
       // Never recursively delete an unregistered path. Discard only an
       // expired manifest when its recorded worktree directory is absent.
-      try { await readdir(wtPath); continue; } catch { /* absent or inaccessible */ }
+      try { await stat(wtPath); continue; }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') continue;
+      }
     }
     await unlink(manifestPath).catch(() => {});
   }
