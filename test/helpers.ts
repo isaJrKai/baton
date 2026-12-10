@@ -3,6 +3,7 @@
 // The runner still uses npx tsx src/cli.ts; the dist switch + cached template
 // fixture land with the test-speed item.
 import { execSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync, renameSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
@@ -72,6 +73,37 @@ function getTemplate(): Promise<string> {
     })();
   }
   return templateReady;
+}
+
+/**
+ * Build a stale worktree that Torchpass can safely identify as its own.
+ * The deliberately dead PID and old timestamp exercise the manifest-gated
+ * cleanup path without permitting deletion of arbitrary user worktrees.
+ */
+export async function createStaleOwnedWorktree(repoRoot: string, taskId = 'T-0001', runId = 'r-0001'): Promise<string> {
+  const root = path.resolve(repoRoot);
+  const tmpRoot = path.join(root, '.baton', 'tmp');
+  const worktreeRoot = path.join(tmpRoot, 'worktrees');
+  const manifestRoot = path.join(tmpRoot, 'worktree-manifests');
+  const token = randomUUID();
+  const pid = Number.MAX_SAFE_INTEGER;
+  const worktreePath = path.join(worktreeRoot, `wt-${taskId}-${runId}-${pid}-${token.slice(0, 8)}`);
+  const manifestPath = path.join(manifestRoot, `${runId}-${pid}-${token}.json`);
+  await mkdir(worktreeRoot, { recursive: true });
+  await mkdir(manifestRoot, { recursive: true });
+  execSync(`git worktree add --detach "${worktreePath}" HEAD`, { cwd: repoRoot, stdio: 'pipe' });
+  await writeFile(manifestPath, JSON.stringify({
+    version: 1,
+    runId,
+    taskId,
+    token,
+    repoRoot: root,
+    worktreePath: path.resolve(worktreePath),
+    pid,
+    createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    state: 'active',
+  }, null, 2), { flag: 'wx' });
+  return worktreePath;
 }
 
 export async function createRepo(prefix = 'torchpass-test-'): Promise<string> {
