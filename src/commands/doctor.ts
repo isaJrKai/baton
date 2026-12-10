@@ -282,7 +282,7 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
           findings.push({
             level: 'error',
             code: 'E_STALE_WORKTREE',
-            message: \`stale or unowned Torchpass worktree: \${wtPath}\`,
+            message: `stale or unowned Torchpass worktree: ${wtPath}`,
             fix: 'inspect the ownership manifest, then remove with: git worktree remove --force ' + wtPath,
           });
         }
