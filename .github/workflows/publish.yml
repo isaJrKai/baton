@@ -116,7 +116,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm pack --dry-run --json > "${RUNNER_TEMP}/torchpass-pack.json"
+          npm pack --ignore-scripts --dry-run --json > "${RUNNER_TEMP}/torchpass-pack.json"
           node - "${RUNNER_TEMP}/torchpass-pack.json" <<'NODE'
           const fs = require('node:fs');
           const [pack] = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
@@ -131,7 +131,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm pack --json > "${RUNNER_TEMP}/torchpass-pack.json"
+          npm pack --ignore-scripts --json > "${RUNNER_TEMP}/torchpass-pack.json"
           tarball="$(node - "${RUNNER_TEMP}/torchpass-pack.json" <<'NODE'
           const fs = require('node:fs');
           const [pack] = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
