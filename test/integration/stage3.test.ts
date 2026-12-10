@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 
-import { cliRunner } from '../helpers.js';
+import { cliRunner, createStaleOwnedWorktree } from '../helpers.js';
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
 function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
@@ -173,9 +173,7 @@ describe('Stage 3: doctor', () => {
     // To test doctor's detection, we need to create the worktree AFTER
     // torchpass has started — which is impossible from the outside.
     // Instead, we verify that startup cleanup + doctor results in "all clear".
-    await mkdir(path.join(repoDir, '.baton/tmp'), { recursive: true });
-    const stalePath = path.join(repoDir, '.baton/tmp/wt-T-0001-r-0001-99999');
-    execSync(`git worktree add --detach "${stalePath}" HEAD`, { cwd: repoDir, stdio: 'pipe' });
+    const stalePath = await createStaleOwnedWorktree(repoDir, 'T-0001', 'r-0001');
 
     // Running torchpass doctor triggers startup cleanup which removes the stale worktree,
     // then doctor finds no issues.
