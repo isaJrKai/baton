@@ -269,7 +269,7 @@ export async function nextClaimId(repoRoot: string): Promise<string> {
 export async function nextRunId(repoRoot: string): Promise<string> {
   const { events } = await readLedger(repoRoot);
   const existing = events
-    .filter(e => e.type === 'verify_run' && 'run_id' in e)
+    .filter(e => (e.type === 'verify_run' || e.type === 'verify_started') && 'run_id' in e)
     .map(e => (e as { run_id: string }).run_id);
   const nums = existing
     .map(s => parseInt(s.split('-')[1] ?? '0', 10))

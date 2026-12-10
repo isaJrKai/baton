@@ -354,12 +354,23 @@ export async function doctorFix(repoRoot: string): Promise<DoctorFixResult> {
       }
     }
 
-    // 3. Remap run IDs the same way: each verify_run is a distinct run;
-    // check_result / claim_status follow the most recent verify_run.
-    if (e.type === 'verify_run' && typeof e.run_id === 'string') {
+    // 3. Remap reserved runs first. verify_run completes the same reservation
+    // and must reuse its mapped identity; legacy verify_run-only ledgers still
+    // receive the original first-appearance remapping behavior.
+    if (e.type === 'verify_started' && typeof e.run_id === 'string') {
       const old = e.run_id;
       const mapped = nextRunId();
       runMap.set(old, mapped);
+      if (mapped !== old) {
+        e.run_id = mapped;
+        remappedRuns++;
+        changed = true;
+      }
+    } else if (e.type === 'verify_run' && typeof e.run_id === 'string') {
+      const old = e.run_id;
+      const existing = runMap.get(old);
+      const mapped = existing ?? nextRunId();
+      if (!existing) runMap.set(old, mapped);
       if (mapped !== old) {
         e.run_id = mapped;
         remappedRuns++;

@@ -190,8 +190,21 @@ export async function verify(
     } catch { /* malformed report — treat as missing */ }
   }
 
-  // Allocate run ID under lock
-  const runId = await withLock(repoRoot, async () => nextRunId(repoRoot));
+  // Reserve a unique run ID durably before work begins. An interrupted run
+  // consumes its ID and can never be mistaken for a completed run or reused.
+  const runId = await withLock(repoRoot, async () => {
+    const reservedRunId = await nextRunId(repoRoot);
+    const eventId = await nextEventId(repoRoot);
+    await appendLedger(repoRoot, {
+      v: 1, id: eventId, ts: nowIso(),
+      type: 'verify_started',
+      run_id: reservedRunId,
+      task: taskId,
+      base_commit: baseCommit,
+      head_commit: head,
+    });
+    return reservedRunId;
+  });
 
   // Create worktree (P0-9)
   const wtPath = await createWorktree(repoRoot, taskId, runId, head);
