@@ -14,12 +14,12 @@
 import { describe, it, expect } from 'vitest';
 import { mkdir, writeFile, readFile, access, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { createRepo, runWarrantline, gitSync } from '../helpers.js';
+import { createRepo, runTorchpass, gitSync } from '../helpers.js';
 
 async function enabledRepo(prefix: string): Promise<string> {
   const repo = await createRepo(prefix);
-  runWarrantline(['harness', 'enable'], repo);
-  runWarrantline(['harness', 'init'], repo); // writes targets.yaml, target specs, defaults
+  runTorchpass(['harness', 'enable'], repo);
+  runTorchpass(['harness', 'init'], repo); // writes targets.yaml, target specs, defaults
   // The fixture repo carries pointer-block AGENTS.md/CLAUDE.md from wrrntline init.
   // First build would (correctly) conflict on them; simulate an owner who has
   // already resolved that so these tests exercise H2 mechanics, not S3.
@@ -55,7 +55,7 @@ async function pathExists(p: string): Promise<boolean> {
 describe('harness build — dry-run and diff write nothing', () => {
   it('dry-run lists writes and creates no files, no manifest', async () => {
     const repo = await enabledRepo('h2-dryrun-');
-    const r = runWarrantline(['harness', 'build', '--dry-run'], repo);
+    const r = runTorchpass(['harness', 'build', '--dry-run'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('dry-run — nothing written');
     expect(r.stdout).toContain('Would write:');
@@ -65,7 +65,7 @@ describe('harness build — dry-run and diff write nothing', () => {
     expect(await pathExists(path.join(repo, 'AGENTS.md'))).toBe(false);
     expect(await pathExists(path.join(repo, '.baton/harness/.generated.json'))).toBe(false);
     // diff is the same plan, same verb
-    const d = runWarrantline(['harness', 'diff'], repo);
+    const d = runTorchpass(['harness', 'diff'], repo);
     expect(d.code).toBe(0);
     expect(d.stdout).toContain('Would write:');
     expect(await pathExists(path.join(repo, 'AGENTS.md'))).toBe(false);
@@ -75,7 +75,7 @@ describe('harness build — dry-run and diff write nothing', () => {
 describe('harness build — codex target (S2)', () => {
   it('emits AGENTS.md with rules + handoff protocol, skills, config.toml with env names only', async () => {
     const repo = await enabledRepo('h2-codex-');
-    const r = runWarrantline(['harness', 'build', '--target', 'codex'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('Written:');
     expect(r.stdout).toContain('TRUST REQUIRED (codex)');
@@ -107,7 +107,7 @@ describe('harness build — codex target (S2)', () => {
     expect(manifest.files['AGENTS.md'].source).toBe('.baton/harness/rules.md');
 
     // second build: everything unchanged, no trust spam
-    const r2 = runWarrantline(['harness', 'build', '--target', 'codex'], repo);
+    const r2 = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(r2.code).toBe(0);
     expect(r2.stdout).toContain('Unchanged (already up to date)');
     expect(r2.stdout).not.toContain('Would write:');
@@ -116,7 +116,7 @@ describe('harness build — codex target (S2)', () => {
 
   it('claude target emits CLAUDE.md, .claude/skills, .claude/commands and .mcp.json (H5 env names)', async () => {
     const repo = await enabledRepo('h2-claude-');
-    const r = runWarrantline(['harness', 'build', '--target', 'claude'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'claude'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('TRUST REQUIRED (claude)');
 
@@ -134,7 +134,7 @@ describe('harness build — codex target (S2)', () => {
 
   it('build --target all covers both targets', async () => {
     const repo = await enabledRepo('h2-all-');
-    const r = runWarrantline(['harness', 'build', '--target', 'all'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'all'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('AGENTS.md');
     expect(r.stdout).toContain('CLAUDE.md');
@@ -146,11 +146,11 @@ describe('harness build — codex target (S2)', () => {
 describe('harness build — conflicts (S3) and pre-existing files (H8)', () => {
   it('hand-edited generated file: build writes .proposed, original untouched', async () => {
     const repo = await enabledRepo('h2-conflict-');
-    runWarrantline(['harness', 'build', '--target', 'codex'], repo);
+    runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     const tampered = 'AGENTS.md\n\nHand-edited by a human.\n';
     await writeFile(path.join(repo, 'AGENTS.md'), tampered);
 
-    const r = runWarrantline(['harness', 'build', '--target', 'codex'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('CONFLICTS');
     expect(r.stdout).toContain('AGENTS.md -> AGENTS.md.proposed');
@@ -162,7 +162,7 @@ describe('harness build — conflicts (S3) and pre-existing files (H8)', () => {
     const proposedContent = await readFile(path.join(repo, 'AGENTS.md.proposed'), 'utf8');
     await writeFile(path.join(repo, 'AGENTS.md'), proposedContent);
     await rm(path.join(repo, 'AGENTS.md.proposed'));
-    const r2 = runWarrantline(['harness', 'build', '--target', 'codex'], repo);
+    const r2 = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(r2.code).toBe(0);
     expect(r2.stdout).not.toContain('CONFLICTS');
   });
@@ -170,7 +170,7 @@ describe('harness build — conflicts (S3) and pre-existing files (H8)', () => {
   it('pre-existing untracked target file is never overwritten (H8)', async () => {
     const repo = await enabledRepo('h2-preexist-');
     await writeFile(path.join(repo, 'AGENTS.md'), '# My own AGENTS.md\n');
-    const r = runWarrantline(['harness', 'build', '--target', 'codex'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('CONFLICTS');
     expect(await readFile(path.join(repo, 'AGENTS.md'), 'utf8')).toBe('# My own AGENTS.md\n');
@@ -192,7 +192,7 @@ describe('harness build — secret scan (S5, T6)', () => {
       '',
     ].join('\n'));
     const before = gitSync('git status --porcelain', repo);
-    const r = runWarrantline(['harness', 'build', '--target', 'codex'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(r.code).toBe(5);
     expect(r.stdout).toContain('SECRET SCAN FAILED');
     expect(r.stdout).toMatch(/\.codex\/config\.toml:\d+ \[[a-z_]+\]/);
@@ -205,14 +205,14 @@ describe('harness build — secret scan (S5, T6)', () => {
 describe('harness clean (H8)', () => {
   it('removes only manifest-tracked unmodified files; keeps hand-edited + canonical', async () => {
     const repo = await enabledRepo('h2-clean-');
-    runWarrantline(['harness', 'build', '--target', 'codex'], repo);
+    runTorchpass(['harness', 'build', '--target', 'codex'], repo);
 
     // owner edits a generated file after generation
     await writeFile(path.join(repo, '.codex/config.toml'), '# hand-edited\n');
     // canonical file that must NEVER be cleaned
     const canonicalRules = await readFile(path.join(repo, '.baton/harness/rules.md'), 'utf8');
 
-    const r = runWarrantline(['harness', 'clean'], repo);
+    const r = runTorchpass(['harness', 'clean'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('- AGENTS.md');                  // removed
     expect(r.stdout).toContain('.agents/skills/deploy/SKILL.md'); // removed
@@ -225,7 +225,7 @@ describe('harness clean (H8)', () => {
     expect(await readFile(path.join(repo, '.codex/config.toml'), 'utf8')).toBe('# hand-edited\n');
 
     // manifest pruned; second clean is a no-op
-    const r2 = runWarrantline(['harness', 'clean'], repo);
+    const r2 = runTorchpass(['harness', 'clean'], repo);
     expect(r2.stdout).toContain('KEPT');
     const manifest = JSON.parse(await readFile(path.join(repo, '.baton/harness/.generated.json'), 'utf8'));
     expect(manifest.files['AGENTS.md']).toBeUndefined();
@@ -234,7 +234,7 @@ describe('harness clean (H8)', () => {
 
   it('clean requires the flag', async () => {
     const repo = await createRepo('h2-cleanoff-');
-    const r = runWarrantline(['harness', 'clean'], repo);
+    const r = runTorchpass(['harness', 'clean'], repo);
     expect(r.code).toBe(4);
     expect(r.stderr).toContain('harness_adapter flag is OFF');
   });
@@ -244,7 +244,7 @@ describe('harness build — aborts on broken canonical', () => {
   it('invalid tools.yaml schema aborts the build with the problem listed', async () => {
     const repo = await enabledRepo('h2-broken-');
     await writeFile(path.join(repo, '.baton/harness/tools.yaml'), 'baton_version: 2\nservers: {}\n');
-    const r = runWarrantline(['harness', 'build', '--target', 'codex'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'codex'], repo);
     expect(r.code).toBe(2);
     expect(r.stdout).toContain('Problems (build aborted)');
     expect(r.stdout).toContain('tools.yaml');
