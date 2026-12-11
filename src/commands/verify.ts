@@ -38,7 +38,7 @@ async function loadPolicyFromBase(repoRoot: string, baseBranch: string): Promise
 }
 
 async function findWorkerBranch(repoRoot: string, taskId: string): Promise<string | null> {
-  // Find branches matching wrrntline/<taskId>-* (legacy baton/<taskId>-* from
+  // Find branches matching wrrntline/<taskId>-* (legacy torchpass/<taskId>-* and baton/<taskId>-* from
   // before the v1.4.0 rename is still auto-detected for in-flight repos).
   const r = await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/'], { cwd: repoRoot });
   if (r.exitCode !== 0) return null;
