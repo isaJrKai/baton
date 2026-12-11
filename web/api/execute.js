@@ -49,6 +49,7 @@ export default async function handler(req, res) {
   if (typeof body === "string") {
     try { body = JSON.parse(body); } catch { return send(res, 400, { error: "Invalid JSON." }); }
   }
+
   const command = typeof body?.command === "string" ? body.command.trim() : "";
   const branch = body?.branch;
   if (!command || command.length > MAX_COMMAND_LENGTH || command.includes("\u0000")) {
@@ -79,39 +80,57 @@ export default async function handler(req, res) {
         setupOutput: "Dependency setup failed (exit " + install.exitCode + ").\n" + setupOutput,
         stdout: "",
         stderr: "",
+        gitStatus: "",
         diff: "",
       });
     }
 
-    // Dependencies are installed. Disable all outbound network before running
-    // any user-supplied shell command.
+    // Install dependencies while the registry is reachable, then cut off all
+    // outbound network before executing the submitted shell command.
     await sandbox.update({ networkPolicy: "deny-all" });
 
     const result = await sandbox.runCommand({
-      cmd: "timeout",
-      args: ["24s", "bash", "-lc", command],
+      cmd: "bash",
+      args: [
+        "-lc",
+        "ulimit -u 64 || true; ulimit -f 20000 || true; ulimit -t 20 || true; exec timeout 22s bash -lc \"$1\"",
+        "wrrntline-runner",
+        command,
+      ],
       cwd: "/vercel/sandbox",
     });
     const stdout = clip(await result.stdout());
     const stderr = clip(await result.stderr());
-    const statusResult = await sandbox.runCommand({\n      cmd: "git",\n      args: ["status", "--short", "--untracked-files=all"],\n      cwd: "/vercel/sandbox",\n    });\n    const gitStatus = clip(await statusResult.stdout());\n    const diffResult = await sandbox.runCommand({
+
+    const statusResult = await sandbox.runCommand({
+      cmd: "git",
+      args: ["status", "--short", "--untracked-files=all"],
+      cwd: "/vercel/sandbox",
+    });
+    const gitStatus = clip(await statusResult.stdout());
+
+    const diffResult = await sandbox.runCommand({
       cmd: "git",
       args: ["diff", "--no-ext-diff", "--"],
       cwd: "/vercel/sandbox",
     });
     const diff = clip(await diffResult.stdout());
+
     return send(res, 200, {
       exitCode: result.exitCode,
       setupOutput: "Dependencies installed. Network disabled for command execution.",
       stdout,
       stderr,
+      gitStatus,
       diff,
     });
   } catch (error) {
-    return send(res, 500, { error: "Sandbox execution failed: " + String(error?.message || error).slice(0, 500) });
+    return send(res, 500, {
+      error: "Sandbox execution failed: " + String(error?.message || error).slice(0, 500),
+    });
   } finally {
     if (sandbox) {
-      try { await sandbox.stop(); } catch { /* best-effort cleanup; do not mask the run result */ }
+      try { await sandbox.stop(); } catch { /* best-effort cleanup */ }
     }
   }
 }
