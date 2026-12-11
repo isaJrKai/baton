@@ -1,11 +1,11 @@
 // Phase H (H5) — risk routing + verification records (§7).
 //
-// Models differ in how reliably they handle risky code, so Torchpass tags each
+// Models differ in how reliably they handle risky code, so Warrantline tags each
 // task with a risk level and requires extra evidence before HIGH-risk work
 // can be marked done:
 //
 //   high   → tests pass AND a DIFFERENT model reviewed the diff AND a
-//            verification record exists (torchpass accept enforces this)
+//            verification record exists (wrrntline accept enforces this)
 //   medium → tests pass + verification record recommended (advisory)
 //   low    → tests pass (if any)
 //
@@ -107,7 +107,7 @@ export interface RoutingAdvice {
 
 /**
  * Advisory routing note for a task's risk level (v1: advisory for medium/low;
- * high additionally gated by torchpass accept).
+ * high additionally gated by wrrntline accept).
  */
 export function routingAdvice(risk: 'high' | 'medium' | 'low' | undefined, models: ModelsConfig | null): RoutingAdvice {
   const lines: string[] = [];
@@ -122,7 +122,7 @@ export function routingAdvice(risk: 'high' | 'medium' | 'low' | undefined, model
     lines.push(`tier ${tier} is empty — OWNER-DECISION: fill models.yaml tiers (§7)`);
   }
   if (risk === 'high') {
-    lines.push(`high-risk: torchpass accept refuses "done" without a verification record (tests pass + cross-model review) in ${VERIFICATIONS_DIR}/<T-id>.json`);
+    lines.push(`high-risk: wrrntline accept refuses "done" without a verification record (tests pass + cross-model review) in ${VERIFICATIONS_DIR}/<T-id>.json`);
   }
   return { lines };
 }
