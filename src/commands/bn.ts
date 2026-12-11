@@ -1,6 +1,6 @@
-// torchpass bn (T-0013): Baton Notation commands. `bn check` is read-only —
+// wrrntline bn (T-0013): Baton Notation commands. `bn check` is read-only —
 // it parses, validates and lints a BN file and writes nothing (constitution
-// B1: no second store; only Torchpass writes results, and this writes none).
+// B1: no second store; only Warrantline writes results, and this writes none).
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { parse } from '../lang/parser.js';
