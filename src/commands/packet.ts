@@ -1,5 +1,5 @@
-// torchpass packet command. Spec §5.4, §5.5.
-// torchpass packet <T-id> [--budget N] [--include-files] [--out <path>]
+// wrrntline packet command. Spec §5.4, §5.5.
+// wrrntline packet <T-id> [--budget N] [--include-files] [--out <path>]
 // Compiles the packet, secret-scans it, writes to stdout or file.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -86,7 +86,7 @@ export async function packet(
     .filter(e => e.type === 'task_locked' && e.task === taskId)
     .sort((a, b) => a.ts.localeCompare(b.ts));
   if (lockedEvents.length === 0) {
-    const err = new Error(`task ${taskId} is not locked. Run: torchpass task ready ${taskId}`);
+    const err = new Error(`task ${taskId} is not locked. Run: wrrntline task ready ${taskId}`);
     (err as Error & { exitCode?: number }).exitCode = 4;
     throw err;
   }
@@ -98,7 +98,7 @@ export async function packet(
   }
   const currentHash = sha256Sync(taskText);
   if (lastLock.hash !== currentHash) {
-    const err = new Error(`task file changed since lock: locked ${lastLock.hash.slice(0, 12)}, current ${currentHash.slice(0, 12)}. Run: torchpass task unlock ${taskId} --reason "checks changed", then re-ready.`);
+    const err = new Error(`task file changed since lock: locked ${lastLock.hash.slice(0, 12)}, current ${currentHash.slice(0, 12)}. Run: wrrntline task unlock ${taskId} --reason "checks changed", then re-ready.`);
     (err as Error & { exitCode?: number }).exitCode = 4;
     throw err;
   }
