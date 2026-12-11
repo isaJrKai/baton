@@ -45,7 +45,7 @@ export interface CheckContext {
 // not referee files, but changes to them are violations unless the task's
 // diff_scope allow list names them explicitly (v1.3.2 decision — the old
 // comment claimed they "should never trip scope", which the code never did).
-// Note dist/ is committed in this very repo, so torchpass-on-torchpass tasks touching
+// Note dist/ is committed in this very repo, so wrrntline-on-wrrntline tasks touching
 // dist/** need an explicit allow entry.
 const ALWAYS_DENIED = [
   '.baton/**',
