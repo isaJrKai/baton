@@ -1,6 +1,6 @@
-# Contributing to Torchpass
+# Contributing to Warrantline
 
-Torchpass is built to be consumed by AI coding agents and the humans who
+Warrantline is built to be consumed by AI coding agents and the humans who
 audit them. The contributing rules exist to keep that trust model intact.
 Read `docs/security-model.md` before your first change — it explains *why*
 these rules look the way they do.
@@ -8,7 +8,7 @@ these rules look the way they do.
 ## Development setup
 
 ```bash
-git clone https://github.com/isaJrKai/baton.git && cd baton
+git clone https://github.com/isaJrKai/warrantline.git && cd baton
 npm install          # installs dev deps; prepare hook builds dist/
 npm test             # typecheck + full suite (408 tests as of v1.6.0)
 npm run lint         # eslint, --max-warnings 0
@@ -40,14 +40,14 @@ Node >= 20 (CI matrix: Ubuntu/macOS/Windows x Node 20/22/24).
 
 ## The worker loop (how changes land)
 
-Torchpass development dogfoods Torchpass:
+Warrantline development dogfoods Warrantline:
 
 ```
-torchpass task new → task ready → torchpass packet
+wrrntline task new → task ready → wrrntline packet
   (hand the packet to an AI worker; worker branches, codes, reports)
-torchpass report check → torchpass verify → torchpass accept
+wrrntline report check → wrrntline verify → wrrntline accept
   (verify runs the locked checks locally on a real checkout)
-torchpass merge   (or reject / escalate)
+wrrntline merge   (or reject / escalate)
 ```
 
 Human-authored changes are welcome too — but a change that alters verdicts,
