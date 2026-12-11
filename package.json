@@ -1,19 +1,19 @@
 {
-  "name": "torchpass",
+  "name": "wrrntline",
   "version": "1.8.0",
   "description": "Repo-native continuity and verification kit for AI-assisted development",
   "type": "module",
   "bin": {
-    "torchpass": "dist/cli.js"
+    "wrrntline": "dist/cli.js"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/isaJrKai/baton.git"
+    "url": "git+https://github.com/isaJrKai/warrantline.git"
   },
   "bugs": {
-    "url": "https://github.com/isaJrKai/baton/issues"
+    "url": "https://github.com/isaJrKai/warrantline/issues"
   },
-  "homepage": "https://github.com/isaJrKai/baton#readme",
+  "homepage": "https://github.com/isaJrKai/warrantline#readme",
   "author": {
     "name": "isaJrKai"
   },
@@ -26,7 +26,7 @@
     "mcp",
     "ledger",
     "tamper-evident",
-    "torchpass",
+    "wrrntline",
     "ai-assisted-development"
   ],
   "scripts": {
@@ -40,7 +40,7 @@
     "guard:network": "node scripts/guard-network.js",
     "guard:cycles": "node scripts/guard-cycles.js",
     "guard:architecture": "node scripts/guard-architecture.js",
-    "sbom": "npm sbom --sbom-format spdx > torchpass.spdx.json && echo wrote torchpass.spdx.json",
+    "sbom": "npm sbom --sbom-format spdx > wrrntline.spdx.json && echo wrote wrrntline.spdx.json",
     "preflight": "npm run typecheck && npm run lint && npm run guard:network && npm run guard:cycles && npm run guard:architecture && npm run build && vitest run --coverage",
     "prepare": "npm run build"
   },
