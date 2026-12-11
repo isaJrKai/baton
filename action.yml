@@ -2,7 +2,7 @@ name: 'Warrantline Verify'
 description: >
   Run `wrrntline verify` for a task inside CI. Verifies a worker's claims against
   the mechanical checks defined in the task (tests, diff scope, greps, secrets,
-  report match) and appends a baton:ci status summary to the job step summary.
+  report match) and appends a warrantline:ci status summary to the job step summary.
 branding:
   icon: 'check-circle'
   color: 'purple'
@@ -104,7 +104,7 @@ runs:
           wrrntline verify "$WARRANTLINE_TASK_ID"
         fi
 
-    - name: Append baton:ci summary
+    - name: Append warrantline:ci summary
       if: always()
       shell: bash
       run: |
