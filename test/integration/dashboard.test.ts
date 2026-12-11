@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { createRepo, runWarrantline } from '../helpers.js';
+import { createRepo, runTorchpass } from '../helpers.js';
 import { dashboardHtml } from '../../src/commands/dashboard-html.js';
 
 let repoDir: string;
@@ -29,7 +29,7 @@ describe('wrrntline dashboard export', () => {
   });
 
   it('registers and runs the dashboard CLI command', () => {
-    const result = runWarrantline(['dashboard'], repoDir);
+    const result = runTorchpass(['dashboard'], repoDir);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('Warrantline dashboard generated.');
     expect(result.stdout).toContain(path.join('.baton', 'dashboard.html'));
