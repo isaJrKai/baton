@@ -1,4 +1,4 @@
-// torchpass verify command. Spec §6.4.
+// wrrntline verify command. Spec §6.4.
 // P0-7: missing report = fail (not skip)
 // P0-9: worktree path wt-<taskId>-<runId>-<pid>
 // P0-13: strength shown in verdict table
@@ -38,11 +38,11 @@ async function loadPolicyFromBase(repoRoot: string, baseBranch: string): Promise
 }
 
 async function findWorkerBranch(repoRoot: string, taskId: string): Promise<string | null> {
-  // Find branches matching torchpass/<taskId>-* (legacy baton/<taskId>-* from
+  // Find branches matching wrrntline/<taskId>-* (legacy baton/<taskId>-* from
   // before the v1.4.0 rename is still auto-detected for in-flight repos).
   const r = await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/'], { cwd: repoRoot });
   if (r.exitCode !== 0) return null;
-  const prefixes = [`torchpass/${taskId}-`, `baton/${taskId}-`];
+  const prefixes = [`wrrntline/${taskId}-`, `torchpass/${taskId}-`, `baton/${taskId}-`];
   const matches = r.stdout.split('\n').filter(b => prefixes.some(p => b.startsWith(p)));
   if (matches.length === 0) return null;
   if (matches.length > 1) return null;  // ambiguous — caller must use --branch
@@ -152,7 +152,7 @@ export async function verify(
     .filter(e => e.type === 'task_locked' && e.task === taskId)
     .sort((a, b) => a.ts.localeCompare(b.ts));
   if (lockedEvents.length === 0) {
-    const err = new Error(`task ${taskId} is not locked. Run: torchpass task ready ${taskId}`);
+    const err = new Error(`task ${taskId} is not locked. Run: wrrntline task ready ${taskId}`);
     (err as Error & { exitCode?: number }).exitCode = 4;
     throw err;
   }
@@ -188,10 +188,10 @@ export async function verify(
     branch = opts.branch;
     head = await getCommitSha(repoRoot, opts.branch);
   } else {
-    // Find single branch matching torchpass/<taskId>-*
+    // Find single branch matching wrrntline/<taskId>-*
     const found = await findWorkerBranch(repoRoot, taskId);
     if (!found) {
-      const err = new Error(`could not find single branch matching torchpass/${taskId}-* (or legacy baton/${taskId}-*). Use --branch <name> or --head <sha>.`);
+      const err = new Error(`could not find single branch matching wrrntline/${taskId}-* (or legacy torchpass/${taskId}-* / baton/${taskId}-*). Use --branch <name> or --head <sha>.`);
       (err as Error & { exitCode?: number }).exitCode = 4;
       throw err;
     }
@@ -423,9 +423,9 @@ export function formatVerdictTable(result: VerifyResult): string {
 
   // Next action hint (reviewer §14.5)
   if (result.verdict === 'all_pass') {
-    lines.push(`Next: torchpass accept ${result.taskId}`);
+    lines.push(`Next: wrrntline accept ${result.taskId}`);
   } else if (result.verdict === 'has_failures') {
-    lines.push(`Next: fix and re-verify, or torchpass reject ${result.taskId} --reason "..."`);
+    lines.push(`Next: fix and re-verify, or wrrntline reject ${result.taskId} --reason "..."`);
   } else {
     lines.push(`Next: re-run with --yes to acknowledge cmd checks`);
   }
