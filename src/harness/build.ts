@@ -99,7 +99,7 @@ export async function harnessBuild(
   problems.push(...canonical.problems);
   if (problems.length > 0 || canonical.filesPresent.length === 0) {
     return emptyResult(opts, {
-      problems: problems.length > 0 ? problems : ['.baton/harness/ is empty — run: torchpass harness init'],
+      problems: problems.length > 0 ? problems : ['.baton/harness/ is empty — run: wrrntline harness init'],
     });
   }
 
@@ -281,19 +281,19 @@ function buildTrustSteps(targets: TargetTool[], actions: FileAction[], dryRun: b
   if (!actions.some(a => a.action === 'write')) return [];
   const steps: string[] = [];
   if (targets.includes('claude')) {
-    steps.push('TRUST REQUIRED (claude): review the generated files (CLAUDE.md, .claude/**, .mcp.json) and approve them in Claude Code if prompted. Torchpass never edits trust settings.');
+    steps.push('TRUST REQUIRED (claude): review the generated files (CLAUDE.md, .claude/**, .mcp.json) and approve them in Claude Code if prompted. Warrantline never edits trust settings.');
   }
   if (targets.includes('codex')) {
-    steps.push('TRUST REQUIRED (codex): review AGENTS.md and .codex/config.toml; Codex loads project-local config only when the session is trusted. Torchpass never edits trust settings.');
+    steps.push('TRUST REQUIRED (codex): review AGENTS.md and .codex/config.toml; Codex loads project-local config only when the session is trusted. Warrantline never edits trust settings.');
   }
   if (targets.includes('gemini')) {
-    steps.push('TRUST REQUIRED (gemini): review GEMINI.md, .gemini/** (commands, settings.json) before running Gemini CLI in this repo. Torchpass never edits trust settings.');
+    steps.push('TRUST REQUIRED (gemini): review GEMINI.md, .gemini/** (commands, settings.json) before running Gemini CLI in this repo. Warrantline never edits trust settings.');
   }
   if (targets.includes('cursor')) {
-    steps.push('TRUST REQUIRED (cursor): review .cursor/** (rules, commands, mcp.json) before opening the repo in Cursor. Torchpass never edits trust settings.');
+    steps.push('TRUST REQUIRED (cursor): review .cursor/** (rules, commands, mcp.json) before opening the repo in Cursor. Warrantline never edits trust settings.');
   }
   if (targets.includes('glm')) {
-    steps.push('TRUST REQUIRED (glm): review AGENTS.md, .agents/** and .mcp.json as consumed by your GLM harness adapter. Torchpass never edits trust settings.');
+    steps.push('TRUST REQUIRED (glm): review AGENTS.md, .agents/** and .mcp.json as consumed by your GLM harness adapter. Warrantline never edits trust settings.');
   }
   return steps;
 }
