@@ -142,7 +142,7 @@ jobs:
         with:
           node-version: 22
       - name: Install wrrntline
-        run: npm install -g github:isaJrKai/warrantline#v1.3.0
+        run: npm install -g github:isaJrKai/warrantline#v1.8.1
       - name: Warrantline gate
         run: wrrntline gate
 `;
