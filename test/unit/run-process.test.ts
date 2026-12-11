@@ -20,7 +20,7 @@ describe('run() environment sandbox (v1.3.2 P1)', () => {
     const home = r.stdout.trim();
     expect(home).not.toBe(process.env.HOME);
     expect(home.startsWith(os.tmpdir())).toBe(true);
-    expect(path.basename(home)).toMatch(/^torchpass-run-/);
+    expect(path.basename(home)).toMatch(/^wrrntline-run-/);
   });
 
   it('TMPDIR / TEMP / USERPROFILE all point at the same per-run dir', async () => {

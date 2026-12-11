@@ -223,13 +223,13 @@ describe('v1.3 orchestrator core', () => {
     // done should now be satisfied (only task, accepted; doctor clean)
     const d = runTorchpass(['done'], repoDir);
     expect(d.code).toBe(0);
-    expect(d.stdout).toContain('TORCHPASS: DONE');
+    expect(d.stdout).toContain('WARRANTLINE: DONE');
   });
 
   it('done fails G1 on a fresh repo (no tasks defined, exit 1)', () => {
     const d = runTorchpass(['done'], repoDir);
     expect(d.code).toBe(1);
-    expect(d.stdout).toContain('TORCHPASS: NOT DONE');
+    expect(d.stdout).toContain('WARRANTLINE: NOT DONE');
     expect(d.stdout).toContain('G1');
   });
 });

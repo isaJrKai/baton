@@ -106,7 +106,7 @@ describe('Stage 4: torchpass status --html', () => {
     expect(result.code).toBe(0);
 
     const html = await readFile(path.join(repoDir, '.baton/status.html'), 'utf8');
-    expect(html).toContain('Torchpass Status');
+    expect(html).toContain('Warrantline Status');
     expect(html).toContain('No tasks');
     expect(html).toContain('No claims');
     expect(html).toContain('No events');
@@ -117,6 +117,6 @@ describe('Stage 4: torchpass status --html', () => {
     expect(result.code).toBe(0);
 
     const html = await readFile(path.join(repoDir, 'custom-status.html'), 'utf8');
-    expect(html).toContain('Torchpass Status');
+    expect(html).toContain('Warrantline Status');
   });
 });
