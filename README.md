@@ -177,12 +177,12 @@ The real-client parity protocol, model identity, evidence requirements and adver
 `.github/workflows/verify.yml` (this repo) is a working example. In another repo:
 
 ```yaml
-- uses: isaJrKai/warrantline@v1.7.0
+- uses: isaJrKai/warrantline@v1.8.1
   with:
     task-id: T-0001
     wrrntline-source: github        # or npm once published
     wrrntline-repo: isaJrKai/warrantline
-    wrrntline-ref: v1.7.0
+    wrrntline-ref: v1.8.1
 ```
 
 It runs `wrrntline doctor`, then `wrrntline verify` for the task at the PR head, and appends a `baton:ci` Markdown summary to the step summary. A failing check fails the job — verified claims, not vibes, gate the PR.
