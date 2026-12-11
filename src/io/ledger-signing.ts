@@ -9,7 +9,7 @@ import {
   verify,
   type KeyObject,
 } from 'node:crypto';
-import { constants as fsConstants } from 'node:fs';
+import { constants as fsConstants, existsSync } from 'node:fs';
 import {
   chmod,
   lstat,
@@ -57,10 +57,15 @@ function configRoot(): string {
   const direct = process.env.WRRNTLINE_CONFIG_DIR || process.env.TORCHPASS_CONFIG_DIR;
   if (direct) return path.resolve(direct);
   if (process.platform === 'win32') {
-    return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Wrrntline');
+    const roaming = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+    const current = path.join(roaming, 'Wrrntline');
+    const legacy = path.join(roaming, 'Torchpass');
+    return existsSync(current) || !existsSync(legacy) ? current : legacy;
   }
   const xdg = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
-  return path.join(xdg, 'wrrntline');
+  const current = path.join(xdg, 'wrrntline');
+  const legacy = path.join(xdg, 'torchpass');
+  return existsSync(current) || !existsSync(legacy) ? current : legacy;
 }
 
 function keyPaths(): { keys: string; trusted: string; privateKey: string } {
