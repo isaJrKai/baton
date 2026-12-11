@@ -1,12 +1,12 @@
 // Phase H — harness_adapter feature flag.
 //
 // The whole phase (H1–H6) sits behind a flag, OFF until the owner enables it
-// (addendum §0.2, §11). Torchpass has no policy-level flag system, and policy.yml
+// (addendum §0.2, §11). Warrantline has no policy-level flag system, and policy.yml
 // is hash-locked per task — so the flag is a marker file:
 //
 //   .baton/harness/enabled
 //
-// `torchpass harness enable` (owner action) creates it. Every other harness
+// `wrrntline harness enable` (owner action) creates it. Every other harness
 // command exits 4 while the marker is absent. Tests write/remove the marker
 // directly. Nothing is auto-enabled, ever (§11).
 
@@ -48,11 +48,11 @@ export async function harnessEnabled(repoRoot: string): Promise<boolean> {
   }
 }
 
-/** Exit-code 4 error for "flag is off" (consistent with other Torchpass 4xx). */
+/** Exit-code 4 error for "flag is off" (consistent with other Warrantline 4xx). */
 export function flagOffError(): Error {
   const err = new Error(
     `harness_adapter flag is OFF. Nothing is written, ever, while the flag is off. ` +
-    `To enable for this repo: torchpass harness enable (creates ${HARNESS_ENABLED_MARKER})`,
+    `To enable for this repo: wrrntline harness enable (creates ${HARNESS_ENABLED_MARKER})`,
   );
   (err as Error & { exitCode?: number }).exitCode = 4;
   return err;
