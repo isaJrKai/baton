@@ -1,6 +1,6 @@
 # Security Policy
 
-Torchpass is a verification tool for AI-generated work. Its entire value is
+Warrantline is a verification tool for AI-generated work. Its entire value is
 trustworthiness, so security reports are treated as highest-priority work.
 
 ## Supported versions
@@ -47,7 +47,7 @@ Include, where possible:
 - Compromise of the host machine, git remote, or CI runner (documented trust
   boundary — see `docs/security-model.md`).
 - Vulnerabilities in dependencies that `npm audit` / Dependabot / CodeQL
-  already track; still welcome as private reports if they have Torchpass-
+  already track; still welcome as private reports if they have Warrantline-
   specific impact.
 
 ## Response targets (best effort, no SLA contract)
