@@ -29,7 +29,7 @@ inputs:
   wrrntline-repo:
     description: 'owner/repo when installing from github'
     required: false
-    default: 'isaJrKai/baton'
+    default: 'isaJrKai/warrantline'
   wrrntline-ref:
     description: 'git ref when installing from github'
     required: false
