@@ -19,7 +19,7 @@ Warrantline is distributed as a local-first CLI. The dashboard is generated on t
    - Workflow filename: `publish.yml`
    - Environment: leave blank (the workflow does not use a GitHub environment).
    - Permit staged publishing. Do not grant direct publishing unless there is a separate reason to bypass the staging review.
-4. Merge the release-preparation change to `main`, then create and push the matching tag `v1.8.0` from a commit reachable from `main`.
+4. Merge the release-preparation change to `main`, then create and push the matching tag `v1.8.1` from a commit reachable from `main`.
 5. GitHub Actions validates the tag/version, ancestry, lockfile install, full preflight, package contents and an installed CLI smoke test. It then runs `npm stage publish` using short-lived OIDC credentials.
 6. Review the staged package and approve it with npm 2FA. The staged workflow intentionally does not make a public release without that maintainer approval.
 
