@@ -4,22 +4,24 @@ Warrantline is distributed as a local-first CLI. The dashboard is generated on t
 
 ## Release path
 
-1. Confirm that the unscoped npm name `wrrntline` is available or already belongs to the publishing account.
-2. npm requires a package record to exist before its Trusted Publisher can be configured. If `wrrntline` is not yet registered to the account, perform a one-time staged bootstrap from the checked-out release using an authenticated maintainer session:
+1. Confirm that the unscoped npm name `wrrntline` is available and that npm will accept it (including its punctuation-similarity rules). Do not publish until this is confirmed.
+2. The first public version must establish the package record before npm can attach a Trusted Publisher. From the reviewed release checkout, run the full preflight and build, then publish the initial `1.8.1` release interactively with the maintainer's npm account and 2FA:
    ```bash
    npm install --global "npm@^11.15.0"
    npm login
-   npm stage publish
+   npm ci
+   npm run preflight
+   npm publish --access public
    ```
-   Inspect and approve that staged first version with npm 2FA. Do not use an unknown third-party package under the same name.
-3. In npm package settings, configure a GitHub Actions trusted publisher:
+   Complete the npm 2FA challenge when prompted. This one-time bootstrap is the only direct publish; do not put an npm write token in GitHub Actions.
+3. In npm package settings for `wrrntline`, configure a GitHub Actions trusted publisher:
    - npm package: `wrrntline`
    - GitHub owner/user: `isaJrKai`
    - Repository: `warrantline`
    - Workflow filename: `publish.yml`
    - Environment: leave blank (the workflow does not use a GitHub environment).
    - Permit staged publishing. Do not grant direct publishing unless there is a separate reason to bypass the staging review.
-4. Merge the release-preparation change to `main`, then create and push the matching tag `v1.8.1` from a commit reachable from `main`.
+4. For every subsequent release, increment the package version and changelog, merge the explicitly marked release commit to `main`, then create and push the matching tag (for example, `v1.8.2`) from a commit reachable from `main`.
 5. GitHub Actions validates the tag/version, ancestry, lockfile install, full preflight, package contents and an installed CLI smoke test. It then runs `npm stage publish` using short-lived OIDC credentials.
 6. Review the staged package and approve it with npm 2FA. The staged workflow intentionally does not make a public release without that maintainer approval.
 
