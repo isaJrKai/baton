@@ -1,6 +1,6 @@
-name: 'Torchpass Verify'
+name: 'Warrantline Verify'
 description: >
-  Run `torchpass verify` for a task inside CI. Verifies a worker's claims against
+  Run `wrrntline verify` for a task inside CI. Verifies a worker's claims against
   the mechanical checks defined in the task (tests, diff scope, greps, secrets,
   report match) and appends a baton:ci status summary to the job step summary.
 branding:
@@ -9,7 +9,7 @@ branding:
 
 inputs:
   task-id:
-    description: 'Torchpass task ID to verify, e.g. T-0001'
+    description: 'Warrantline task ID to verify, e.g. T-0001'
     required: true
   base-branch:
     description: 'Base branch to verify against (default: taken from .baton/policy.yml)'
@@ -18,24 +18,24 @@ inputs:
   head:
     description: 'Head commit SHA to verify (default: the PR head when available)'
     required: false
-  torchpass-source:
-    description: 'Where to install torchpass from: npm or github'
+  wrrntline-source:
+    description: 'Where to install wrrntline from: npm or github'
     required: false
     default: 'npm'
-  torchpass-version:
-    description: 'torchpass version when installing from npm (default: latest)'
+  wrrntline-version:
+    description: 'wrrntline version when installing from npm (default: latest)'
     required: false
     default: 'latest'
-  torchpass-repo:
+  wrrntline-repo:
     description: 'owner/repo when installing from github'
     required: false
     default: 'isaJrKai/baton'
-  torchpass-ref:
+  wrrntline-ref:
     description: 'git ref when installing from github'
     required: false
     default: 'main'
   run-doctor:
-    description: 'Also run `torchpass doctor` (structural integrity, exit 3 on errors)'
+    description: 'Also run `wrrntline doctor` (structural integrity, exit 3 on errors)'
     required: false
     default: 'true'
 
@@ -52,61 +52,61 @@ runs:
       with:
         node-version: 20
 
-    - name: Install torchpass
+    - name: Install wrrntline
       shell: bash
       env:
-        TORCHPASS_SOURCE: ${{ inputs.torchpass-source }}
-        TORCHPASS_VERSION: ${{ inputs.torchpass-version }}
-        TORCHPASS_REPO: ${{ inputs.torchpass-repo }}
-        TORCHPASS_REF: ${{ inputs.torchpass-ref }}
+        WARRANTLINE_SOURCE: ${{ inputs.wrrntline-source }}
+        WARRANTLINE_VERSION: ${{ inputs.wrrntline-version }}
+        WARRANTLINE_REPO: ${{ inputs.wrrntline-repo }}
+        WARRANTLINE_REF: ${{ inputs.wrrntline-ref }}
       run: |
         set -euo pipefail
-        case "$TORCHPASS_SOURCE" in
+        case "$WARRANTLINE_SOURCE" in
           github)
-            if [[ -z "$TORCHPASS_REPO" || -z "$TORCHPASS_REF" ]]; then
-              echo "::error::torchpass-repo and torchpass-ref are required for GitHub installs"
+            if [[ -z "$WARRANTLINE_REPO" || -z "$WARRANTLINE_REF" ]]; then
+              echo "::error::wrrntline-repo and wrrntline-ref are required for GitHub installs"
               exit 2
             fi
-            npm install --global "github:$TORCHPASS_REPO#$TORCHPASS_REF"
+            npm install --global "github:$WARRANTLINE_REPO#$WARRANTLINE_REF"
             ;;
           npm)
-            if [[ -z "$TORCHPASS_VERSION" ]]; then
-              echo "::error::torchpass-version must not be empty"
+            if [[ -z "$WARRANTLINE_VERSION" ]]; then
+              echo "::error::wrrntline-version must not be empty"
               exit 2
             fi
-            npm install --global "torchpass@$TORCHPASS_VERSION"
+            npm install --global "wrrntline@$WARRANTLINE_VERSION"
             ;;
           *)
-            echo "::error::torchpass-source must be 'npm' or 'github'"
+            echo "::error::wrrntline-source must be 'npm' or 'github'"
             exit 2
             ;;
         esac
-        torchpass --version
+        wrrntline --version
 
-    - name: Run torchpass doctor
+    - name: Run wrrntline doctor
       if: ${{ inputs.run-doctor == 'true' }}
       shell: bash
-      run: torchpass doctor
+      run: wrrntline doctor
 
-    - name: Run torchpass verify
+    - name: Run wrrntline verify
       shell: bash
       env:
-        TORCHPASS_TASK_ID: ${{ inputs.task-id }}
-        TORCHPASS_HEAD: ${{ inputs.head }}
+        WARRANTLINE_TASK_ID: ${{ inputs.task-id }}
+        WARRANTLINE_HEAD: ${{ inputs.head }}
       run: |
         # Prefer an explicit head input; fall back to the PR head commit.
-        if [ -z "$TORCHPASS_HEAD" ] && [ -n "${{ github.event.pull_request.head.sha }}" ]; then
-          TORCHPASS_HEAD="${{ github.event.pull_request.head.sha }}"
+        if [ -z "$WARRANTLINE_HEAD" ] && [ -n "${{ github.event.pull_request.head.sha }}" ]; then
+          WARRANTLINE_HEAD="${{ github.event.pull_request.head.sha }}"
         fi
-        if [ -n "$TORCHPASS_HEAD" ]; then
-          torchpass verify "$TORCHPASS_TASK_ID" --head "$TORCHPASS_HEAD"
+        if [ -n "$WARRANTLINE_HEAD" ]; then
+          wrrntline verify "$WARRANTLINE_TASK_ID" --head "$WARRANTLINE_HEAD"
         else
-          torchpass verify "$TORCHPASS_TASK_ID"
+          wrrntline verify "$WARRANTLINE_TASK_ID"
         fi
 
     - name: Append baton:ci summary
       if: always()
       shell: bash
       run: |
-        echo "# Torchpass status" >> "$GITHUB_STEP_SUMMARY"
-        torchpass status --ci >> "$GITHUB_STEP_SUMMARY" || true
+        echo "# Warrantline status" >> "$GITHUB_STEP_SUMMARY"
+        wrrntline status --ci >> "$GITHUB_STEP_SUMMARY" || true
