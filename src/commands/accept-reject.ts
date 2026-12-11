@@ -130,10 +130,10 @@ export async function accept(
     let branchMoved = false;
     let movedTip: string | null = null;
     try {
-      const listR = await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/wrrntline/'], { cwd: repoRoot });
+      const listR = await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/'], { cwd: repoRoot });
       if (listR.exitCode === 0) {
-        const prefix = `wrrntline/${taskId}-`;
-        const branches = listR.stdout.split('\n').map(b => b.trim()).filter(b => b.startsWith(prefix));
+        const prefixes = [`wrrntline/${taskId}-`, `torchpass/${taskId}-`, `baton/${taskId}-`];
+        const branches = listR.stdout.split('\n').map(b => b.trim()).filter(b => prefixes.some(prefix => b.startsWith(prefix)));
         for (const br of branches) {
           const tipR = await git(['rev-parse', '--verify', `${br}^{commit}`], { cwd: repoRoot });
           if (tipR.exitCode !== 0) continue;
@@ -171,7 +171,7 @@ export async function accept(
     // above; kept as defense in depth for wrrntline/* branches checked out right now.)
     try {
       const curBranch = (await git(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: repoRoot })).stdout.trim();
-      if (curBranch.startsWith('wrrntline/') && curBranch !== 'HEAD') {
+      if ((curBranch.startsWith('wrrntline/') || curBranch.startsWith('torchpass/') || curBranch.startsWith('baton/')) && curBranch !== 'HEAD') {
         const tip = (await git(['rev-parse', '--verify', 'HEAD'], { cwd: repoRoot })).stdout.trim();
         if (tip && tip !== commit) {
           const ancestor = await git(['merge-base', '--is-ancestor', commit, tip], { cwd: repoRoot });
