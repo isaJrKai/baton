@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.1 — Warrantline rebrand
+
+Renamed the distributable package and executable to `wrrntline`, updated CLI and MCP product identity, and aligned repository/release documentation. Existing `.baton/` project data remains unchanged for backward compatibility.
+
+
 ## 1.8.0 — Enterprise trust-boundary hardening
 
 **Concurrency and ledger integrity:** Lease acquisition is atomic under the repository lock, releases are bound to exact lease IDs, verification run IDs are reserved durably before work begins, and signed-ledger divergence fails closed with a manual reconciliation path.
