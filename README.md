@@ -177,11 +177,11 @@ The real-client parity protocol, model identity, evidence requirements and adver
 `.github/workflows/verify.yml` (this repo) is a working example. In another repo:
 
 ```yaml
-- uses: isaJrKai/baton@v1.7.0
+- uses: isaJrKai/warrantline@v1.7.0
   with:
     task-id: T-0001
     wrrntline-source: github        # or npm once published
-    wrrntline-repo: isaJrKai/baton
+    wrrntline-repo: isaJrKai/warrantline
     wrrntline-ref: v1.7.0
 ```
 
