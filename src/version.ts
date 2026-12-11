@@ -11,3 +11,5 @@ if (typeof manifest.version !== 'string' || manifest.version.length === 0) {
 }
 
 export const WARRANTLINE_VERSION = manifest.version;
+/** @deprecated Use WARRANTLINE_VERSION. */
+export const TORCHPASS_VERSION = WARRANTLINE_VERSION;
