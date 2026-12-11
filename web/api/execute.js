@@ -102,6 +102,21 @@ export default async function handler(req, res) {
     const stdout = clip(await result.stdout());
     const stderr = clip(await result.stderr());
 
+    // Include new source files in the review diff, but never surface common
+    // secret/key files created by a submitted command.
+    try {
+      await sandbox.runCommand({
+        cmd: "git",
+        args: [
+          "add", "-N", "--", ".",
+          ":(exclude).env", ":(exclude).env.*",
+          ":(exclude)**/.env", ":(exclude)**/.env.*",
+          ":(exclude)**/*.pem", ":(exclude)**/*.key",
+        ],
+        cwd: "/vercel/sandbox",
+      });
+    } catch { /* tracked-file diff is still available */ }
+
     const statusResult = await sandbox.runCommand({
       cmd: "git",
       args: ["status", "--short", "--untracked-files=all"],
@@ -111,7 +126,7 @@ export default async function handler(req, res) {
 
     const diffResult = await sandbox.runCommand({
       cmd: "git",
-      args: ["diff", "--no-ext-diff", "--"],
+      args: ["diff", "--no-ext-diff", "--", ".", ":(exclude)**/.env*", ":(exclude)**/*.pem", ":(exclude)**/*.key"],
       cwd: "/vercel/sandbox",
     });
     const diff = clip(await diffResult.stdout());
