@@ -60,7 +60,7 @@ untrusted worker code on a developer workstation.
 
 ## 4. What verify actually does (the integrity loop)
 
-1. Resolves the worker branch (`wrrntline/<TASK_ID>-*`; legacy `baton/<TASK_ID>-*`
+1. Resolves the worker branch (`wrrntline/<TASK_ID>-*`; legacy `torchpass/<TASK_ID>-*` and `baton/<TASK_ID>-*`
    from before v1.4.0 is auto-detected for in-flight repos).
 2. Creates an isolated worktree (`.baton/tmp/wt-<taskId>-<runId>-<pid>`).
 3. Runs the task's **locked** checks: command allowlist enforced, output
@@ -80,7 +80,7 @@ untrusted worker code on a developer workstation.
   excluding its own `prev_hash`), deterministic key order.
 - `wrrntline ledger keygen` creates an Ed25519 keypair. The private key is
   stored outside the repository under the user's Warrantline OS config directory
-  (or the explicit `WRRNTLINE_CONFIG_DIR (legacy TORCHPASS_CONFIG_DIR remains supported)` override) with mode 0600 on POSIX.
+  (or the explicit `WRRNTLINE_CONFIG_DIR` (legacy `TORCHPASS_CONFIG_DIR` remains supported) override) with mode 0600 on POSIX.
   The private key is never written to the repository or ledger.
 - After key generation, all subsequent sanctioned writes are signed. Each
   signature covers the complete event, including its event ID, timestamp and
