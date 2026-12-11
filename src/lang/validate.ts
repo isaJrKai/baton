@@ -90,7 +90,7 @@ export function validate(
     if (block.kind === 'task' && typeof v.id === 'string') {
       if (ctx.lockedTaskIds?.includes(v.id)) {
         errors.push(bnError('E_LOCKED', block.line, 1,
-          `${v.id} is locked. Unlock it first with 'torchpass task unlock ${v.id} --reason ...'`));
+          `${v.id} is locked. Unlock it first with 'wrrntline task unlock ${v.id} --reason ...'`));
       } else if (ctx.taskIds.includes(v.id) || seenTaskIds.has(v.id)) {
         errors.push(bnError('E_ID_IN_USE', block.line, 1,
           `${v.id} is already used by another task`));
