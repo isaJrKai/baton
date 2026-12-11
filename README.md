@@ -185,7 +185,7 @@ The real-client parity protocol, model identity, evidence requirements and adver
     wrrntline-ref: v1.8.1
 ```
 
-It runs `wrrntline doctor`, then `wrrntline verify` for the task at the PR head, and appends a `baton:ci` Markdown summary to the step summary. A failing check fails the job — verified claims, not vibes, gate the PR.
+It runs `wrrntline doctor`, then `wrrntline verify` for the task at the PR head, and appends a `warrantline:ci` Markdown summary to the step summary. A failing check fails the job — verified claims, not vibes, gate the PR.
 
 ## Trust model
 
