@@ -94,7 +94,7 @@ export default async function handler(req, res) {
     });
     const stdout = clip(await result.stdout());
     const stderr = clip(await result.stderr());
-    const diffResult = await sandbox.runCommand({
+    const statusResult = await sandbox.runCommand({\n      cmd: "git",\n      args: ["status", "--short", "--untracked-files=all"],\n      cwd: "/vercel/sandbox",\n    });\n    const gitStatus = clip(await statusResult.stdout());\n    const diffResult = await sandbox.runCommand({
       cmd: "git",
       args: ["diff", "--no-ext-diff", "--"],
       cwd: "/vercel/sandbox",
