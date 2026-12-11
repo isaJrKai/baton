@@ -1,4 +1,4 @@
-// torchpass mcp — Stage 5 (Reach): Model Context Protocol server.
+// wrrntline mcp — Stage 5 (Reach): Model Context Protocol server.
 // Spec §5/§15: the MCP server consumes the same ledger, schemas, and CLI core.
 // Transport: stdio, newline-delimited JSON-RPC 2.0 (per MCP spec). No SDK dependency.
 //
@@ -23,9 +23,9 @@ import { computeGrowth, formatGrowthText } from '../commands/growth.js';
 import { gate } from '../commands/gate.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { TORCHPASS_VERSION } from '../version.js';
+import { WARRANTLINE_VERSION } from '../version.js';
 
-const SERVER_VERSION = TORCHPASS_VERSION;
+const SERVER_VERSION = WARRANTLINE_VERSION;
 const DEFAULT_PROTOCOL_VERSION = '2025-06-18';
 
 interface JsonRpcRequest {
@@ -45,7 +45,7 @@ interface ToolDef {
 const TOOLS: ToolDef[] = [
   {
     name: 'list_tasks',
-    description: 'List Torchpass tasks with their derived status. Optional filter by status (draft, ready, assigned, in_review, needs_work, blocked, done, rejected).',
+    description: 'List Warrantline tasks with their derived status. Optional filter by status (draft, ready, assigned, in_review, needs_work, blocked, done, rejected).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -185,9 +185,9 @@ const TOOLS: ToolDef[] = [
           r.blockedByDeps.length > 0 ? `waiting on deps: ${r.blockedByDeps.map(b => `${b.id}(needs ${b.unmet.join(',')})`).join(', ')}` : '',
           r.blockedByConflict.length > 0 ? `area conflicts: ${r.blockedByConflict.map(b => b.id).join(', ')}` : '',
         ].filter(Boolean).join('; ');
-        return reasons ? `No eligible task right now. ${reasons}` : 'No eligible task right now. No tasks are ready — run: torchpass task ready <T-id>';
+        return reasons ? `No eligible task right now. ${reasons}` : 'No eligible task right now. No tasks are ready — run: wrrntline task ready <T-id>';
       }
-      return `NEXT: ${r.pick.id}  ${r.pick.title}\ntouches: ${r.pick.touches.join(', ')}\n\nIssue packet: torchpass packet ${r.pick.id}`;
+      return `NEXT: ${r.pick.id}  ${r.pick.title}\ntouches: ${r.pick.touches.join(', ')}\n\nIssue packet: wrrntline packet ${r.pick.id}`;
     },
   },
   {
@@ -196,9 +196,9 @@ const TOOLS: ToolDef[] = [
     inputSchema: { type: 'object', properties: {} },
     handler: async (_args, repoRoot) => {
       const r = await done(repoRoot);
-      if (r.done) return 'TORCHPASS: DONE. All gates passed.';
+      if (r.done) return 'WARRANTLINE: DONE. All gates passed.';
       const failed = r.gates.filter(g => !g.pass);
-      return 'TORCHPASS: NOT DONE.\n' + failed.map(g => `FAIL ${g.id} ${g.label}: ${g.detail}`).join('\n');
+      return 'WARRANTLINE: NOT DONE.\n' + failed.map(g => `FAIL ${g.id} ${g.label}: ${g.detail}`).join('\n');
     },
   },
   {
@@ -271,7 +271,7 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        strict_done: { type: 'boolean', description: 'also require all torchpass done gates to pass' },
+        strict_done: { type: 'boolean', description: 'also require all wrrntline done gates to pass' },
       },
       additionalProperties: false,
     },
@@ -366,7 +366,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
           result: {
             protocolVersion: DEFAULT_PROTOCOL_VERSION,
             capabilities: { tools: {} },
-            serverInfo: { name: 'torchpass', version: SERVER_VERSION },
+            serverInfo: { name: 'wrrntline', version: SERVER_VERSION },
           },
         });
         return;
