@@ -1,4 +1,4 @@
-// torchpass doctor command. Spec §7.3a.
+// wrrntline doctor command. Spec §7.3a.
 // Structural integrity only — never stale or conflicts.
 // Errors (exit 3): unparseable files, duplicate IDs, ledger parse failures,
 //   truncated ledger line, non-increasing IDs, locked hash mismatch,
@@ -43,14 +43,14 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
   const hasSignedHistory = events.some(e => Object.prototype.hasOwnProperty.call(e, 'signature'));
   const ledgerRepairHint = hasSignedHistory
     ? 'Signed ledger history cannot be rewritten by doctor --fix; restore authentic signed events or reconcile the merge without rewriting signed entries'
-    : 'Run: torchpass doctor --fix (renumbers events, remaps claim/run IDs, and rebuilds the hash chain)';
+    : 'Run: wrrntline doctor --fix (renumbers events, remaps claim/run IDs, and rebuilds the hash chain)';
   if (malformed.length > 0) {
     for (const m of malformed) {
       findings.push({
         level: 'error',
         code: 'E_LEDGER_MALFORMED',
         message: `ledger.jsonl:${m.line}: malformed JSON`,
-        fix: 'Edit or remove the malformed line. Run: torchpass doctor --fix (not implemented)',
+        fix: 'Edit or remove the malformed line. Run: wrrntline doctor --fix (not implemented)',
       });
     }
   }
@@ -126,7 +126,7 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
       code: issue.code,
       message: issue.message,
       fix: issue.code === 'E_LEDGER_UNTRUSTED_KEY'
-        ? 'Obtain the signer public key out of band, then run: torchpass ledger trust <public-key-file>'
+        ? 'Obtain the signer public key out of band, then run: wrrntline ledger trust <public-key-file>'
         : 'Do not edit signed ledger history; restore the authentic event or recover the trusted signing key',
     });
   }
@@ -134,7 +134,7 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
     findings.push({
       level: 'warning',
       code: 'W_LEDGER_UNSIGNED',
-      message: 'ledger has no Ed25519 signatures; run torchpass ledger keygen to sign future events (existing history will remain unsigned)',
+      message: 'ledger has no Ed25519 signatures; run wrrntline ledger keygen to sign future events (existing history will remain unsigned)',
     });
   }
   if (signatureReport.signedEvents > 0 && signatureReport.unsignedLegacyEvents > 0) {
@@ -221,7 +221,7 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
           level: 'error',
           code: 'E_LOCK_HASH_MISMATCH',
           message: `task ${taskId}: locked hash ${t.lockedHash.slice(0, 12)} does not match ${baseBranch} content ${currentHash.slice(0, 12)}`,
-          fix: `torchpass task unlock ${taskId} --reason "locked task content changed"`,
+          fix: `wrrntline task unlock ${taskId} --reason "locked task content changed"`,
         });
       }
     } catch {
@@ -229,12 +229,12 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
         level: 'error',
         code: 'E_LOCK_HASH_MISMATCH',
         message: `task ${taskId}: locked but not found or unreadable on ${baseBranch}`,
-        fix: `torchpass task unlock ${taskId} --reason "not on base"`,
+        fix: `wrrntline task unlock ${taskId} --reason "not on base"`,
       });
     }
   }
 
-  // 6. Check Torchpass-owned worktrees. A manifest with a recent timestamp
+  // 6. Check Warrantline-owned worktrees. A manifest with a recent timestamp
   // or live creator PID is active; old/dead or unowned worktrees are reported.
   // Startup cleanup has already removed eligible stale entries where safe.
   try {
@@ -282,7 +282,7 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
           findings.push({
             level: 'error',
             code: 'E_STALE_WORKTREE',
-            message: `stale or unowned Torchpass worktree: ${wtPath}`,
+            message: `stale or unowned Warrantline worktree: ${wtPath}`,
             fix: 'inspect the ownership manifest, then remove with: git worktree remove --force ' + wtPath,
           });
         }
@@ -468,7 +468,7 @@ export async function doctorFix(repoRoot: string): Promise<DoctorFixResult> {
     renumbered_events: renumbered,
     remapped_claims: remappedClaims,
     remapped_runs: remappedRuns,
-    reason: 'post-merge ID repair: union merge of diverged branches (torchpass doctor --fix)',
+    reason: 'post-merge ID repair: union merge of diverged branches (wrrntline doctor --fix)',
   };
   out.push(repaired);
 
