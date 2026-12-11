@@ -67,10 +67,10 @@ jobs:
               exit 1
             fi
             echo "::notice::Recovering the unpublished tag after the prior preflight failed before package staging."
-            git tag --force -a "${release_tag}" "${GITHUB_SHA}" -m "TorchPass ${release_tag}"
+            git tag --force -a "${release_tag}" "${GITHUB_SHA}" -m "Warrantline ${release_tag}"
             git push --force origin "refs/tags/${release_tag}"
           elif [[ -z "${existing_commit}" ]]; then
-            git tag -a "${release_tag}" "${GITHUB_SHA}" -m "TorchPass ${release_tag}"
+            git tag -a "${release_tag}" "${GITHUB_SHA}" -m "Warrantline ${release_tag}"
             git push origin "refs/tags/${release_tag}"
           else
             echo "::notice::Release tag ${release_tag} already points to this exact commit."
