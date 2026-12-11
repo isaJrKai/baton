@@ -1,4 +1,4 @@
-// Phase H (H1) — integration: torchpass harness enable / init / report via the CLI.
+// Phase H (H1) — integration: wrrntline harness enable / init / report via the CLI.
 //
 // Gates exercised:
 //   - harness_adapter flag default OFF: every harness command except `enable`
@@ -11,12 +11,12 @@ import { describe, it, expect } from 'vitest';
 import { mkdtemp, mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createRepo, runTorchpass, gitSync } from '../helpers.js';
+import { createRepo, runWarrantline, gitSync } from '../helpers.js';
 
 /** Build a repo with a realistic Claude Code setup to import. */
 async function makeRepoWithClaudeSetup(): Promise<string> {
   const repo = await createRepo('harness-init-');
-  runTorchpass(['harness', 'enable'], repo); // flag ON before init
+  runWarrantline(['harness', 'enable'], repo); // flag ON before init
   await mkdir(path.join(repo, '.claude', 'skills', 'deploy'), { recursive: true });
   await mkdir(path.join(repo, '.claude', 'commands'), { recursive: true });
   await mkdir(path.join(repo, '.claude', 'agents'), { recursive: true });
@@ -59,24 +59,24 @@ describe('harness flag gate (default OFF)', () => {
   it('harness init exits 4 and writes nothing while the flag is off', async () => {
     const repo = await createRepo('harness-flagoff-');
     const before = gitSync('git status --porcelain', repo);
-    const r = runTorchpass(['harness', 'init'], repo);
+    const r = runWarrantline(['harness', 'init'], repo);
     expect(r.code).toBe(4);
     expect(r.stderr).toContain('harness_adapter flag is OFF');
-    expect(r.stderr).toContain('torchpass harness enable');
+    expect(r.stderr).toContain('wrrntline harness enable');
     const after = gitSync('git status --porcelain', repo);
     expect(after).toBe(before); // zero writes, zero git noise
   });
 
   it('harness report exits 4 while the flag is off', async () => {
     const repo = await createRepo('harness-flagoff2-');
-    const r = runTorchpass(['harness', 'report'], repo);
+    const r = runWarrantline(['harness', 'report'], repo);
     expect(r.code).toBe(4);
     expect(r.stderr).toContain('harness_adapter flag is OFF');
   });
 
   it('harness enable does NOT require the flag (it is the owner bootstrap)', async () => {
     const repo = await createRepo('harness-enable-');
-    const r = runTorchpass(['harness', 'enable'], repo);
+    const r = runWarrantline(['harness', 'enable'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('harness_adapter is now ON');
     expect(r.stdout).toContain('.baton/harness/enabled');
@@ -87,7 +87,7 @@ describe('harness flag gate (default OFF)', () => {
     // enable never touches tool folders
     expect(gitSync('git status --porcelain', repo)).not.toContain('.claude/');
     // idempotent
-    const r2 = runTorchpass(['harness', 'enable'], repo);
+    const r2 = runWarrantline(['harness', 'enable'], repo);
     expect(r2.code).toBe(0);
     expect(r2.stdout).toContain('already ON');
     expect(r2.stdout).not.toContain('.baton/harness/enabled'); // not re-created
@@ -97,7 +97,7 @@ describe('harness flag gate (default OFF)', () => {
 describe('harness init (T1 import)', () => {
   it('imports a Claude setup: report counts, canonical files, tool folders untouched', async () => {
     const repo = await makeRepoWithClaudeSetup();
-    const r = runTorchpass(['harness', 'init'], repo);
+    const r = runWarrantline(['harness', 'init'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('source: claude-code');
     expect(r.stdout).toContain('CLAUDE.md, .claude/skills/, .claude/commands/, .claude/agents/, .claude/settings.json, .mcp.json');
@@ -139,11 +139,11 @@ describe('harness init (T1 import)', () => {
 
   it('second init never overwrites hand-edited canonical files (H8)', async () => {
     const repo = await makeRepoWithClaudeSetup();
-    expect(runTorchpass(['harness', 'init'], repo).code).toBe(0);
+    expect(runWarrantline(['harness', 'init'], repo).code).toBe(0);
     // owner hand-edits rules.md
     const handEdited = '# My rules\n\n- Hand-written rule stays. [#critical]\n';
     await writeFile(path.join(repo, '.baton/harness/rules.md'), handEdited);
-    const r2 = runTorchpass(['harness', 'init'], repo);
+    const r2 = runWarrantline(['harness', 'init'], repo);
     expect(r2.code).toBe(0);
     expect(r2.stdout).toContain('rules.md (kept your version)');
     expect(await readFile(path.join(repo, '.baton/harness/rules.md'), 'utf8')).toBe(handEdited);
@@ -151,23 +151,23 @@ describe('harness init (T1 import)', () => {
 
   it('harness report re-renders the saved report; fails cleanly when absent', async () => {
     const repo = await createRepo('harness-report-');
-    runTorchpass(['harness', 'enable'], repo);
-    const missing = runTorchpass(['harness', 'report'], repo);
+    runWarrantline(['harness', 'enable'], repo);
+    const missing = runWarrantline(['harness', 'report'], repo);
     expect(missing.code).toBe(2);
     expect(missing.stderr).toContain('no report yet');
 
-    runTorchpass(['harness', 'init'], repo);
-    const r = runTorchpass(['harness', 'report'], repo);
+    runWarrantline(['harness', 'init'], repo);
+    const r = runWarrantline(['harness', 'report'], repo);
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain('Torchpass harness translation report');
+    expect(r.stdout).toContain('Warrantline harness translation report');
     expect(r.stdout).toContain('portable:');
     expect(r.stdout).toContain('Items:');
   });
 
   it('empty repo init writes scaffold + owner-only report', async () => {
     const repo = await createRepo('harness-empty-');
-    runTorchpass(['harness', 'enable'], repo);
-    const r = runTorchpass(['harness', 'init'], repo);
+    runWarrantline(['harness', 'enable'], repo);
+    const r = runWarrantline(['harness', 'init'], repo);
     expect(r.code).toBe(0);
     // the fixture's CLAUDE.md is pointer-block only — NOT a Claude setup
     expect(r.stdout).toContain('(no Claude Code setup found');
@@ -182,10 +182,10 @@ describe('harness init (T1 import)', () => {
 
   it('harness dirs are git-visible but the marker file list is stable across re-init', async () => {
     const repo = await makeRepoWithClaudeSetup();
-    runTorchpass(['harness', 'enable'], repo);
-    runTorchpass(['harness', 'init'], repo);
+    runWarrantline(['harness', 'enable'], repo);
+    runWarrantline(['harness', 'init'], repo);
     const first = (await readdir(path.join(repo, '.baton/harness'))).sort().join(',');
-    runTorchpass(['harness', 'init'], repo);
+    runWarrantline(['harness', 'init'], repo);
     const second = (await readdir(path.join(repo, '.baton/harness'))).sort().join(',');
     expect(second).toBe(first); // init does not accumulate junk
   });
