@@ -19,12 +19,12 @@
 import { describe, it, expect } from 'vitest';
 import { mkdir, writeFile, readFile, access, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { createRepo, runWarrantline } from '../helpers.js';
+import { createRepo, runTorchpass } from '../helpers.js';
 
 async function enabledRepo(prefix: string): Promise<string> {
   const repo = await createRepo(prefix);
-  runWarrantline(['harness', 'enable'], repo);
-  runWarrantline(['harness', 'init'], repo);
+  runTorchpass(['harness', 'enable'], repo);
+  runTorchpass(['harness', 'init'], repo);
   // The fixture repo carries pointer-block AGENTS.md/CLAUDE.md from torchpass
   // init; remove so builds exercise emission, not S3 conflicts.
   await rm(path.join(repo, 'AGENTS.md'));
@@ -92,7 +92,7 @@ describe('harness init scaffolds extended target specs (S-ext-1)', () => {
 describe('harness build — gemini target (S-ext-2)', () => {
   it('emits GEMINI.md + commands + settings.json from spec data; weaknesses reported', async () => {
     const repo = await enabledRepo('h6-gemini-');
-    const r = runWarrantline(['harness', 'build', '--target', 'gemini'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'gemini'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('Written:');
     expect(r.stdout).toContain('GEMINI.md');
@@ -127,7 +127,7 @@ describe('harness build — gemini target (S-ext-2)', () => {
 describe('harness build — cursor target (S-ext-2)', () => {
   it('emits .cursor rules (.mdc alwaysApply) + commands + mcp.json; weaknesses reported', async () => {
     const repo = await enabledRepo('h6-cursor-');
-    const r = runWarrantline(['harness', 'build', '--target', 'cursor'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'cursor'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('Written:');
     expect(r.stdout).toContain('.cursor/rules/wrrntline.mdc');
@@ -156,7 +156,7 @@ describe('harness build — cursor target (S-ext-2)', () => {
 describe('harness build — glm target (S-ext-2)', () => {
   it('emits AGENTS.md + skills mirror + .mcp.json from spec data; weaknesses reported', async () => {
     const repo = await enabledRepo('h6-glm-');
-    const r = runWarrantline(['harness', 'build', '--target', 'glm'], repo);
+    const r = runTorchpass(['harness', 'build', '--target', 'glm'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('Written:');
     expect(r.stdout).toContain('AGENTS.md');
@@ -191,7 +191,7 @@ describe('harness build — cross-target path collisions (S-ext-3)', () => {
       'require_parity: true',
       '',
     ].join('\n'));
-    const r = runWarrantline(['harness', 'build'], repo);
+    const r = runTorchpass(['harness', 'build'], repo);
     expect(r.code).toBe(0);
     expect(r.stdout).not.toContain('Problems');
     expect(r.stdout).toContain('AGENTS.md');
@@ -215,7 +215,7 @@ describe('harness build — cross-target path collisions (S-ext-3)', () => {
       'require_parity: true',
       '',
     ].join('\n'));
-    const r = runWarrantline(['harness', 'build'], repo);
+    const r = runTorchpass(['harness', 'build'], repo);
     expect(r.code).toBe(2);
     expect(r.stdout).toContain('Problems');
     expect(r.stdout).toContain('AGENTS.md');
@@ -238,7 +238,7 @@ describe('harness verify covers extended targets (S-ext-4)', () => {
       'require_parity: true',
       '',
     ].join('\n'));
-    const status = runWarrantline(['harness', 'verify'], repo);
+    const status = runTorchpass(['harness', 'verify'], repo);
     expect(status.code).toBe(1); // experimental rows are loud
     expect(status.stdout).toContain('gemini');
     expect(status.stdout).toContain('EXPERIMENTAL');
@@ -247,7 +247,7 @@ describe('harness verify covers extended targets (S-ext-4)', () => {
     await mkdir(path.join(repo, 'project-memory/model-evidence'), { recursive: true });
     await writeFile(path.join(repo, 'project-memory/model-evidence/gemini-run.md'),
       '# Sanitized Gemini parity run\\n\\nP1-P5 exercised in the integration fixture.\\n');
-    const rec = runWarrantline([
+    const rec = runTorchpass([
       'harness', 'verify', '--target', 'gemini',
       '--model-id', 'test-provider/gemini-model-v1',
       '--evidence', 'project-memory/model-evidence/gemini-run.md',
