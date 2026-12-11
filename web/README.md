@@ -19,7 +19,7 @@ Set `WARRANTLINE_CONSOLE_TOKEN` as a sensitive Vercel environment variable for P
 - Dependency installation is time-limited and can reach only `registry.npmjs.org`.
 - The network is switched to `deny-all` before the submitted command runs.
 - Commands run without sudo and have a hard timeout.
-- The endpoint returns stdout, stderr, exit code and the tracked working-tree diff.
+- The endpoint returns stdout, stderr, exit code, Git status (including new files), and the tracked-file diff. New files are listed in status but their contents are not included in the diff.
 - It does not commit, push, merge, deploy, or access GitHub/Vercel credentials.
 - The sandbox is stopped after the request, including on failure.
 
