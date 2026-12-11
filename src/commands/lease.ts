@@ -1,4 +1,4 @@
-// v1.3.0 — torchpass lease: area leases for deterministic multi-worker dispatch.
+// v1.3.0 — wrrntline lease: area leases for deterministic multi-worker dispatch.
 //
 // The orchestrator's job is scheduling, not judgment. Leases are the
 // scheduling primitive: a worker (or the orchestrator on its behalf) takes an
@@ -83,7 +83,7 @@ export async function leaseTake(
     for (const current of active) {
       if (current.task === taskId) {
         const err = new Error(
-          `task ${taskId} already holds an active lease (worker: ${current.worker}, expires ${current.expiresAt}). Release it first: torchpass lease release ${taskId} --reason "re-take"`
+          `task ${taskId} already holds an active lease (worker: ${current.worker}, expires ${current.expiresAt}). Release it first: wrrntline lease release ${taskId} --reason "re-take"`
         );
         (err as Error & { exitCode?: number }).exitCode = 5;
         throw err;
