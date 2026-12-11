@@ -62,7 +62,7 @@ jobs:
           fi
 
           if [[ -n "${existing_commit}" && "${existing_commit}" != "${GITHUB_SHA}" ]]; then
-            if [[ "${RELEASE_COMMIT_MESSAGE}" != "release(wrrntline): retag v1.8.0 after failed preflight" ]]; then
+            if [[ "${RELEASE_COMMIT_MESSAGE}" != "release(wrrntline): retag v1.8.1 after failed preflight" ]]; then
               echo "::error::Release tag ${release_tag} already points to a different commit; refusing to move it."
               exit 1
             fi
