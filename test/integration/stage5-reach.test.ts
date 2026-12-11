@@ -206,7 +206,7 @@ describe('v1.3.0: torchpass done (computable completion)', () => {
 
 // ---------- gate ----------
 
-describe('v1.3.0: torchpass gate (CI gate)', () => {
+describe('v1.3.0: wrrntline gate (CI gate)', () => {
   let repoDir: string;
 
   beforeEach(async () => {
@@ -219,7 +219,7 @@ describe('v1.3.0: torchpass gate (CI gate)', () => {
   it('passes on a clean fresh repo', () => {
     const r = runTorchpass(['gate'], repoDir);
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain('TORCHPASS GATE: PASS');
+    expect(r.stdout).toContain('WARRANTLINE GATE: PASS');
     expect(r.stdout).toContain('doctor');
     expect(r.stdout).toContain('stale');
     expect(r.stdout).toContain('conflicts');
@@ -229,20 +229,20 @@ describe('v1.3.0: torchpass gate (CI gate)', () => {
   it('--init writes the GitHub workflow and never overwrites', async () => {
     const r = runTorchpass(['gate', '--init'], repoDir);
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain('Wrote .github/workflows/torchpass-gate.yml');
+    expect(r.stdout).toContain('Wrote .github/workflows/wrrntline-gate.yml');
 
     const workflow = await import('node:fs/promises').then(fs =>
-      fs.readFile(path.join(repoDir, '.github/workflows/torchpass-gate.yml'), 'utf8'));
-    expect(workflow).toContain('Torchpass Gate');
-    expect(workflow).toContain('torchpass gate');
+      fs.readFile(path.join(repoDir, '.github/workflows/wrrntline-gate.yml'), 'utf8'));
+    expect(workflow).toContain('Warrantline Gate');
+    expect(workflow).toContain('wrrntline gate');
 
     // Second run must not overwrite (simulate user edit)
     await import('node:fs/promises').then(fs =>
-      fs.writeFile(path.join(repoDir, '.github/workflows/torchpass-gate.yml'), '# user edit\n'));
+      fs.writeFile(path.join(repoDir, '.github/workflows/wrrntline-gate.yml'), '# user edit\n'));
     const r2 = runTorchpass(['gate', '--init'], repoDir);
     expect(r2.stdout).toContain('already exists');
     const after = await import('node:fs/promises').then(fs =>
-      fs.readFile(path.join(repoDir, '.github/workflows/torchpass-gate.yml'), 'utf8'));
+      fs.readFile(path.join(repoDir, '.github/workflows/wrrntline-gate.yml'), 'utf8'));
     expect(after).toBe('# user edit\n');
   });
 

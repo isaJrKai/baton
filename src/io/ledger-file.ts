@@ -24,7 +24,7 @@ function ledgerFile(repoRoot: string): string {
  * v1.3.2 P3: computed hash of a ledger event — sha256 over its canonical JSON
  * EXCLUDING prev_hash (so verification can recompute it for any entry).
  * Key order is the object's insertion order, which is deterministic for events
- * written by torchpass and preserved by JSON.parse.
+ * written by wrrntline and preserved by JSON.parse.
  */
 export function eventHash(event: LedgerEvent): string {
   const { prev_hash: _ignored, ...rest } = event as LedgerEvent & { prev_hash?: string };
@@ -50,14 +50,14 @@ function assertLedgerWritable(
   if (malformed.length > 0) {
     throw new Error(
       'existing ledger contains malformed line ' + malformed[0]!.line +
-      '; run torchpass doctor and preserve the original ledger before appending',
+      '; run wrrntline doctor and preserve the original ledger before appending',
     );
   }
   const brokenEvent = findLedgerChainBreak(events);
   if (brokenEvent) {
     throw new Error(
       'existing ledger hash chain is broken at ' + brokenEvent +
-      '; run torchpass doctor and reconcile the history before appending',
+      '; run wrrntline doctor and reconcile the history before appending',
     );
   }
 }
@@ -71,7 +71,7 @@ export function ledgerPath(repoRoot: string): string {
 
 /**
  * Rewrite the entire ledger atomically (tmp + rename + fsync). Used only by
- * `torchpass doctor --fix` after a union merge renumbers event IDs. Caller must
+ * `wrrntline doctor --fix` after a union merge renumbers event IDs. Caller must
  * hold the lock (withLock) across the whole read-modify-write transaction.
  * v1.3.2 P3: rebuilds the prev_hash chain over the rewritten sequence.
  */
@@ -120,7 +120,7 @@ export async function rewriteLedger(repoRoot: string, events: LedgerEvent[]): Pr
  */
 export async function appendLedger(repoRoot: string, event: LedgerEvent): Promise<void> {
   if (Object.prototype.hasOwnProperty.call(event, 'signature')) {
-    throw new Error('ledger event signatures are assigned by Torchpass and cannot be supplied by a caller');
+    throw new Error('ledger event signatures are assigned by Warrantline and cannot be supplied by a caller');
   }
   await mkdir(path.dirname(ledgerFile(repoRoot)), { recursive: true });
   await withLock(repoRoot, async () => {
@@ -162,7 +162,7 @@ export async function appendLedger(repoRoot: string, event: LedgerEvent): Promis
 export async function appendLedgerBatch(repoRoot: string, events: LedgerEvent[]): Promise<void> {
   if (events.length === 0) return;
   if (events.some(e => Object.prototype.hasOwnProperty.call(e, 'signature'))) {
-    throw new Error('ledger event signatures are assigned by Torchpass and cannot be supplied by a caller');
+    throw new Error('ledger event signatures are assigned by Warrantline and cannot be supplied by a caller');
   }
   await mkdir(path.dirname(ledgerFile(repoRoot)), { recursive: true });
   await withLock(repoRoot, async () => {

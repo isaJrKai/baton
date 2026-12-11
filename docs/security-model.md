@@ -1,8 +1,8 @@
-# Torchpass Security Model
+# Warrantline Security Model
 
 Audience: engineering teams (and agent platforms) deciding whether AI-written
-code can be merged based on Torchpass verdicts. This document states what
-Torchpass trusts, what it refuses to trust, and where every control is
+code can be merged based on Warrantline verdicts. This document states what
+Warrantline trusts, what it refuses to trust, and where every control is
 enforced in code. It is a claim about the codebase, not an aspiration — every
 control below names the file that implements it.
 
@@ -12,7 +12,7 @@ control below names the file that implements it.
 locally, on a real checkout, under fences.**
 
 A worker model (Claude, GPT, Cursor, anything) that says "all tests pass"
-produces zero evidence. `torchpass verify` runs the task's locked checks on a
+produces zero evidence. `wrrntline verify` runs the task's locked checks on a
 real checkout and records the outcome. Nothing a worker writes can move a
 verdict.
 
@@ -23,7 +23,7 @@ verdict.
 | AI worker (branch + diff + report) | **Untrusted** | LLM output; the entire threat model starts here |
 | Report contents (`changed_files`, claims) | **Untrusted** | Cross-checked against the actual diff (`report check`), gaps flagged as honesty gaps |
 | Locked checks (defined at `task ready`) | **Trusted** | Frozen when the task is marked ready; workers cannot amend them in-flight |
-| `torchpass verify` process | **Trusted** | Runs on the operator's machine against the real repository |
+| `wrrntline verify` process | **Trusted** | Runs on the operator's machine against the real repository |
 | `project-memory/ledger.jsonl` | **Evidence** | Append-only, hash-chained; post-keygen events are Ed25519-signed and verified against locally trusted public keys |
 | Host OS, git remote, CI runner | **Assumed** | Out of scope (§7); a compromised host defeats everything, as it defeats git itself |
 
@@ -46,7 +46,7 @@ verdict.
 
 ### Docker sandbox boundary
 
-When `execution.sandbox: docker` is selected, Torchpass disables container
+When `execution.sandbox: docker` is selected, Warrantline disables container
 networking, makes the container root filesystem read-only, drops Linux
 capabilities, disables privilege escalation, caps PIDs/memory/CPU/open files,
 and gives the process an ephemeral `/tmp` tmpfs. The only host bind mount is
@@ -60,7 +60,7 @@ untrusted worker code on a developer workstation.
 
 ## 4. What verify actually does (the integrity loop)
 
-1. Resolves the worker branch (`torchpass/<TASK_ID>-*`; legacy `baton/<TASK_ID>-*`
+1. Resolves the worker branch (`wrrntline/<TASK_ID>-*`; legacy `torchpass/<TASK_ID>-*` and `baton/<TASK_ID>-*`
    from before v1.4.0 is auto-detected for in-flight repos).
 2. Creates an isolated worktree (`.baton/tmp/wt-<taskId>-<runId>-<pid>`).
 3. Runs the task's **locked** checks: command allowlist enforced, output
@@ -78,17 +78,17 @@ untrusted worker code on a developer workstation.
   read-write-fsync transactions (`src/io/lock.ts`).
 - Every event: `prev_hash` (sha256 over the prior event's canonical JSON,
   excluding its own `prev_hash`), deterministic key order.
-- `torchpass ledger keygen` creates an Ed25519 keypair. The private key is
-  stored outside the repository under the user's Torchpass OS config directory
-  (or the explicit `TORCHPASS_CONFIG_DIR` override) with mode 0600 on POSIX.
+- `wrrntline ledger keygen` creates an Ed25519 keypair. The private key is
+  stored outside the repository under the user's Warrantline OS config directory
+  (or the explicit `WRRNTLINE_CONFIG_DIR` (legacy `TORCHPASS_CONFIG_DIR` remains supported) override) with mode 0600 on POSIX.
   The private key is never written to the repository or ledger.
 - After key generation, all subsequent sanctioned writes are signed. Each
   signature covers the complete event, including its event ID, timestamp and
   `prev_hash`. Batch writes sign every event. The event hash includes the
   signature, so later links commit to the signed record.
 - Public keys are trusted explicitly, not merely because a ledger names a key.
-  Share only the public PEM using `torchpass ledger export-public --out <path>`;
-  collaborators import it with `torchpass ledger trust <public-key-file>`.
+  Share only the public PEM using `wrrntline ledger export-public --out <path>`;
+  collaborators import it with `wrrntline ledger trust <public-key-file>`.
   The SHA-256 fingerprint is the key ID. A verifier reports an unknown key as
   an error until it is imported and trusted out of band.
 - Legacy unsigned events before the first signed event remain readable and are
@@ -112,8 +112,8 @@ untrusted worker code on a developer workstation.
 
 When the harness adapter is enabled, a high-risk task's verification record must
 include `verified_commit`, the exact commit SHA independently reviewed.
-`torchpass accept` compares it with the latest successful `verify_run.head_commit`;
-`torchpass done` repeats the check at closeout. A review record for an earlier
+`wrrntline accept` compares it with the latest successful `verify_run.head_commit`;
+`wrrntline done` repeats the check at closeout. A review record for an earlier
 commit cannot approve a later worker change.
 
 Records created before this requirement are not accepted as proof for a
@@ -124,7 +124,7 @@ The record still contains operator-supplied `model_used` and
 not authenticate the external model identity or prove that a model actually
 performed the review. This remains an explicit limitation until reviews are
 captured through an authenticated provider integration. Closeout also requires
-the latest Torchpass verification verdict to be `all_pass`; an old passing
+the latest Warrantline verification verdict to be `all_pass`; an old passing
 review cannot mask a later failed verification.
 
 ## 7. Invariants (machine-checkable where possible)
@@ -150,11 +150,11 @@ review cannot mask a later failed verification.
   git itself draws.
 - **Remote compromise.** A malicious git remote or CI runner can rewrite
   history. Mitigate with signed pushes and branch protection on your forge;
-  Torchpass signatures (tags, provenance) are additive evidence.
+  Warrantline signatures (tags, provenance) are additive evidence.
 - **Compromised locked checks.** If a malicious command is allowlisted in
   `.baton/policy.yml`, verify executes it. The allowlist is operator-owned;
   review it like you review CI config, because it is CI config.
-- **Confidentiality.** Torchpass verifies local work; it does not transport
+- **Confidentiality.** Warrantline verifies local work; it does not transport
   or encrypt it. Packets are pasted (or sent via MCP) by you.
 
 ## 9. Supply chain (this repo's own hardening)

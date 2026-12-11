@@ -1,5 +1,5 @@
-// torchpass growth — verified-work growth record (v1.5.0).
-// Bailo-inspired lifecycle analytics, Torchpass-native: every metric is derived
+// wrrntline growth — verified-work growth record (v1.5.0).
+// Bailo-inspired lifecycle analytics, Warrantline-native: every metric is derived
 // from the hash-chained ledger of verified work, never self-reported by workers.
 // Reads only; the ledger is the single source of truth. No second store: the
 // optional --snapshot appends to project-memory/GROWTH.md anchored to the
@@ -154,7 +154,7 @@ export function formatGrowthText(g: Growth): string {
     ].join('\n');
   }
   const lines = [
-    `Torchpass Growth — verified-work record (ledger ${g.head_event_id}, ${g.head_ts})`,
+    `Warrantline Growth — verified-work record (ledger ${g.head_event_id}, ${g.head_ts})`,
     '',
     `Tasks: ${g.totals.locked} locked | ${g.totals.accepted} accepted | ${g.totals.rejected} rejected | ${g.totals.open} open`,
     `first-pass rate: ${pct(g.first_pass_rate)} | avg failed verify runs per accepted task: ${g.avg_failed_runs.toFixed(1)}`,

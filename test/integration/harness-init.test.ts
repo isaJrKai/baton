@@ -1,4 +1,4 @@
-// Phase H (H1) — integration: torchpass harness enable / init / report via the CLI.
+// Phase H (H1) — integration: wrrntline harness enable / init / report via the CLI.
 //
 // Gates exercised:
 //   - harness_adapter flag default OFF: every harness command except `enable`
@@ -62,7 +62,7 @@ describe('harness flag gate (default OFF)', () => {
     const r = runTorchpass(['harness', 'init'], repo);
     expect(r.code).toBe(4);
     expect(r.stderr).toContain('harness_adapter flag is OFF');
-    expect(r.stderr).toContain('torchpass harness enable');
+    expect(r.stderr).toContain('wrrntline harness enable');
     const after = gitSync('git status --porcelain', repo);
     expect(after).toBe(before); // zero writes, zero git noise
   });
@@ -159,7 +159,7 @@ describe('harness init (T1 import)', () => {
     runTorchpass(['harness', 'init'], repo);
     const r = runTorchpass(['harness', 'report'], repo);
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain('Torchpass harness translation report');
+    expect(r.stdout).toContain('Warrantline harness translation report');
     expect(r.stdout).toContain('portable:');
     expect(r.stdout).toContain('Items:');
   });

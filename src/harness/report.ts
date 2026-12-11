@@ -28,7 +28,7 @@ export function countItems(items: TranslationItem[]): ReportCounts {
 export function formatHarnessReport(report: HarnessReport): string {
   const c = countItems(report.items);
   const lines: string[] = [];
-  lines.push(`Torchpass harness translation report — source: ${report.source_tool}`);
+  lines.push(`Warrantline harness translation report — source: ${report.source_tool}`);
   lines.push(`  portable:           ${c.portable}`);
   lines.push(`  approximated:       ${c.approximated}${c.approximated > 0 ? '   (weaker than the original — see notes below)' : ''}`);
   lines.push(`  enforced elsewhere: ${c.enforcedElsewhere}`);

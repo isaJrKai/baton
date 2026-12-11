@@ -1,4 +1,4 @@
-// torchpass next — deterministic scheduler (v1.3 orchestrator core).
+// wrrntline next — deterministic scheduler (v1.3 orchestrator core).
 // Picks the highest-priority READY task a worker can start right now:
 //   - dependencies must all be done (accepted)
 //   - its touches must not overlap any in-flight task (assigned / in_review / needs_work)
@@ -136,7 +136,7 @@ export function formatNextOutput(r: NextResult): string {
     if (r.pick.dependsOn.length > 0) lines.push(`  depends: ${r.pick.dependsOn.join(', ')}`);
     lines.push('');
     lines.push('Issue the work packet, then hand it to a worker:');
-    lines.push(`  torchpass packet ${r.pick.id}`);
+    lines.push(`  wrrntline packet ${r.pick.id}`);
   } else {
     lines.push('No eligible task right now.');
   }

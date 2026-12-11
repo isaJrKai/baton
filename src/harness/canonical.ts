@@ -89,7 +89,7 @@ export async function loadCanonical(repoRoot: string): Promise<CanonicalHarness>
   };
 
   if (!(await exists(root))) {
-    result.problems.push('.baton/harness/ does not exist — run: torchpass harness enable');
+    result.problems.push('.baton/harness/ does not exist — run: wrrntline harness enable');
     return result;
   }
 

@@ -175,7 +175,7 @@ describe('torchpass growth — verified-work growth record', () => {
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('growth.html');
     const html = readFileSync(path.join(repoDir, '.baton', 'growth.html'), 'utf8');
-    expect(html).toContain('Torchpass Growth');
+    expect(html).toContain('Warrantline Growth');
     expect(html).toContain('First-pass rate');
     expect(html).toContain('<svg');
   });

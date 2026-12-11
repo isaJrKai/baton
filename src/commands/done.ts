@@ -1,4 +1,4 @@
-// v1.3.0 — torchpass done: the computable definition of "the work is complete".
+// v1.3.0 — wrrntline done: the computable definition of "the work is complete".
 //
 // This is the orchestrator's terminal signal. Completion is not a feeling, it
 // is a checklist over the ledger and the repo:
@@ -176,7 +176,7 @@ export async function done(repoRoot: string): Promise<DoneResult> {
   });
 
   // ---- G8 (Phase H5 §7): high-risk tasks carry verification records ----
-  // Defense in depth: `torchpass accept` enforces this at accept time when
+  // Defense in depth: `wrrntline accept` enforces this at accept time when
   // harness_adapter is ON; G8 re-checks every high-risk task at closeout.
   // Flag OFF → the gate passes with an honest detail line (phase disabled).
   {
@@ -200,7 +200,7 @@ export async function done(repoRoot: string): Promise<DoneResult> {
         highRiskCount++;
         const taskState = state.tasks.get(taskId);
         if (!taskState?.latestVerifyHead || taskState.latestVerifyVerdict !== 'all_pass') {
-          highRiskMissing.push(`${taskId} (latest Torchpass verification is missing or did not pass)`);
+          highRiskMissing.push(`${taskId} (latest Warrantline verification is missing or did not pass)`);
           continue;
         }
         const check = await checkVerificationRecord(repoRoot, taskId, taskState.latestVerifyHead);
@@ -223,7 +223,7 @@ export async function done(repoRoot: string): Promise<DoneResult> {
         pass: false,
         status: 'skipped',
         required: false,
-        detail: 'harness_adapter OFF — gate skipped (enable: torchpass harness enable)',
+        detail: 'harness_adapter OFF — gate skipped (enable: wrrntline harness enable)',
       });
     }
   }
@@ -241,7 +241,7 @@ export async function done(repoRoot: string): Promise<DoneResult> {
 
 export function formatDoneOutput(result: DoneResult): string {
   const lines: string[] = [];
-  lines.push(result.done ? 'TORCHPASS: DONE' : 'TORCHPASS: NOT DONE');
+  lines.push(result.done ? 'WARRANTLINE: DONE' : 'WARRANTLINE: NOT DONE');
   lines.push('');
   for (const g of result.gates) {
     const marker = g.status === 'pass' ? 'PASS'
@@ -253,7 +253,7 @@ export function formatDoneOutput(result: DoneResult): string {
   }
   if (!result.done) {
     lines.push('');
-    lines.push('Complete the failing gates, then re-run torchpass done.');
+    lines.push('Complete the failing gates, then re-run wrrntline done.');
   }
   return lines.join('\n');
 }

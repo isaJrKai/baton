@@ -30,7 +30,7 @@ export const REPORT_STATEMENTS: readonly string[] = [
 ];
 
 // Write-side vs read-side (constitution B2): workers may author plans and
-// claims, never results. These keywords are Torchpass-only output.
+// claims, never results. These keywords are Warrantline-only output.
 export const RESULT_KEYWORDS: readonly string[] = [
   'accepted', 'rejected', 'verdict', 'verified', 'locked', 'escalated',
   'blocked', 'check_result', 'claim_status',

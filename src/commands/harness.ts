@@ -1,10 +1,10 @@
-// torchpass harness — Phase H commands (H1 scope: enable, init, report).
+// wrrntline harness — Phase H commands (H1 scope: enable, init, report).
 //
-//   torchpass harness enable   owner action: turn harness_adapter ON for this repo
-//   torchpass harness init     import an existing Claude Code setup into
+//   wrrntline harness enable   owner action: turn harness_adapter ON for this repo
+//   wrrntline harness init     import an existing Claude Code setup into
 //                          .baton/harness/ (writes canonical files where
 //                          missing + report; reads tool folders read-only)
-//   torchpass harness report   re-render the last translation report
+//   wrrntline harness report   re-render the last translation report
 //
 // H2+ (build/diff/clean/verify) land in their own sub-phase branches.
 //
@@ -168,14 +168,14 @@ export async function harnessInit(repoRoot: string): Promise<HarnessInitResult> 
 export async function loadHarnessReport(repoRoot: string): Promise<HarnessReport> {
   const p = path.join(repoRoot, '.baton', 'harness', 'report.json');
   if (!(await exists(p))) {
-    const err = new Error(`no report yet — run: torchpass harness init`);
+    const err = new Error(`no report yet — run: wrrntline harness init`);
     (err as Error & { exitCode?: number }).exitCode = 2;
     throw err;
   }
   const raw: unknown = JSON.parse(await readText(p));
   const parsed = HarnessReportSchema.safeParse(raw);
   if (!parsed.success) {
-    const err = new Error('report.json does not match the harness report schema — re-run: torchpass harness init');
+    const err = new Error('report.json does not match the harness report schema — re-run: wrrntline harness init');
     (err as Error & { exitCode?: number }).exitCode = 2;
     throw err;
   }
@@ -186,7 +186,7 @@ export async function loadHarnessReport(repoRoot: string): Promise<HarnessReport
 
 export function formatBuildResult(r: BuildResult, verb: string): string {
   const lines: string[] = [];
-  lines.push(`Torchpass harness ${verb}${r.dryRun ? ' (dry-run — nothing written)' : ''} — targets: ${r.targets.join(', ') || '(none)'}`);
+  lines.push(`Warrantline harness ${verb}${r.dryRun ? ' (dry-run — nothing written)' : ''} — targets: ${r.targets.join(', ') || '(none)'}`);
 
   // T4 severity gate output (H3): unresolved criticals block the build.
   if (r.unresolvedCritical.length > 0) {
@@ -233,7 +233,7 @@ export function formatBuildResult(r: BuildResult, verb: string): string {
   }
   for (const p of r.parity) {
     lines.push(`Status (${p.target}, ${p.modelId || 'unattributed'}): ${p.status.toUpperCase()} — parity ${p.pass}/5 · docs_verified: ${p.docsVerified} · ${p.reason}`);
-    if (p.status !== 'verified') lines.push(`  Experimental: run torchpass harness verify --target ${p.target} after checking the generated files in the real tool.`);
+    if (p.status !== 'verified') lines.push(`  Experimental: run wrrntline harness verify --target ${p.target} after checking the generated files in the real tool.`);
   }
   if (r.resolvedCritical.length > 0) {
     lines.push('Critical items (resolved):');
@@ -378,7 +378,7 @@ export async function harnessParityStatus(repoRoot: string, targets: readonly Ta
 
 export function formatVerifyOutcome(o: VerifyOutcome): string {
   const lines: string[] = [];
-  lines.push(`Torchpass harness parity — target: ${o.target}`);
+  lines.push(`Warrantline harness parity — target: ${o.target}`);
   lines.push(`Model: ${o.modelId}`);
   lines.push(`Evidence: ${o.evidencePath} (sha256: ${o.evidenceSha256})`);
   for (const id of PARITY_TASK_IDS) {
@@ -390,14 +390,14 @@ export function formatVerifyOutcome(o: VerifyOutcome): string {
     const missing = o.missing.length > 0 ? ` ${o.missing.length} not recorded` : '';
     const failed = o.failed.length > 0 ? ` ${o.failed.length} failed/skipped` : '';
     lines.push(`  Reason:${missing}${failed} — a target is verified only after all five tasks pass (H7).`);
-    lines.push('  Record evidence with: torchpass harness verify --target ' + o.target + ' --model-id <provider/model-version> --evidence project-memory/model-evidence/<file> --p1 pass --p2 pass --p3 pass --p4 pass --p5 pass');
+    lines.push('  Record evidence with: wrrntline harness verify --target ' + o.target + ' --model-id <provider/model-version> --evidence project-memory/model-evidence/<file> --p1 pass --p2 pass --p3 pass --p4 pass --p5 pass');
   }
   lines.push(`Recorded at: ${o.recordedAt}`);
   return lines.join('\n');
 }
 
 export function formatParityStatus(rows: VerifyDisplay[]): string {
-  const lines: string[] = ['Torchpass harness target status (H7: verified only after parity passes):'];
+  const lines: string[] = ['Warrantline harness target status (H7: verified only after parity passes):'];
   for (const r of rows) {
     const model = r.modelId || '(no model recorded)';
     lines.push(`  ${r.target.padEnd(8)} ${model.padEnd(28)} ${r.status.toUpperCase().padEnd(12)} parity ${r.pass}/5 · docs_verified: ${r.docsVerified} · ${r.reason}`);

@@ -63,11 +63,11 @@ describe('risk tagging + routing advisory (advisory only)', () => {
 
     // flag off → no advisory block
     const off = runTorchpass(['task', 'show', 'T-0001'], repo);
-    expect(off.stdout).not.toContain('torchpass routing advisory');
+    expect(off.stdout).not.toContain('wrrntline routing advisory');
 
     await flagOn(repo);
     const on = runTorchpass(['task', 'show', 'T-0001'], repo);
-    expect(on.stdout).toContain('torchpass routing advisory');
+    expect(on.stdout).toContain('wrrntline routing advisory');
     expect(on.stdout).toContain('route to a tier: high model');
     expect(on.stdout).toContain('OWNER-DECISION: fill models.yaml tiers');
   });

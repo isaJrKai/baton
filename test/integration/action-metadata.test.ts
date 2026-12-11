@@ -32,29 +32,29 @@ describe('GitHub Action metadata', () => {
     expect(scripts).toContain('npm run preflight');
     expect(scripts).toContain('npm stage publish');
     expect(scripts).toContain('npm install --global --prefix "$install_dir"');
-    expect(scripts).toContain('"$install_dir/bin/torchpass" --version');
+    expect(scripts).toContain('"$install_dir/bin/wrrntline" --version');
     expect(scripts).toContain('npm install --global "npm@^11.15.0"');
     expect(scripts).not.toMatch(/\bnpm publish\b/);
     expect(scripts).toContain('git merge-base --is-ancestor');
   });
 
-  it('installs Torchpass using the declared input names', () => {
+  it('installs Warrantline using the declared input names', () => {
     const source = readFileSync(path.join(process.cwd(), 'action.yml'), 'utf8');
     const action = parse(source) as ActionMetadata;
-    const step = action.runs.steps.find(item => item.name === 'Install torchpass');
+    const step = action.runs.steps.find(item => item.name === 'Install wrrntline');
 
     expect(step).toBeDefined();
-    expect(action.inputs['torchpass-source']).toBeDefined();
-    expect(action.inputs['torchpass-version']?.default).toBe('latest');
-    expect(action.inputs['torchpass-repo']?.default).toBe('isaJrKai/baton');
-    expect(action.inputs['torchpass-ref']?.default).toBe('main');
-    expect(step?.env?.TORCHPASS_SOURCE).toBe('${{ inputs.torchpass-source }}');
-    expect(step?.env?.TORCHPASS_VERSION).toBe('${{ inputs.torchpass-version }}');
-    expect(step?.env?.TORCHPASS_REPO).toBe('${{ inputs.torchpass-repo }}');
-    expect(step?.env?.TORCHPASS_REF).toBe('${{ inputs.torchpass-ref }}');
-    expect(step?.run).toContain('case "$TORCHPASS_SOURCE"');
-    expect(step?.run).toContain('github:$TORCHPASS_REPO#$TORCHPASS_REF');
-    expect(step?.run).toContain('torchpass@$TORCHPASS_VERSION');
+    expect(action.inputs['wrrntline-source']).toBeDefined();
+    expect(action.inputs['wrrntline-version']?.default).toBe('latest');
+    expect(action.inputs['wrrntline-repo']?.default).toBe('isaJrKai/warrantline');
+    expect(action.inputs['wrrntline-ref']?.default).toBe('main');
+    expect(step?.env?.WARRANTLINE_SOURCE).toBe('${{ inputs.wrrntline-source }}');
+    expect(step?.env?.WARRANTLINE_VERSION).toBe('${{ inputs.wrrntline-version }}');
+    expect(step?.env?.WARRANTLINE_REPO).toBe('${{ inputs.wrrntline-repo }}');
+    expect(step?.env?.WARRANTLINE_REF).toBe('${{ inputs.wrrntline-ref }}');
+    expect(step?.run).toContain('case "$WARRANTLINE_SOURCE"');
+    expect(step?.run).toContain('github:$WARRANTLINE_REPO#$WARRANTLINE_REF');
+    expect(step?.run).toContain('wrrntline@$WARRANTLINE_VERSION');
     expect(step?.run).not.toContain('inputs.baton-');
   });
 });

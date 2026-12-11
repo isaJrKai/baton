@@ -228,12 +228,12 @@ describe('Ed25519 ledger signing', () => {
     const explicitNull = { ...event('e-000001', 'task_locked', { task: 'T-0001' }), signature: null };
     const report = await verifyLedgerSignatures([explicitNull as never]);
     expect(report.issues.some(issue => issue.code === 'E_LEDGER_SIGNATURE_INVALID')).toBe(true);
-    await expect(appendLedger(repoDir, explicitNull as never)).rejects.toThrow('signatures are assigned by Torchpass');
+    await expect(appendLedger(repoDir, explicitNull as never)).rejects.toThrow('signatures are assigned by Warrantline');
   });
 
   it('rejects caller-supplied null signatures in batch appends', async () => {
     const explicitNull = { ...event('e-000001', 'task_locked', { task: 'T-0001' }), signature: null };
-    await expect(appendLedgerBatch(repoDir, [explicitNull as never])).rejects.toThrow('signatures are assigned by Torchpass');
+    await expect(appendLedgerBatch(repoDir, [explicitNull as never])).rejects.toThrow('signatures are assigned by Warrantline');
   });
 
   it('does not downgrade a ledger with an explicit null signature field', async () => {

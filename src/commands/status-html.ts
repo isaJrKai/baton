@@ -1,4 +1,4 @@
-// torchpass status --html command. Spec §8.3-§8.5.
+// wrrntline status --html command. Spec §8.3-§8.5.
 // Single static HTML file with inline CSS. No JavaScript, no frameworks.
 // CSP: default-src 'none'; style-src 'unsafe-inline'.
 // Every dynamic string is HTML-escaped. Never render Markdown from claims/reports.
@@ -165,11 +165,11 @@ function buildHtml(
   parts.push(`<meta charset="UTF-8">`);
   parts.push(`<meta name="viewport" content="width=device-width, initial-scale=1.0">`);
   parts.push(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`);
-  parts.push(`<title>Torchpass Status</title>`);
+  parts.push(`<title>Warrantline Status</title>`);
   parts.push(`<style>${STYLES}</style>`);
   parts.push(`</head>`);
   parts.push(`<body>`);
-  parts.push(`<h1>Torchpass Status</h1>`);
+  parts.push(`<h1>Warrantline Status</h1>`);
   parts.push(`<p class="meta">As of base ${escapeHtml(baseSha)}</p>`);
 
   // Needs attention

@@ -14,13 +14,13 @@ afterEach(() => {
   rmSync(repoDir, { recursive: true, force: true });
 });
 
-describe('torchpass dashboard export', () => {
+describe('wrrntline dashboard export', () => {
   it('generates a self-contained read-only dashboard for an empty project', async () => {
     const result = await dashboardHtml(repoDir);
     const html = readFileSync(result.outputPath, 'utf8');
     expect(result.outputPath).toBe(path.join(repoDir, '.baton', 'dashboard.html'));
     expect(result.sizeBytes).toBe(Buffer.byteLength(html));
-    expect(html).toContain('Torchpass · Control Centre');
+    expect(html).toContain('Warrantline · Control Centre');
     expect(html).toContain('No eligible task right now');
     expect(html).toContain('No ledger activity yet');
     expect(html).toContain('Read-only snapshot');
@@ -31,10 +31,10 @@ describe('torchpass dashboard export', () => {
   it('registers and runs the dashboard CLI command', () => {
     const result = runTorchpass(['dashboard'], repoDir);
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain('Torchpass dashboard generated.');
+    expect(result.stdout).toContain('Warrantline dashboard generated.');
     expect(result.stdout).toContain(path.join('.baton', 'dashboard.html'));
     const html = readFileSync(path.join(repoDir, '.baton', 'dashboard.html'), 'utf8');
-    expect(html).toContain('Torchpass · Control Centre');
+    expect(html).toContain('Warrantline · Control Centre');
   });
 
   it('escapes task content and supports a custom output path', async () => {
@@ -43,9 +43,9 @@ describe('torchpass dashboard export', () => {
     writeFileSync(path.join(tasksDir, 'T-0001.md'), [
       '---', 'id: T-0001', 'title: "<img src=x onerror=alert(1)>"', '---', '',
     ].join('\n'));
-    const result = await dashboardHtml(repoDir, { out: 'reports/torchpass.html' });
+    const result = await dashboardHtml(repoDir, { out: 'reports/wrrntline.html' });
     const html = readFileSync(result.outputPath, 'utf8');
-    expect(result.outputPath).toBe(path.join(repoDir, 'reports', 'torchpass.html'));
+    expect(result.outputPath).toBe(path.join(repoDir, 'reports', 'wrrntline.html'));
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(html).not.toContain('<img src=x');
     expect(html).toContain('T-0001');

@@ -1,6 +1,6 @@
-// torchpass decide command. Spec §5.4.
-// torchpass decide "<title>" --key <k> --areas "<glob,glob>" — creates a proposed decision
-// torchpass decide accept|reject <D-id> [--supersedes <D-id>] — changes status
+// wrrntline decide command. Spec §5.4.
+// wrrntline decide "<title>" --key <k> --areas "<glob,glob>" — creates a proposed decision
+// wrrntline decide accept|reject <D-id> [--supersedes <D-id>] — changes status
 //
 // P0-3: decision_status event carries hash of decision file at transition.
 import { readFile, writeFile, readdir } from 'node:fs/promises';
@@ -123,7 +123,7 @@ export async function decideAccept(
     const proposedEvents = events.filter(isDecisionStatus).filter(e => e.decision === decisionId)
       .sort((a, b) => a.ts.localeCompare(b.ts));
     if (proposedEvents.length === 0) {
-      const err = new Error(`no decision_status event for ${decisionId}; was it created with torchpass decide?`);
+      const err = new Error(`no decision_status event for ${decisionId}; was it created with wrrntline decide?`);
       (err as Error & { exitCode?: number }).exitCode = 4;
       throw err;
     }

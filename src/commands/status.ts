@@ -1,4 +1,4 @@
-// torchpass status command. Spec §7.3a.
+// wrrntline status command. Spec §7.3a.
 // Default: 24-line summary. --verbose: full lists.
 // Rewrites the generated region of STATE.md.
 import { readLedger } from '../services/ledger.js';

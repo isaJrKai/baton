@@ -35,10 +35,10 @@ function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: st
 }
 
 async function makeTempRepo(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'torchpass-sibling-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'wrrntline-sibling-'));
   execSync('git init -b main', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.email test@torchpass.local', { cwd: dir, stdio: 'pipe' });
-  execSync('git config user.name "Torchpass Test"', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.email test@wrrntline.local', { cwd: dir, stdio: 'pipe' });
+  execSync('git config user.name "Warrantline Test"', { cwd: dir, stdio: 'pipe' });
   await writeFile(path.join(dir, 'README.md'), '# test\n');
   execSync('git add -A && git commit -m "init"', { cwd: dir, stdio: 'pipe' });
   return dir;
@@ -95,7 +95,7 @@ describe('Stage 2.5 Item 5: worker checkout is sibling, never .baton/tmp', () =>
     const result = runTorchpass(['packet', 'T-0001'], repoDir);
     expect(result.code).toBe(0);
     // Must print sibling worktree command (../wt-T-0001, not .baton/tmp/wt-T-0001)
-    expect(result.stdout).toContain('git worktree add ../wt-T-0001 -b torchpass/T-0001-<slug> main');
+    expect(result.stdout).toContain('git worktree add ../wt-T-0001 -b wrrntline/T-0001-<slug> main');
     expect(result.stdout).not.toContain('.baton/tmp/wt-');
     // Must print ledger commit reminder
     expect(result.stdout).toContain('Ledger updated. Commit on main:');
@@ -105,12 +105,12 @@ describe('Stage 2.5 Item 5: worker checkout is sibling, never .baton/tmp', () =>
     // Create a sibling worktree manually (simulating what the worker would do)
     const siblingPath = path.join(path.dirname(repoDir), 'wt-T-0001-test');
     siblingWorktrees.push(siblingPath);
-    execSync(`git worktree add "${siblingPath}" -b torchpass/T-0001-test main`, { cwd: repoDir, stdio: 'pipe' });
+    execSync(`git worktree add "${siblingPath}" -b wrrntline/T-0001-test main`, { cwd: repoDir, stdio: 'pipe' });
 
     // Verify the sibling worktree exists
     await access(siblingPath);
 
-    // Run any torchpass command (triggers startup cleanup)
+    // Run any wrrntline command (triggers startup cleanup)
     const result = runTorchpass(['task', 'list'], repoDir);
     expect(result.code).toBe(0);
 
@@ -129,13 +129,13 @@ describe('Stage 2.5 Item 5: worker checkout is sibling, never .baton/tmp', () =>
     // Also create a sibling worktree
     const siblingPath = path.join(path.dirname(repoDir), 'wt-T-0001-real');
     siblingWorktrees.push(siblingPath);
-    execSync(`git worktree add "${siblingPath}" -b torchpass/T-0001-real main`, { cwd: repoDir, stdio: 'pipe' });
+    execSync(`git worktree add "${siblingPath}" -b wrrntline/T-0001-real main`, { cwd: repoDir, stdio: 'pipe' });
 
     // Both exist
     await access(stalePath);
     await access(siblingPath);
 
-    // Run a torchpass command (triggers startup cleanup)
+    // Run a wrrntline command (triggers startup cleanup)
     runTorchpass(['task', 'list'], repoDir);
 
     // The stale .baton/tmp worktree should be REMOVED

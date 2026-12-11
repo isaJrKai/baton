@@ -7,7 +7,9 @@ const manifest = JSON.parse(
 ) as { version?: unknown };
 
 if (typeof manifest.version !== 'string' || manifest.version.length === 0) {
-  throw new Error('package.json must define a non-empty Torchpass version');
+  throw new Error('package.json must define a non-empty Warrantline version');
 }
 
-export const TORCHPASS_VERSION = manifest.version;
+export const WARRANTLINE_VERSION = manifest.version;
+/** @deprecated Use WARRANTLINE_VERSION. */
+export const TORCHPASS_VERSION = WARRANTLINE_VERSION;

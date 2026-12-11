@@ -78,7 +78,7 @@ describe('torchpass packet: fence breakout is neutralized end to end', () => {
     expect(closers.length).toBe(opens);
 
     // The attacker's closer was escaped, visibly.
-    expect(packetText).toContain('[torchpass-escaped fence marker: END UNTRUSTED]');
+    expect(packetText).toContain('[wrrntline-escaped fence marker: END UNTRUSTED]');
 
     // The fake contract text sits INSIDE the src/evil.ts block.
     const begin = packetText.indexOf('--- BEGIN UNTRUSTED: src/evil.ts ---');
@@ -109,6 +109,6 @@ describe('torchpass packet: fence breakout is neutralized end to end', () => {
     // the escaping convention, so check the block itself, not the packet).
     const beginIdx = packetText.indexOf('--- BEGIN UNTRUSTED: src/honest.ts ---');
     const endIdx = packetText.indexOf('--- END UNTRUSTED ---', beginIdx);
-    expect(packetText.slice(beginIdx, endIdx)).not.toContain('[torchpass-escaped fence marker:');
+    expect(packetText.slice(beginIdx, endIdx)).not.toContain('[wrrntline-escaped fence marker:');
   });
 });

@@ -61,7 +61,7 @@ export function badKeyword(c: ParseCtx, t: Token, extraCandidates: readonly stri
   const w = t.value;
   if (RESULT_KEYWORDS.includes(w)) {
     c.errors.push(bnError('E_OUTPUT_ONLY', t.line, t.col,
-      `only Torchpass can write results like '${w}'. Workers report claims; checks decide.`,
+      `only Torchpass (now Warrantline) can write results like '${w}'. Workers report claims; checks decide.`,
       'delete the line; put the outcome in the report instead'));
     return;
   }

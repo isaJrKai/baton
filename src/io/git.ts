@@ -84,7 +84,7 @@ function gitTreeRelative(gitRoot: string, absFile: string): string {
 
 /**
  * Compute the relative path from the git root to a given absolute path.
- * Used when Torchpass is run from a subdirectory of the git repo.
+ * Used when Warrantline is run from a subdirectory of the git repo.
  */
 export function relativeToGitRoot(gitRoot: string, absPath: string): string {
   return path.relative(gitRoot, absPath);
@@ -351,14 +351,14 @@ export async function recentCommits(
 }
 
 /**
- * v1.2 G8: On startup, remove stale worktrees Torchpass itself created.
+ * v1.2 G8: On startup, remove stale worktrees Warrantline itself created.
  * Only removes worktrees whose path is under .baton/tmp/wt-*.
  * NEVER touches sibling worktrees (../wt-*) created by the worker checkout command (G45).
  */
 export async function cleanupStaleWorktrees(repoRoot: string): Promise<string[]> {
   // Canonicalize on Windows: os.tmpdir() can return an 8.3 short path while
   // Git reports the same worktree using its long path. String equality on
-  // path.resolve() alone would fail and leave Torchpass-owned stale worktrees.
+  // path.resolve() alone would fail and leave Warrantline-owned stale worktrees.
   const root = canonicalAbs(repoRoot);
   const tmpRoot = path.join(root, '.baton', 'tmp');
   const wtRoot = path.join(tmpRoot, 'worktrees');

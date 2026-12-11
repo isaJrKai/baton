@@ -1,5 +1,5 @@
-// Ed25519 signatures for the local-first Torchpass event ledger.
-// Private keys stay outside repositories in the user's Torchpass config directory.
+// Ed25519 signatures for the local-first Warrantline event ledger.
+// Private keys stay outside repositories in the user's Warrantline config directory.
 // Public keys are trusted explicitly; a key ID alone is never treated as trust.
 import {
   createPrivateKey,
@@ -9,7 +9,7 @@ import {
   verify,
   type KeyObject,
 } from 'node:crypto';
-import { constants as fsConstants } from 'node:fs';
+import { constants as fsConstants, existsSync } from 'node:fs';
 import {
   chmod,
   lstat,
@@ -54,13 +54,18 @@ interface ActiveSigner {
 }
 
 function configRoot(): string {
-  const direct = process.env.TORCHPASS_CONFIG_DIR;
+  const direct = process.env.WRRNTLINE_CONFIG_DIR || process.env.TORCHPASS_CONFIG_DIR;
   if (direct) return path.resolve(direct);
   if (process.platform === 'win32') {
-    return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Torchpass');
+    const roaming = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+    const current = path.join(roaming, 'Wrrntline');
+    const legacy = path.join(roaming, 'Torchpass');
+    return existsSync(current) || !existsSync(legacy) ? current : legacy;
   }
   const xdg = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
-  return path.join(xdg, 'torchpass');
+  const current = path.join(xdg, 'wrrntline');
+  const legacy = path.join(xdg, 'torchpass');
+  return existsSync(current) || !existsSync(legacy) ? current : legacy;
 }
 
 function keyPaths(): { keys: string; trusted: string; privateKey: string } {
@@ -130,7 +135,7 @@ async function activeSigner(): Promise<ActiveSigner | null> {
   const publicKey = createPublicKey(privateKey);
   const keyId = publicKeyId(publicKey);
   if (!(await trustedPublicKey(keyId))) {
-    throw new Error('active signing key has no matching locally trusted public key; restore its public key or run torchpass ledger keygen with a new key');
+    throw new Error('active signing key has no matching locally trusted public key; restore its public key or run wrrntline ledger keygen with a new key');
   }
   return { keyId, privateKey };
 }
@@ -168,7 +173,7 @@ export async function generateLedgerKey(): Promise<GeneratedLedgerKey> {
   await secureDirectory(paths.trusted);
   try {
     await lstat(paths.privateKey);
-    throw new Error('an active Torchpass ledger key already exists; this version does not support in-place key rotation');
+    throw new Error('an active Warrantline ledger key already exists; this version does not support in-place key rotation');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
@@ -194,7 +199,7 @@ export async function trustLedgerPublicKeyFile(filePath: string): Promise<{ keyI
 
 export async function exportActiveLedgerPublicKey(outputPath: string): Promise<{ keyId: string; outputPath: string }> {
   const signer = await activeSigner();
-  if (!signer) throw new Error('no active ledger signing key; run: torchpass ledger keygen');
+  if (!signer) throw new Error('no active ledger signing key; run: wrrntline ledger keygen');
   const publicKey = createPublicKey(signer.privateKey);
   const pem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
   const target = path.resolve(outputPath);
@@ -207,7 +212,7 @@ export async function signLedgerEntry<T extends LedgerEvent>(entry: T): Promise<
   const signer = await activeSigner();
   if (!signer) throw new Error('no active ledger signing key');
   if (Object.prototype.hasOwnProperty.call(entry, 'signature')) {
-    throw new Error('ledger event signature is assigned by Torchpass and cannot be supplied by a caller');
+    throw new Error('ledger event signature is assigned by Warrantline and cannot be supplied by a caller');
   }
   const value = sign(null, signaturePayload(entry), signer.privateKey).toString('base64');
   return {
@@ -284,7 +289,7 @@ export async function verifyLedgerSignatures(events: LedgerEvent[]): Promise<Led
       report.issues.push({
         code: 'E_LEDGER_UNTRUSTED_KEY',
         eventId: event.id,
-        message: event.id + ' was signed by untrusted key ' + signature.key_id + '; import its public key with torchpass ledger trust',
+        message: event.id + ' was signed by untrusted key ' + signature.key_id + '; import its public key with wrrntline ledger trust',
       });
       continue;
     }

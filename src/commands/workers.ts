@@ -1,4 +1,4 @@
-// torchpass workers — worker reputation (v1.3 orchestrator core).
+// wrrntline workers — worker reputation (v1.3 orchestrator core).
 // Derives a reputation table from evidence already in the repo:
 //   - report files carry `worker` (ReportSchema) → maps tasks to workers
 //   - ledger carries the outcomes: accepted / rejected / verify failures

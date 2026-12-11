@@ -1,4 +1,4 @@
-// torchpass report check command. Spec §5.4.
+// wrrntline report check command. Spec §5.4.
 // Validates report schema, confirms commits, compares changed_files with git diff.
 // Appends report_checked event + one claim event per new claim.
 // P0-7: report_matches (in verify) is fail-on-missing, not skip.

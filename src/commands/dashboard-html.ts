@@ -1,4 +1,4 @@
-// Torchpass dashboard export. Read-only snapshot derived from the local ledger.
+// Warrantline dashboard export. Read-only snapshot derived from the local ledger.
 // No network, JavaScript, external assets, or state-changing controls.
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -64,12 +64,12 @@ export async function dashboardHtml(repoRoot: string, opts: { out?: string } = {
   const attention = blocked.length + stale + ledger.malformed.length;
   const head = growth.head_event_id || 'No ledger events';
   const nextCard = scheduler.pick
-    ? `<span class="tag">Next eligible task</span><strong>${esc(scheduler.pick.id)} · ${esc(scheduler.pick.title)}</strong><p>Ready for dispatch. Torchpass still requires worker isolation and independent verification.</p>`
+    ? `<span class="tag">Next eligible task</span><strong>${esc(scheduler.pick.id)} · ${esc(scheduler.pick.title)}</strong><p>Ready for dispatch. Warrantline still requires worker isolation and independent verification.</p>`
     : '<span class="tag">Scheduler</span><strong>No eligible task right now</strong><p>Review the queue and resolve dependencies or area conflicts.</p>';
   const attentionHtml = attention
-    ? `<section class="panel attention"><div class="panel-head"><h2>Needs attention</h2><small>${attention} item(s)</small></div>${blocked.map(t => `<p><strong>${esc(t.id)}</strong> · ${esc(t.title)} — ${esc(statusLabel(t.status))}</p>`).join('')}${stale ? `<p>${stale} stale claim(s) need re-verification.</p>` : ''}${ledger.malformed.length ? `<p>${ledger.malformed.length} malformed ledger line(s) — inspect with torchpass doctor.</p>` : ''}</section>`
+    ? `<section class="panel attention"><div class="panel-head"><h2>Needs attention</h2><small>${attention} item(s)</small></div>${blocked.map(t => `<p><strong>${esc(t.id)}</strong> · ${esc(t.title)} — ${esc(statusLabel(t.status))}</p>`).join('')}${stale ? `<p>${stale} stale claim(s) need re-verification.</p>` : ''}${ledger.malformed.length ? `<p>${ledger.malformed.length} malformed ledger line(s) — inspect with wrrntline doctor.</p>` : ''}</section>`
     : '<section class="panel"><div class="panel-head"><h2>Needs attention</h2><small>Clear</small></div><p class="muted">No blocked tasks, stale claims or malformed ledger lines were found in this snapshot.</p></section>';
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Torchpass · Control Centre</title><style>${CSS}</style></head><body>
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Warrantline · Control Centre</title><style>${CSS}</style></head><body>
 <div class="shell">
 <aside class="sidebar"><div class="brand">torch<span>pass</span></div><div><p class="eyebrow">Workspace</p><nav class="nav"><a class="active" href="#overview">Overview</a><a href="#queue">Task queue</a><a href="#activity">Activity</a><a href="#workers">Workers</a></nav></div><div><p class="eyebrow">System</p><nav class="nav"><a href="#verification">Verification</a><a href="#attention">Needs attention</a></nav></div><div class="sidebar-foot">Local-first control centre<br>Read-only · Ledger-derived</div></aside>
 <main id="overview"><header class="topbar"><div><h1>Control centre</h1><p class="sub">Verified work, execution state and operator attention</p></div><div class="live"><span class="dot"></span>Snapshot generated</div></header>
@@ -77,11 +77,11 @@ export async function dashboardHtml(repoRoot: string, opts: { out?: string } = {
 <div id="attention">${attentionHtml}</div>
 <section class="panel" id="queue"><div class="panel-head"><h2>Task queue</h2><small>${tasks.length} recorded tasks</small></div><table><thead><tr><th>Task</th><th>Objective</th><th>State</th></tr></thead><tbody>${taskRows(tasks)}</tbody></table></section>
 <section class="panel" id="activity"><div class="panel-head"><h2>Execution activity</h2><small>Latest ledger events</small></div>${eventRows(ledger.events as { id: string; ts: string; type: string; task?: string; verdict?: string }[])}</section>
-<footer class="footnote">Ledger head: ${esc(head)} · Generated locally by torchpass dashboard · Read-only snapshot</footer></main>
+<footer class="footnote">Ledger head: ${esc(head)} · Generated locally by wrrntline dashboard · Read-only snapshot</footer></main>
 <aside class="right"><section class="panel"><div class="panel-head"><h2>Dispatch</h2><small>Deterministic scheduler</small></div><div class="next-card">${nextCard}</div></section>
 <section class="panel" id="verification"><div class="panel-head"><h2>Verification integrity</h2><small>Ledger-derived</small></div><div class="worker-row"><div><strong>Verified claims</strong><small>Claims recorded as verified</small></div><span class="score">${growth.claims.verified}</span></div><div class="worker-row"><div><strong>Stale claims</strong><small>Anchor files changed</small></div><span class="score">${growth.claims.stale}</span></div><div class="worker-row"><div><strong>Failed verification runs</strong><small>Not accepted as success</small></div><span class="score">${growth.verify.has_failures}</span></div><div class="worker-row"><div><strong>Malformed ledger lines</strong><small>Require doctor inspection</small></div><span class="score">${ledger.malformed.length}</span></div></section>
 <section class="panel" id="workers"><div class="panel-head"><h2>Workers</h2><small>Lease-attributed outcomes</small></div>${workerRows(growth.workers)}</section>
-<section class="panel"><div class="panel-head"><h2>Operator commands</h2></div><p class="muted">This dashboard is intentionally read-only. Use the CLI for actions that change task, lease or verification state.</p><p class="mono">torchpass next<br>torchpass verify T-0001<br>torchpass doctor</p></section></aside>
+<section class="panel"><div class="panel-head"><h2>Operator commands</h2></div><p class="muted">This dashboard is intentionally read-only. Use the CLI for actions that change task, lease or verification state.</p><p class="mono">wrrntline next<br>wrrntline verify T-0001<br>wrrntline doctor</p></section></aside>
 </div></body></html>`;
   const outPath = opts.out ? path.resolve(repoRoot, opts.out) : path.join(repoRoot, '.baton', 'dashboard.html');
   await mkdir(path.dirname(outPath), { recursive: true });

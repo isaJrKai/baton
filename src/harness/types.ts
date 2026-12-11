@@ -8,7 +8,7 @@
 //
 // The whole phase sits behind the harness_adapter flag (default OFF): see
 // flag.ts. Canonical files are validated with the same zod discipline as the
-// rest of Torchpass (core/schemas.ts).
+// rest of Warrantline (core/schemas.ts).
 
 import { z } from 'zod';
 
@@ -57,7 +57,7 @@ export const HooksSchema = z.object({
 }).strict();
 export type HooksConfig = z.infer<typeof HooksSchema>;
 
-// Canonical hook lifecycle events. These are Torchpass's vocabulary; per-target
+// Canonical hook lifecycle events. These are Warrantline's vocabulary; per-target
 // emitters map them to native events (or fall back per the T3 ladder).
 export const CANONICAL_EVENTS = [
   'session_start', 'prompt_submit', 'pre_tool_use', 'post_tool_use',

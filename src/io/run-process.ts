@@ -63,7 +63,7 @@ export function run(
 
   // v1.3.2 P1: throwaway per-run home. Synchronous creation keeps run() async
   // signature simple; the dir is removed when the run settles.
-  const sandboxHome = mkdtempSync(path.join(tmpdir(), 'torchpass-run-'));
+  const sandboxHome = mkdtempSync(path.join(tmpdir(), 'wrrntline-run-'));
 
   // Build sanitized environment
   const passthrough = new Set([

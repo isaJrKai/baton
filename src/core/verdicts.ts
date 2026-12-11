@@ -1,6 +1,6 @@
 // Check strength classification. P0-13.
 // cmd (behavior) > contract (interface) > grep/file_exists (artifact) > diff_scope/no_secrets (hygiene)
-// Used by task ready warning, verify verdict table, torchpass status counts.
+// Used by task ready warning, verify verdict table, wrrntline status counts.
 
 export type Strength = 'behavior' | 'interface' | 'artifact' | 'hygiene';
 

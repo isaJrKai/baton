@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Torchpass CLI entry point. Spec §9 CLI reference.
+// Warrantline CLI entry point. Spec §9 CLI reference.
 // v1.1.1: 14 P0 changes applied.
 
 import { Command } from 'commander';
-import { TORCHPASS_VERSION } from './version.js';
+import { WARRANTLINE_VERSION } from './version.js';
 import { init } from './commands/init.js';
 import { bnCheck } from './commands/bn.js';
 import { decideNew, decideAccept, decideReject } from './commands/decide.js';
@@ -39,9 +39,9 @@ import type { TargetTool } from './harness/types.js';
 
 const program = new Command();
 program
-  .name('torchpass')
-  .description('Torchpass — repo-native continuity and verification kit for AI-assisted development')
-  .version(TORCHPASS_VERSION);
+  .name('wrrntline')
+  .description('Warrantline — repo-native continuity and verification kit for AI-assisted development')
+  .version(WARRANTLINE_VERSION);
 
 // v1.2 G8: on startup, clean up stale .baton/tmp/wt-* worktrees from killed verify runs.
 // NEVER touches sibling ../wt-* worker worktrees (G45).
@@ -53,7 +53,7 @@ program.hook('preAction', async () => {
   }
 });
 
-// torchpass init
+// wrrntline init
 program
   .command('init')
   .description('scaffold project-memory/, .baton/policy.yml, pointer blocks, gitignore')
@@ -61,7 +61,7 @@ program
   .action(async (opts: { rulesFile?: string }) => {
     try {
       const result = await init(process.cwd(), { rulesFile: opts.rulesFile });
-      console.log('Torchpass initialized.');
+      console.log('Warrantline initialized.');
       console.log('Created:');
       for (const c of result.created) console.log(`  + ${c}`);
       if (result.skipped.length > 0) {
@@ -72,12 +72,12 @@ program
       for (const p of result.pointers) console.log(`  ${p.file}: ${p.action}`);
       if (result.firstRun) {
         console.log('\nNext steps:');
-        console.log('  torchpass decide "My first decision" --key area.thing --areas "src/**"');
-        console.log('  torchpass decide accept D-0001');
-        console.log('  torchpass task new "My first task" --touches "src/**"');
+        console.log('  wrrntline decide "My first decision" --key area.thing --areas "src/**"');
+        console.log('  wrrntline decide accept D-0001');
+        console.log('  wrrntline task new "My first task" --touches "src/**"');
         console.log('  git add project-memory/tasks/T-0001.md && git commit -m "task T-0001"');
-        console.log('  torchpass task ready T-0001');
-        console.log('  torchpass packet T-0001');
+        console.log('  wrrntline task ready T-0001');
+        console.log('  wrrntline packet T-0001');
       }
     } catch (err) {
       const e = err as Error & { exitCode?: number };
@@ -86,7 +86,7 @@ program
     }
   });
 
-// torchpass decide
+// wrrntline decide
 const decide = program.command('decide');
 decide
   .argument('<title>')
@@ -111,7 +111,7 @@ decide
         alternatives: opts.alternatives,
         allowBranch: opts.allowBranch,
       });
-      console.log(`Created decision ${id} (proposed). Accept with: torchpass decide accept ${id}`);
+      console.log(`Created decision ${id} (proposed). Accept with: wrrntline decide accept ${id}`);
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR decide: ${e.message}`);
@@ -155,7 +155,7 @@ decide
     }
   });
 
-// torchpass task
+// wrrntline task
 const task = program.command('task');
 task
   .command('new <title>')
@@ -180,9 +180,9 @@ task
         allowProtected: opts.allowProtected === true,
         risk: opts.risk as 'high' | 'medium' | 'low' | undefined,
       });
-      console.log(`Created task ${id} (draft). Edit the file, commit on main, then run: torchpass task ready ${id}`);
+      console.log(`Created task ${id} (draft). Edit the file, commit on main, then run: wrrntline task ready ${id}`);
       if (opts.risk === 'high') {
-        console.log(`risk: high — torchpass accept will require a verification record in project-memory/verifications/${id}.json (tests pass + cross-model review).`);
+        console.log(`risk: high — wrrntline accept will require a verification record in project-memory/verifications/${id}.json (tests pass + cross-model review).`);
       }
     } catch (err) {
       const e = err as Error & { exitCode?: number };
@@ -270,7 +270,7 @@ task
     }
   });
 
-// torchpass packet
+// wrrntline packet
 program
   .command('packet <T-id>')
   .option('--budget <n>', 'token budget', parseInt)
@@ -291,15 +291,15 @@ program
       console.log(`  omitted: ${result.omitted.length > 0 ? result.omitted.join(', ') : 'none'}`);
       // v1.2 G45: worker checkout is a sibling folder, never under .baton/tmp
       console.log(`\nWorker checkout (sibling folder, cut from committed base):`);
-      console.log(`  git worktree add ../wt-${tId} -b torchpass/${tId}-<slug> main`);
+      console.log(`  git worktree add ../wt-${tId} -b wrrntline/${tId}-<slug> main`);
       console.log(`  cd ../wt-${tId}`);
       // v1.2 fix #5: instructions for getting the report back to main
       console.log(`\nAfter the worker finishes and writes project-memory/reports/R-<n>.md:`);
       console.log(`  git add -A && git commit -m "worker output + report"`);
       console.log(`  cd <back to main repo>`);
-      console.log(`  git checkout torchpass/${tId}-<slug> -- project-memory/reports/R-<n>.md`);
-      console.log(`  torchpass report-check project-memory/reports/R-<n>.md`);
-      console.log(`  torchpass verify ${tId} --head $(git rev-parse torchpass/${tId}-<slug>) --yes`);
+      console.log(`  git checkout wrrntline/${tId}-<slug> -- project-memory/reports/R-<n>.md`);
+      console.log(`  wrrntline report-check project-memory/reports/R-<n>.md`);
+      console.log(`  wrrntline verify ${tId} --head $(git rev-parse wrrntline/${tId}-<slug>) --yes`);
       // Ledger commit reminder (G45)
       console.log(`\nLedger updated. Commit on main: git add project-memory/ledger.jsonl && git commit -m "packet ${tId} issued"`);
     } catch (err) {
@@ -309,7 +309,7 @@ program
     }
   });
 
-// torchpass report check
+// wrrntline report check
 // v1.2 §5.4: --strict removed. report check always exits 6 on mismatch.
 program
   .command('report-check <path>')
@@ -340,7 +340,7 @@ program
     }
   });
 
-// torchpass task block/unblock/unlock (P0-2)
+// wrrntline task block/unblock/unlock (P0-2)
 task
   .command('block <T-id>')
   .requiredOption('--reason <text>', 'reason for blocking')
@@ -379,7 +379,7 @@ task
   .action(async (tId: string, opts: { reason: string; allowBranch?: boolean }) => {
     try {
       const result = await taskUnlock(process.cwd(), tId, opts.reason, { allowBranch: opts.allowBranch });
-      console.log(`Task ${result.taskId} unlocked. Edit the task file, commit, then run: torchpass task ready ${tId}`);
+      console.log(`Task ${result.taskId} unlocked. Edit the task file, commit, then run: wrrntline task ready ${tId}`);
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR task unlock: ${e.message}`);
@@ -387,7 +387,7 @@ task
     }
   });
 
-// torchpass verify (Stage 2)
+// wrrntline verify (Stage 2)
 program
   .command('verify <T-id>')
   .option('--branch <name>', 'worker branch name')
@@ -407,7 +407,7 @@ program
     }
   });
 
-// torchpass accept
+// wrrntline accept
 program
   .command('accept <T-id>')
   .option('--override <reason>', 'override from needs_work with a reason')
@@ -421,7 +421,7 @@ program
         console.log(`  Note: worker branch moved after verify — the verified commit was accepted (--allow-moved); commits after it were NOT checked.`);
       }
       if (result.override) console.log(`  Override: ${result.override}`);
-      console.log('Torchpass does not merge. Merge through your normal PR process.');
+      console.log('Warrantline does not merge. Merge through your normal PR process.');
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR accept: ${e.message}`);
@@ -429,7 +429,7 @@ program
     }
   });
 
-// torchpass reject
+// wrrntline reject
 program
   .command('reject <T-id>')
   .requiredOption('--reason <text>', 'reason for rejection')
@@ -443,7 +443,7 @@ program
         console.log(`ESCALATED: ${result.rejections} rejections on this task — human review required (orchestrator will not auto-dispatch it).`);
       }
       if (result.followUpTaskId) {
-        console.log(`Follow-up task created: ${result.followUpTaskId}. Edit it, commit, then run: torchpass task ready ${result.followUpTaskId}`);
+        console.log(`Follow-up task created: ${result.followUpTaskId}. Edit it, commit, then run: wrrntline task ready ${result.followUpTaskId}`);
       }
     } catch (err) {
       const e = err as Error & { exitCode?: number };
@@ -452,7 +452,7 @@ program
     }
   });
 
-// torchpass stale (Stage 3)
+// wrrntline stale (Stage 3)
 program
   .command('stale')
   .description('check for stale verified claims')
@@ -469,7 +469,7 @@ program
     }
   });
 
-// torchpass conflicts (Stage 3)
+// wrrntline conflicts (Stage 3)
 program
   .command('conflicts')
   .description('list decision and claim conflicts')
@@ -488,7 +488,7 @@ program
     }
   });
 
-// torchpass status (Stage 3 + Stage 4)
+// wrrntline status (Stage 3 + Stage 4)
 program
   .command('status')
   .description('show project status summary')
@@ -519,7 +519,7 @@ program
     }
   });
 
-// torchpass growth (v1.5.0)
+// wrrntline growth (v1.5.0)
 program
   .command('growth')
   .description('verified-work growth record: outcomes, first-pass rate, rework depth, per-worker stats')
@@ -549,7 +549,7 @@ program
     }
   });
 
-// torchpass doctor (Stage 3)
+// wrrntline doctor (Stage 3)
 program
   .command('doctor')
   .description('check structural integrity')
@@ -578,7 +578,7 @@ program
     }
   });
 
-// torchpass ledger — signing and verification controls.
+// wrrntline ledger — signing and verification controls.
 const ledger = program.command('ledger').description('manage Ed25519 ledger signing and trusted public keys');
 
 ledger
@@ -591,7 +591,7 @@ ledger
       console.log('  Key ID: ' + result.keyId);
       console.log('  Private key (keep secret): ' + result.privateKeyPath);
       console.log('  Trusted public key: ' + result.publicKeyPath);
-      console.log('  Share only the public key; collaborators import it with: torchpass ledger trust <public-key-file>');
+      console.log('  Share only the public key; collaborators import it with: wrrntline ledger trust <public-key-file>');
     } catch (err) {
       console.error('ERROR ledger keygen: ' + (err as Error).message);
       process.exit(1);
@@ -637,7 +637,7 @@ ledger
     try {
       const { events, malformed } = await readLedger(process.cwd());
       if (malformed.length > 0) {
-        console.error('Ledger contains ' + malformed.length + ' malformed line(s); run torchpass doctor');
+        console.error('Ledger contains ' + malformed.length + ' malformed line(s); run wrrntline doctor');
         process.exit(3);
       }
       const report = await verifyLedgerSignatures(events);
@@ -661,7 +661,7 @@ ledger
     }
   });
 
-// torchpass log (Stage 3)
+// wrrntline log (Stage 3)
 program
   .command('log')
   .description('print recent ledger events')
@@ -680,9 +680,9 @@ program
     }
   });
 
-// torchpass search — v1.3 dual mode:
-//   torchpass search <query> → BM25 retrieval over repo files
-//   torchpass search --task T-0001 [--type ...] → ledger event filter (P1, v1.2 §6)
+// wrrntline search — v1.3 dual mode:
+//   wrrntline search <query> → BM25 retrieval over repo files
+//   wrrntline search --task T-0001 [--type ...] → ledger event filter (P1, v1.2 §6)
 program
   .command('search [query]')
   .description('search: free-text BM25 over repo files; with --task/--type filters the ledger instead')
@@ -718,7 +718,7 @@ program
     }
   });
 
-// torchpass mcp — Stage 5 (Reach): Model Context Protocol server (stdio, read-only tools)
+// wrrntline mcp — Stage 5 (Reach): Model Context Protocol server (stdio, read-only tools)
 program
   .command('mcp')
   .description('run the local stdio MCP server; inspection is read-only, packet issuance and lease operations write local state')
@@ -732,7 +732,7 @@ program
     }
   });
 
-// torchpass next — v1.3 orchestrator core: deterministic scheduler
+// wrrntline next — v1.3 orchestrator core: deterministic scheduler
 program
   .command('next')
   .description('pick the next eligible task (deps done, no area conflict with in-flight work)')
@@ -753,7 +753,7 @@ program
     }
   });
 
-// torchpass done — v1.3 orchestrator core: Definition of Done calculator
+// wrrntline done — v1.3 orchestrator core: Definition of Done calculator
 program
   .command('done')
   .description('check the Definition of Done: all tasks accepted, doctor clean, no conflicts')
@@ -774,7 +774,7 @@ program
     }
   });
 
-// torchpass workers — v1.3 orchestrator core: worker reputation from reports + ledger
+// wrrntline workers — v1.3 orchestrator core: worker reputation from reports + ledger
 program
   .command('workers')
   .description('worker reputation table (accepted/rejected/verify failures per worker)')
@@ -794,7 +794,7 @@ program
     }
   });
 
-// torchpass bn (T-0013): Baton Notation. check is read-only — parse + validate
+// wrrntline bn (T-0013): Baton Notation. check is read-only — parse + validate
 // + lint a BN file, print plain-English errors/warnings, write nothing.
 const bn = program.command('bn');
 bn
@@ -811,7 +811,7 @@ bn
     }
   });
 
-// torchpass lease — v1.3 orchestrator: exclusive area leases with TTL
+// wrrntline lease — v1.3 orchestrator: exclusive area leases with TTL
 const lease = program.command('lease');
 lease
   .command('take <T-id>')
@@ -863,19 +863,19 @@ lease
     }
   });
 
-// torchpass gate — v1.3 CI health gate (Stage 5 Reach)
+// wrrntline gate — v1.3 CI health gate (Stage 5 Reach)
 program
   .command('gate')
   .description('CI health gate: doctor + stale + conflicts + task flow (exit 7 on fail)')
-  .option('--strict-done', 'also require torchpass done gates to pass')
-  .option('--init', 'write .github/workflows/torchpass-gate.yml (never overwrites)')
+  .option('--strict-done', 'also require wrrntline done gates to pass')
+  .option('--init', 'write .github/workflows/wrrntline-gate.yml (never overwrites)')
   .option('--json', 'machine output')
   .action(async (opts: { strictDone?: boolean; init?: boolean; json?: boolean }) => {
     try {
       if (opts.init) {
         const result = await gateInit(process.cwd());
         console.log(result.created
-          ? `Wrote ${result.path}. Torchpass now gates your CI.`
+          ? `Wrote ${result.path}. Warrantline now gates your CI.`
           : `${result.path} already exists — left untouched.`);
         return;
       }
@@ -890,8 +890,8 @@ program
     }
   });
 
-// torchpass harness — Phase H (Harness Adapter). The whole phase sits behind the
-// harness_adapter flag: default OFF, enabled per-repo by `torchpass harness enable`.
+// wrrntline harness — Phase H (Harness Adapter). The whole phase sits behind the
+// harness_adapter flag: default OFF, enabled per-repo by `wrrntline harness enable`.
 const harness = program.command('harness');
 harness
   .description('harness adapter: one canonical harness (.baton/harness/) compiled into each tool (Phase H)')
@@ -908,7 +908,7 @@ harness
         for (const c of result.created) console.log(`  + ${c}`);
       }
       console.log('\nCanonical harness lives in .baton/harness/ — hand-edit there, never tool files.');
-      console.log('Next: torchpass harness init   (import an existing Claude Code setup, report only)');
+      console.log('Next: wrrntline harness init   (import an existing Claude Code setup, report only)');
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR harness enable: ${e.message}`);
@@ -922,7 +922,7 @@ harness
   .action(async () => {
     try {
       const result = await harnessInit(process.cwd());
-      console.log(`Torchpass harness import — source: ${result.sourceTool}`);
+      console.log(`Warrantline harness import — source: ${result.sourceTool}`);
       console.log(`  detected: ${result.detected.length > 0 ? result.detected.join(', ') : '(no Claude Code setup found — scaffold written)'}`);
       console.log(`  items:    ${result.imported}`);
       const c = result.counts;
@@ -939,7 +939,7 @@ harness
         console.log('Problems (import continued, but fix these):');
         for (const p of result.problems) console.log(`  ! ${p}`);
       }
-      console.log('\nFull report: .baton/harness/report.json   (pretty: torchpass harness report)');
+      console.log('\nFull report: .baton/harness/report.json   (pretty: wrrntline harness report)');
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR harness init: ${e.message}`);
@@ -1001,13 +1001,13 @@ harness
 
 harness
   .command('clean')
-  .description('remove ONLY Torchpass-generated files (manifest-driven); hand-edited files are kept and reported')
+  .description('remove ONLY Warrantline-generated files (manifest-driven); hand-edited files are kept and reported')
   .action(async () => {
     try {
       await requireHarnessEnabled(process.cwd());
       const result = await harnessClean(process.cwd());
       if (result.removed.length > 0) {
-        console.log('Removed (Torchpass-generated):');
+        console.log('Removed (Warrantline-generated):');
         for (const f of result.removed) console.log(`  - ${f}`);
       }
       if (result.kept.length > 0) {
@@ -1015,7 +1015,7 @@ harness
         for (const f of result.kept) console.log(`  ! ${f}`);
       }
       if (result.proposals.length > 0) {
-        console.log('.proposed leftovers (not Torchpass-generated — manual):');
+        console.log('.proposed leftovers (not Warrantline-generated — manual):');
         for (const f of result.proposals) console.log(`  ? ${f}`);
       }
       if (result.removed.length === 0 && result.kept.length === 0 && result.proposals.length === 0 && result.absent.length === 0) {
@@ -1087,7 +1087,7 @@ harness
     }
   });
 
-// torchpass upgrade — P0-12: reserved, exits 4
+// wrrntline upgrade — P0-12: reserved, exits 4
 program
   .command('upgrade')
   .description('reserved for future v2 file format migration')
@@ -1096,16 +1096,16 @@ program
     process.exit(4);
   });
 
-// torchpass migrate — P0-12: alias of upgrade
+// wrrntline migrate — P0-12: alias of upgrade
 program
   .command('migrate')
-  .description('alias of torchpass upgrade')
+  .description('alias of wrrntline upgrade')
   .action(() => {
     console.error('migration not needed at v1; files carry baton_version: 1');
     process.exit(4);
   });
 
-// torchpass dashboard — local, read-only control-centre snapshot.
+// wrrntline dashboard — local, read-only control-centre snapshot.
 program
   .command('dashboard')
   .description('generate a local control-centre dashboard from the verified ledger')
@@ -1113,10 +1113,10 @@ program
   .action(async (opts: { out?: string }) => {
     try {
       const result = await dashboardHtml(process.cwd(), { out: opts.out });
-      console.log('Torchpass dashboard generated.');
+      console.log('Warrantline dashboard generated.');
       console.log(`  File: ${result.outputPath}`);
       console.log(`  Size: ${result.sizeBytes} bytes`);
-      console.log('  Read-only snapshot — regenerate with: torchpass dashboard');
+      console.log('  Read-only snapshot — regenerate with: wrrntline dashboard');
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR dashboard: ${e.message}`);
