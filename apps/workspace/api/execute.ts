@@ -1,6 +1,46 @@
 import { timingSafeEqual } from "node:crypto";
 import { Sandbox } from "@vercel/sandbox";
-import { runnerRequestSchema, type RunnerOperationId } from "../src/app/core/runner-contracts";
+type RunnerOperationId =
+  | "checks.typecheck"
+  | "checks.lint"
+  | "checks.network"
+  | "checks.architecture"
+  | "checks.cycles"
+  | "tests.language";
+
+type RunnerBranch = "main" | "feat/guided-workspace-angular";
+
+interface RunnerRequest {
+  operation: RunnerOperationId;
+  branch: RunnerBranch;
+}
+
+const APPROVED_OPERATIONS = new Set<RunnerOperationId>([
+  "checks.typecheck",
+  "checks.lint",
+  "checks.network",
+  "checks.architecture",
+  "checks.cycles",
+  "tests.language",
+]);
+
+const APPROVED_BRANCHES = new Set<RunnerBranch>([
+  "main",
+  "feat/guided-workspace-angular",
+]);
+
+function parseRunnerRequest(value: unknown): RunnerRequest | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record).sort();
+  if (keys.length !== 2 || keys[0] !== "branch" || keys[1] !== "operation") return null;
+  if (typeof record.operation !== "string" || !APPROVED_OPERATIONS.has(record.operation as RunnerOperationId)) return null;
+  if (typeof record.branch !== "string" || !APPROVED_BRANCHES.has(record.branch as RunnerBranch)) return null;
+  return {
+    operation: record.operation as RunnerOperationId,
+    branch: record.branch as RunnerBranch,
+  };
+}
 
 export const config = { maxDuration: 60 };
 
@@ -71,15 +111,15 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
   }
 
-  const parsed = runnerRequestSchema.safeParse(body);
-  if (!parsed.success) {
+  const parsed = parseRunnerRequest(body);
+  if (!parsed) {
     send(res, 400, {
       error: "Choose an approved operation and an available branch. Unknown fields and custom commands are rejected.",
     });
     return;
   }
 
-  const { operation, branch } = parsed.data;
+  const { operation, branch } = parsed;
   const approvedCommand = APPROVED_COMMANDS[operation];
   let sandbox: Sandbox | undefined;
   let setupOutput = "";
