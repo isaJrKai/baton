@@ -1,21 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { Sandbox } from "@vercel/sandbox";
-type RunnerOperationId =
-  | "checks.typecheck"
-  | "checks.lint"
-  | "checks.network"
-  | "checks.architecture"
-  | "checks.cycles"
-  | "tests.language";
-
-type RunnerBranch = "main" | "feat/guided-workspace-angular";
-
-interface RunnerRequest {
-  operation: RunnerOperationId;
-  branch: RunnerBranch;
-}
-
-const APPROVED_OPERATIONS = new Set<RunnerOperationId>([
+const APPROVED_OPERATIONS = new Set([
   "checks.typecheck",
   "checks.lint",
   "checks.network",
@@ -24,22 +9,19 @@ const APPROVED_OPERATIONS = new Set<RunnerOperationId>([
   "tests.language",
 ]);
 
-const APPROVED_BRANCHES = new Set<RunnerBranch>([
+const APPROVED_BRANCHES = new Set([
   "main",
   "feat/guided-workspace-angular",
 ]);
 
-function parseRunnerRequest(value: unknown): RunnerRequest | null {
+function parseRunnerRequest(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
+  const record = value;
   const keys = Object.keys(record).sort();
   if (keys.length !== 2 || keys[0] !== "branch" || keys[1] !== "operation") return null;
-  if (typeof record.operation !== "string" || !APPROVED_OPERATIONS.has(record.operation as RunnerOperationId)) return null;
-  if (typeof record.branch !== "string" || !APPROVED_BRANCHES.has(record.branch as RunnerBranch)) return null;
-  return {
-    operation: record.operation as RunnerOperationId,
-    branch: record.branch as RunnerBranch,
-  };
+  if (typeof record["operation"] !== "string" || !APPROVED_OPERATIONS.has(record["operation"])) return null;
+  if (typeof record["branch"] !== "string" || !APPROVED_BRANCHES.has(record["branch"])) return null;
+  return { operation: record["operation"], branch: record["branch"] };
 }
 
 export const config = { maxDuration: 60 };
@@ -47,7 +29,7 @@ export const config = { maxDuration: 60 };
 const REPOSITORY = "https://github.com/isaJrKai/warrantline";
 const MAX_OUTPUT_LENGTH = 12_000;
 
-const APPROVED_COMMANDS: Record<RunnerOperationId, { cmd: string; args: string[] }> = {
+const APPROVED_COMMANDS = {
   "checks.typecheck": { cmd: "npm", args: ["run", "typecheck"] },
   "checks.lint": { cmd: "npm", args: ["run", "lint"] },
   "checks.network": { cmd: "npm", args: ["run", "guard:network"] },
@@ -56,25 +38,25 @@ const APPROVED_COMMANDS: Record<RunnerOperationId, { cmd: string; args: string[]
   "tests.language": { cmd: "npx", args: ["vitest", "run", "test/unit/lang"] },
 };
 
-function send(res: any, status: number, payload: unknown): void {
+function send(res, status, payload) {
   res.status(status).setHeader("content-type", "application/json; charset=utf-8");
   res.setHeader("cache-control", "no-store");
   res.setHeader("x-content-type-options", "nosniff");
   res.end(JSON.stringify(payload));
 }
 
-function sameSecret(candidate: string, expected: string): boolean {
+function sameSecret(candidate, expected) {
   if (!candidate || !expected) return false;
   const a = Buffer.from(candidate);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function clip(value: unknown): string {
+function clip(value) {
   return String(value ?? "").slice(0, MAX_OUTPUT_LENGTH);
 }
 
-export default async function handler(req: any, res: any): Promise<void> {
+export default async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("allow", "POST");
     send(res, 405, { error: "Use POST." });
@@ -102,7 +84,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     return;
   }
 
-  let body: unknown = req.body;
+  let body = req.body;
   if (typeof body === "string") {
     try { body = JSON.parse(body); }
     catch {
@@ -121,7 +103,7 @@ export default async function handler(req: any, res: any): Promise<void> {
 
   const { operation, branch } = parsed;
   const approvedCommand = APPROVED_COMMANDS[operation];
-  let sandbox: Sandbox | undefined;
+  let sandbox;
   let setupOutput = "";
   let stdout = "";
   let stderr = "";

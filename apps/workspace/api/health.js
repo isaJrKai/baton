@@ -1,4 +1,4 @@
-export default function handler(req: any, res: any): void {
+export default function handler(req, res) {
   res.setHeader("cache-control", "no-store");
   res.setHeader("content-type", "application/json; charset=utf-8");
   res.setHeader("x-content-type-options", "nosniff");
