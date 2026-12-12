@@ -5,7 +5,7 @@
   "description": "The guided Warrantline workspace interface.",
   "type": "module",
   "engines": {
-    "node": "^22.22.3 || ^24.15.0 || ^26.0.0"
+    "node": "^22.22.3"
   },
   "scripts": {
     "start": "ng serve",
@@ -28,6 +28,7 @@
     "@angular/cli": "^22.0.0",
     "@angular/compiler-cli": "^22.0.0",
     "tsx": "^4.23.15",
-    "typescript": "~6.0.0"
+    "typescript": "~6.0.0",
+    "@types/node": "^22.0.0"
   }
 }

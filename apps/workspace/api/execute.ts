@@ -91,14 +91,15 @@ export default async function handler(req: any, res: any): Promise<void> {
   let status = 200;
 
   try {
-    sandbox = await Sandbox.create({
+    const activeSandbox = await Sandbox.create({
       source: { type: "git", url: REPOSITORY, depth: 1, revision: branch },
       persistent: false,
       timeout: 55_000,
       networkPolicy: { allow: { "registry.npmjs.org": [] } },
     });
+    sandbox = activeSandbox;
 
-    const install = await sandbox.runCommand({
+    const install = await activeSandbox.runCommand({
       cmd: "timeout",
       args: ["25s", "npm", "ci", "--no-audit", "--no-fund"],
       cwd: "/vercel/sandbox",
@@ -109,12 +110,12 @@ export default async function handler(req: any, res: any): Promise<void> {
       exitCode = Number.isInteger(install.exitCode) ? install.exitCode : 1;
       stderr = "Dependency installation failed. The approved check was not run.";
     } else {
-      await sandbox.update({ networkPolicy: "deny-all" });
+      await activeSandbox.update({ networkPolicy: "deny-all" });
       networkDisabled = true;
 
       // The command and arguments come only from APPROVED_COMMANDS. The request
       // schema does not accept a command, script, shell fragment or custom argv.
-      const result = await sandbox.runCommand({
+      const result = await activeSandbox.runCommand({
         cmd: "timeout",
         args: ["18s", approvedCommand.cmd, ...approvedCommand.args],
         cwd: "/vercel/sandbox",
