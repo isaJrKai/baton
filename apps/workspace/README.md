@@ -21,11 +21,13 @@ From this directory:
 
 ## Current boundary
 
-This milestone is an interface and contract foundation. It does not connect to GitHub, start workers, invoke a shell, edit repositories, create approvals, or deploy applications.
-
-The request form creates an in-memory draft in the current tab only. The GitHub connection dialog is deliberately informational and does not start OAuth.
-
-The developer view is read-only and does not accept commands.
+- The request form creates an in-memory draft in the current tab only. It is not sent to an AI worker.
+- GitHub OAuth and per-user repository installation are not configured yet. The connection dialog is informational and does not start OAuth.
+- The private developer view can run only the fixed Warrantline check catalogue against the Warrantline repository. It does not accept command strings or arbitrary shell input.
+- Each developer check runs in a fresh Vercel Sandbox. Dependencies are installed while the sandbox can reach the npm registry; networking is then disabled before the approved check runs. The sandbox is stopped after the request.
+- Developer checks never edit or commit repository files, create pull requests, merge, or deploy.
+- The Vercel project must have the sensitive `WARRANTLINE_CONSOLE_TOKEN` environment variable configured for Production and Preview. The token is entered into the developer view and held in tab memory only.
+- The frontend validates request and response shapes, but the API repeats validation and uses a server-side allowlist. Frontend checks are not an authorization boundary.
 
 ## Security design
 

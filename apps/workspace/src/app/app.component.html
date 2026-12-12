@@ -59,7 +59,7 @@
         <span>No repository connected</span>
       </div>
     </div>
-    <div class="sidebar-footer">Warrantline workspace · Early implementation</div>
+    <div class="sidebar-footer">Guided workspace · Warrantline</div>
   </aside>
 
   <main class="main-area">
@@ -70,7 +70,7 @@
         <strong>{{ pageTitle() }}</strong>
       </div>
       <div class="topbar-actions">
-        <span class="local-status"><span class="status-dot"></span> Local interface</span>
+        <span class="local-status"><span class="status-dot"></span> Workspace</span>
         <button class="developer-toggle" type="button" (click)="toggleDeveloperView()" [attr.aria-expanded]="developerViewOpen()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/></svg>
           {{ developerViewOpen() ? 'Hide developer view' : 'Developer view' }}
@@ -271,24 +271,119 @@
           <div class="developer-panel-heading">
             <div>
               <div class="eyebrow">Advanced visibility</div>
-              <h2>Developer view</h2>
+              <h2>Developer checks</h2>
+              <p>Run a known Warrantline check in a fresh, disposable cloud sandbox.</p>
             </div>
-            <span class="quiet-label">No runner connected</span>
+            <span class="runner-health">
+              <span class="status-indicator" [class.status-ready]="runnerHealthState() === 'available'" [class.status-muted]="runnerHealthState() !== 'available'"></span>
+              @switch (runnerHealthState()) {
+                @case ('checking') { Checking runner }
+                @case ('available') { Runner available }
+                @case ('unavailable') { Runner unavailable }
+                @default { Runner not checked }
+              }
+            </span>
           </div>
-          <div class="developer-empty">
-            <span class="console-prompt" aria-hidden="true">&gt;_</span>
-            <div>
-              <strong>Execution output will appear here.</strong>
-              <p>This panel is read-only. It does not accept shell commands and no process is running.</p>
+
+          @if (!runnerUnlocked()) {
+            <div class="runner-access">
+              <div>
+                <strong>Private operator access</strong>
+                <p>Enter the private console token. It is kept in this tab's memory and is never saved in browser storage.</p>
+              </div>
+              <form class="runner-access-form" [formGroup]="runnerAccessForm" (ngSubmit)="unlockRunner()">
+                <label for="runner-token">Private operator token</label>
+                <input id="runner-token" type="password" formControlName="token" autocomplete="off" placeholder="Paste private token">
+                <button class="runner-button" type="submit" [disabled]="runnerHealthState() === 'checking'">Unlock developer checks</button>
+              </form>
             </div>
-          </div>
+          } @else {
+            <div class="runner-unlocked">
+              <div class="runner-session-copy">
+                <strong>Private check access is active in this tab.</strong>
+                <span>No shell command field is available. Only the listed operations can run.</span>
+              </div>
+              <button class="runner-lock-button" type="button" (click)="lockRunner()">Lock</button>
+            </div>
+
+            <div class="runner-controls">
+              <div class="runner-field">
+                <label for="runner-operation">Choose a check</label>
+                <select id="runner-operation" [value]="runnerOperation()" (change)="setRunnerOperation($any($event.target).value)">
+                  @for (item of runnerOperations; track item.id) {
+                    <option [value]="item.id">{{ item.label }}</option>
+                  }
+                </select>
+              </div>
+              <div class="runner-field">
+                <label for="runner-branch">Source branch</label>
+                <select id="runner-branch" [value]="runnerBranch()" (change)="setRunnerBranch($any($event.target).value)">
+                  @for (branch of runnerBranches; track branch) {
+                    <option [value]="branch">{{ branch }}</option>
+                  }
+                </select>
+              </div>
+              <button class="runner-button" type="button" [disabled]="runnerBusy()" (click)="reviewRunnerOperation()">Review check</button>
+            </div>
+
+            <div class="runner-operation-description">
+              <strong>{{ selectedRunnerOperation().description }}</strong>
+              <span>Operation: <code>{{ selectedRunnerOperation().commandLabel }}</code></span>
+            </div>
+
+            @if (runnerReviewOpen()) {
+              <div class="runner-review">
+                <div class="eyebrow">Review before running</div>
+                <h3>{{ selectedRunnerOperation().label }}</h3>
+                <p>Warrantline will clone <strong>isaJrKai/warrantline</strong> at <strong>{{ runnerBranch() }}</strong>, install dependencies, disable sandbox networking, and run only the approved check shown above.</p>
+                <p>No source files are changed on GitHub. No commit, push, merge or deployment is possible from this operation.</p>
+                <div class="runner-review-actions">
+                  <button class="runner-lock-button" type="button" (click)="cancelRunnerReview()">Cancel</button>
+                  <button class="runner-button" type="button" [disabled]="runnerBusy()" (click)="runApprovedCheck()">Run this check</button>
+                </div>
+              </div>
+            }
+
+            @if (runnerMessage()) {
+              <p class="runner-message" role="status">{{ runnerMessage() }}</p>
+            }
+
+            @if (runnerResult(); as result) {
+              <div class="runner-result" aria-live="polite">
+                <div class="runner-result-heading">
+                  <div>
+                    <strong>{{ result.exitCode === 0 && result.sandboxDisposed ? 'Check passed' : 'Check did not complete cleanly' }}</strong>
+                    <span>{{ selectedRunnerOperation().label }} · {{ result.branch }} · exit code {{ result.exitCode }}</span>
+                  </div>
+                  <span class="runner-result-state" [class.runner-result-pass]="result.exitCode === 0 && result.sandboxDisposed">
+                    {{ result.sandboxDisposed ? 'Sandbox stopped' : 'Cleanup unconfirmed' }}
+                  </span>
+                </div>
+                <div class="runner-output-label">Setup</div>
+                <pre>{{ result.setupOutput }}</pre>
+                @if (result.stdout) {
+                  <div class="runner-output-label">Standard output</div>
+                  <pre>{{ result.stdout }}</pre>
+                }
+                @if (result.stderr) {
+                  <div class="runner-output-label">Standard error</div>
+                  <pre>{{ result.stderr }}</pre>
+                }
+                <p class="runner-result-footnote">The sandbox network is disabled after dependency installation. Results are output from this isolated run, not a verification or acceptance record in Warrantline's ledger.</p>
+              </div>
+            }
+          }
+
+          @if (!runnerUnlocked() && runnerMessage()) {
+            <p class="runner-message" role="status">{{ runnerMessage() }}</p>
+          }
         </section>
       }
     </div>
 
     <footer class="main-footer">
       <span>Warrantline · Build. Verify. Trust.</span>
-      <span>Local interface preview · No repository access · No execution</span>
+      <span>No customer repository connected · No customer-code execution</span>
     </footer>
   </main>
 </div>
