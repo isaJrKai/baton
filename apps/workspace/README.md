@@ -32,6 +32,6 @@ The developer view is read-only and does not accept commands.
 - The request form accepts bounded plain language, not shell commands.
 - Runtime schemas reject unknown fields.
 - Execution envelopes accept only an explicit operation enum; there is no command-string property.
-- Approvals are scoped to one repository, branch, operation and SHA-256 plan digest, and have an expiry.
+- Approvals are bound to the authenticated principal, one repository, branch, operation and SHA-256 plan digest, and have an expiry.
 - Frontend checks are defence-in-depth only. A future execution service must repeat authorization against authenticated identity and authoritative approval state.
 - Empty states do not fabricate projects, activity, approvals, evidence or verification results.

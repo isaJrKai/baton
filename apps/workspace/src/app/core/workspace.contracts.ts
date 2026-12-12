@@ -66,11 +66,14 @@ export type AuthorizationResult =
   | { allowed: false; reason: string };
 
 /**
- * Defence-in-depth only. The execution service must independently validate
- * the user's identity, approval record, repository access and current policy.
+ * Defence-in-depth only. authenticatedPrincipalId must come from a trusted
+ * host session, never from the request or worker. The execution service must
+ * independently validate identity, approval state, repository access and
+ * current policy before performing any operation.
  */
 export function validateExecutionEnvelope(
   input: unknown,
+  authenticatedPrincipalId: string,
   now: Date = new Date(),
 ): AuthorizationResult {
   const parsed = executionEnvelopeSchema.safeParse(input);
@@ -82,8 +85,16 @@ export function validateExecutionEnvelope(
     };
   }
 
+  if (!authenticatedPrincipalId || authenticatedPrincipalId.trim().length === 0) {
+    return { allowed: false, reason: 'No authenticated principal is available.' };
+  }
+
   const envelope = parsed.data;
   const approval = envelope.approval;
+
+  if (approval.principalId !== authenticatedPrincipalId) {
+    return { allowed: false, reason: 'The approval belongs to a different principal.' };
+  }
 
   if (
     approval.repositoryId !== envelope.repositoryId ||

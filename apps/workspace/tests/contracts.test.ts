@@ -7,6 +7,7 @@ import {
 } from '../src/app/core/workspace.contracts';
 
 const FIXED_NOW = new Date('2026-12-12T08:00:00.000Z');
+const PRINCIPAL_ID = 'user-123';
 const digest = 'a'.repeat(64);
 
 function validEnvelope(now: Date = FIXED_NOW): unknown {
@@ -18,7 +19,7 @@ function validEnvelope(now: Date = FIXED_NOW): unknown {
     planDigest: digest,
     approval: {
       approvalId: '8c8c7ca1-f63c-4f52-a59c-7e1c6e7e6e51',
-      principalId: 'user-123',
+      principalId: PRINCIPAL_ID,
       repositoryId: '123456',
       branch: 'main',
       operation: 'repository.inspect',
@@ -70,29 +71,34 @@ describe('Warrantline workspace contracts', () => {
     assert.equal(executionEnvelopeSchema.safeParse(input).success, false);
   });
 
-  it('allows an unexpired approval bound to the exact operation and plan', () => {
-    const result = validateExecutionEnvelope(validEnvelope(), FIXED_NOW);
+  it('allows an unexpired approval bound to the authenticated principal and exact plan', () => {
+    const result = validateExecutionEnvelope(validEnvelope(), PRINCIPAL_ID, FIXED_NOW);
     assert.equal(result.allowed, true);
+  });
+
+  it('rejects an approval from a different principal', () => {
+    const result = validateExecutionEnvelope(validEnvelope(), 'another-user', FIXED_NOW);
+    assert.equal(result.allowed, false);
   });
 
   it('rejects an approval for a different branch', () => {
     const input = validEnvelope() as { approval: { branch: string } };
     input.approval.branch = 'release';
-    const result = validateExecutionEnvelope(input, FIXED_NOW);
+    const result = validateExecutionEnvelope(input, PRINCIPAL_ID, FIXED_NOW);
     assert.equal(result.allowed, false);
   });
 
   it('rejects an expired approval', () => {
     const input = validEnvelope() as { approval: { expiresAt: string } };
     input.approval.expiresAt = new Date(FIXED_NOW.getTime() - 1).toISOString();
-    const result = validateExecutionEnvelope(input, FIXED_NOW);
+    const result = validateExecutionEnvelope(input, PRINCIPAL_ID, FIXED_NOW);
     assert.equal(result.allowed, false);
   });
 
   it('rejects an approval bound to a different plan digest', () => {
     const input = validEnvelope() as { approval: { planDigest: string } };
     input.approval.planDigest = 'b'.repeat(64);
-    const result = validateExecutionEnvelope(input, FIXED_NOW);
+    const result = validateExecutionEnvelope(input, PRINCIPAL_ID, FIXED_NOW);
     assert.equal(result.allowed, false);
   });
 });
