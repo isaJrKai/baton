@@ -352,11 +352,11 @@
               <div class="runner-result" aria-live="polite">
                 <div class="runner-result-heading">
                   <div>
-                    <strong>{{ result.exitCode === 0 && result.sandboxDisposed ? 'Check passed' : 'Check did not complete cleanly' }}</strong>
+                    <strong>{{ result.exitCode === 0 && result.networkDisabled && result.sandboxDisposed ? 'Check passed' : 'Check did not complete cleanly' }}</strong>
                     <span>{{ selectedRunnerOperation().label }} · {{ result.branch }} · exit code {{ result.exitCode }}</span>
                   </div>
-                  <span class="runner-result-state" [class.runner-result-pass]="result.exitCode === 0 && result.sandboxDisposed">
-                    {{ result.sandboxDisposed ? 'Sandbox stopped' : 'Cleanup unconfirmed' }}
+                  <span class="runner-result-state" [class.runner-result-pass]="result.networkDisabled && result.sandboxDisposed">
+                    {{ !result.networkDisabled ? 'Network lockdown unconfirmed' : result.sandboxDisposed ? 'Sandbox stopped' : 'Cleanup unconfirmed' }}
                   </span>
                 </div>
                 <div class="runner-output-label">Setup</div>
@@ -369,7 +369,11 @@
                   <div class="runner-output-label">Standard error</div>
                   <pre>{{ result.stderr }}</pre>
                 }
-                <p class="runner-result-footnote">The sandbox network is disabled after dependency installation. Results are output from this isolated run, not a verification or acceptance record in Warrantline's ledger.</p>
+                @if (result.networkDisabled) {
+                  <p class="runner-result-footnote">Network lockdown was confirmed before the check ran. This output is not a verification or acceptance record in Warrantline's ledger.</p>
+                } @else {
+                  <p class="runner-result-footnote">Network lockdown was not confirmed. Treat this run as incomplete and do not rely on its result.</p>
+                }
               </div>
             }
           }

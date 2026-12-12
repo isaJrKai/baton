@@ -64,7 +64,7 @@ describe('Warrantline private runner contracts', () => {
     }).success, false);
   });
 
-  it('rejects a result that does not confirm network lockdown', () => {
+  it('retains an incomplete result when network lockdown was not confirmed', () => {
     assert.equal(runnerExecutionResultSchema.safeParse({
       operation: 'checks.typecheck',
       branch: 'main',

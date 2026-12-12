@@ -290,9 +290,9 @@ export class AppComponent {
       this.runnerResult.set(parsed.data);
       this.runnerReviewOpen.set(false);
       this.runnerMessage.set(
-        parsed.data.sandboxDisposed
-          ? 'Check finished. The disposable sandbox was stopped.'
-          : 'Check finished, but sandbox cleanup could not be confirmed. Treat this result as incomplete.',
+        parsed.data.networkDisabled && parsed.data.sandboxDisposed
+          ? 'Check finished. Network lockdown and sandbox cleanup were confirmed.'
+          : 'The check did not meet all isolation and cleanup requirements. Treat this result as incomplete.',
       );
     } catch {
       this.runnerMessage.set('The runner could not be reached. No successful result is being claimed.');
